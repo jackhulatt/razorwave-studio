@@ -23,11 +23,12 @@
   #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
   .unskew { transform: skewX(calc(-1 * var(--skew))); }
   /* Positions fit the WoWS battle HUD (16:9; measured on Jack's 2560x1440 HUD, stage = 0.75x):
-     - effects block: left side, in the gap between the team list (ends ~y420) and the team chat
-       (starts ~y750), anchored at the bottom so extra cards stack upwards
+     - effects block: left side, between the full 12-ship team list (ends ~y446) and the ship panel
+       (starts ~y806), over the team chat (fine by Jack); anchored at the bottom so extra cards stack
+       upwards (3 cards still clear the team list)
      - reel / vote / toast: top centre, just under the health bar, caps, score and timers (end ~y155),
        well above the crosshair (y540) */
-  #hud { position: absolute; left: 14px; bottom: 362px; display: flex; flex-direction: column; gap: 14px;
+  #hud { position: absolute; left: 14px; bottom: 300px; display: flex; flex-direction: column; gap: 14px;
     transform: scale(.85); transform-origin: bottom left; }
   #cards { display: flex; flex-direction: column; gap: 12px; }
 
