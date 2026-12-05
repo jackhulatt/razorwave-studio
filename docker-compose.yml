@@ -1,0 +1,21 @@
+services:
+  pipeline:
+    build: .
+    command: python -m analytics schedule
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+      - ./secrets:/app/secrets
+    restart: unless-stopped
+
+  dashboard:
+    build: .
+    command: streamlit run dashboard/app.py --server.address=0.0.0.0 --server.port=8501 --server.headless=true
+    env_file: .env
+    volumes:
+      - ./data:/app/data:ro
+    # Bound to localhost only: reach it through an SSH tunnel, never the open internet.
+    #   ssh -L 8501:localhost:8501 you@your-vps   then open http://localhost:8501
+    ports:
+      - "127.0.0.1:8501:8501"
+    restart: unless-stopped

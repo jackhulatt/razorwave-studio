@@ -1,0 +1,23 @@
+# Privacy policy
+
+Razorwave Studio is a personal, self-hosted tool. Its only user is the owner of the
+Razorwave YouTube channel, who uses it to analyse his own channel.
+
+**What it accesses.** With the channel owner's permission (Google OAuth, read-only scopes
+`youtube.readonly` and `yt-analytics.readonly`), it reads the channel's public video details
+and its YouTube Analytics reports: views, watch time, audience retention, traffic sources,
+impressions and subscriber counts. These are aggregate figures; no data about individual
+viewers is requested or stored.
+
+**Where data goes.** Data is stored in a database on the owner's own computer or server.
+It is not sold, shared with third parties or used for advertising. The OAuth token is stored
+locally and is never committed to this repository.
+
+**Revoking access.** Access can be removed at any time from
+<https://myaccount.google.com/permissions>.
+
+Use of YouTube data is subject to the YouTube Terms of Service
+(<https://www.youtube.com/t/terms>) and the Google Privacy Policy
+(<https://policies.google.com/privacy>).
+
+Contact: open an issue on this repository.

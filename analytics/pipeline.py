@@ -1,0 +1,169 @@
+"""Backfill and daily refresh jobs."""
+
+from __future__ import annotations
+
+import logging
+from datetime import UTC, date, datetime, timedelta
+
+import pandas as pd
+
+from . import reports, youtube
+from .auth import build_clients
+from .classify import content_type, video_format, video_game
+from .config import Settings
+from .db import connect, log_run, upsert
+
+log = logging.getLogger(__name__)
+
+RENAME = {
+    "estimatedMinutesWatched": "minutes_watched",
+    "averageViewDuration": "avg_view_duration_s",
+    "averageViewPercentage": "avg_view_pct",
+    "subscribersGained": "subs_gained",
+    "subscribersLost": "subs_lost",
+    "creatorContentType": "yt_content_type",
+    "elapsedVideoTimeRatio": "elapsed_ratio",
+    "audienceWatchRatio": "audience_watch_ratio",
+    "relativeRetentionPerformance": "relative_retention",
+    "insightTrafficSourceType": "source",
+    "videoThumbnailImpressions": "impressions",
+    "videoThumbnailImpressionsClickRate": "ctr",
+    "video": "video_id",
+}
+
+
+def _clean(df: pd.DataFrame | None, **extra) -> pd.DataFrame | None:
+    if df is None or df.empty:
+        return None
+    df = df.rename(columns=RENAME)
+    if "day" in df.columns:
+        df["day"] = pd.to_datetime(df["day"]).dt.date
+    for k, v in extra.items():
+        df[k] = v
+    return df
+
+
+def _yesterday() -> date:
+    # Analytics data for "today" is partial, so stop at yesterday (UTC).
+    return datetime.now(UTC).date() - timedelta(days=1)
+
+
+def tag_videos(df: pd.DataFrame) -> pd.DataFrame:
+    """Add content_type, format and game columns from duration, live flag, YouTube label and title."""
+    df = df.copy()
+    yt = [t if isinstance(t, str) else None for t in df["yt_content_type"]]
+    df["content_type"] = [content_type(d, live, t)
+                          for d, live, t in zip(df["duration_s"], df["was_live"], yt, strict=True)]
+    df["format"] = [video_format(t, c) for t, c in zip(df["title"], df["content_type"], strict=True)]
+    df["game"] = [video_game(t, tg or "") for t, tg in zip(df["title"], df["tags"], strict=True)]
+    return df
+
+
+def refresh_catalogue(con, data_client, analytics_client) -> tuple[dict, pd.DataFrame]:
+    """Channel snapshot + every upload, with format and game tags."""
+    channel = youtube.fetch_channel(data_client)
+    upsert(con, "channel_snapshots", pd.DataFrame([{
+        "snapshot_date": datetime.now(UTC).date(),
+        **{k: channel[k] for k in ("channel_id", "title", "subscriber_count", "view_count",
+                                   "video_count")},
+    }]))
+
+    ids = youtube.fetch_video_ids(data_client, channel["uploads_playlist"])
+    videos = youtube.fetch_videos(data_client, ids)
+    if videos.empty:
+        return channel, videos
+
+    start = pd.Timestamp(channel["published_at"]).date()
+    types = _clean(reports.video_content_types(analytics_client, start, _yesterday()))
+    type_map = {} if types is None else dict(
+        zip(types["video_id"], types["yt_content_type"], strict=True))
+
+    videos["yt_content_type"] = videos["video_id"].map(type_map)
+    videos = tag_videos(videos)
+    upsert(con, "videos", videos)
+    log.info("Catalogue: %d videos", len(videos))
+    return channel, videos
+
+
+def refresh_video(con, analytics_client, video_id: str, start: date, end: date,
+                  deep: bool) -> None:
+    """Daily metrics for [start, end]; retention and traffic (lifetime) when deep=True."""
+    if start > end:
+        return
+    upsert(con, "video_daily",
+           _clean(reports.video_daily(analytics_client, video_id, start, end), video_id=video_id))
+    if deep:
+        upsert(con, "video_retention",
+               _clean(reports.video_retention(analytics_client, video_id, start_of(con, video_id),
+                                              end), video_id=video_id))
+        upsert(con, "video_traffic",
+               _clean(reports.video_traffic(analytics_client, video_id, start_of(con, video_id),
+                                            end), video_id=video_id))
+
+
+def start_of(con, video_id: str) -> date:
+    rows = con.execute("SELECT CAST(published_at AS DATE) FROM videos WHERE video_id = ?",
+                       [video_id]).fetchall()
+    return rows[0][0]
+
+
+def run(settings: Settings, mode: str = "daily") -> None:
+    """mode='backfill' pulls full history; mode='daily' re-fetches the recent window."""
+    con = connect(settings.db_path)
+    try:
+        data_client, analytics_client = build_clients(settings)
+        channel, videos = refresh_catalogue(con, data_client, analytics_client)
+        end = _yesterday()
+        channel_start = pd.Timestamp(channel["published_at"]).date()
+        window_start = end - timedelta(days=settings.refresh_days - 1)
+        ch_start = channel_start if mode == "backfill" else window_start
+
+        upsert(con, "channel_daily",
+               _clean(reports.channel_daily(analytics_client, ch_start, end)))
+        upsert(con, "channel_daily_by_type",
+               _clean(reports.channel_daily_by_type(analytics_client, ch_start, end)))
+
+        have_data = {r[0] for r in con.execute("SELECT DISTINCT video_id FROM video_daily").fetchall()}
+        weekly_deep = datetime.now(UTC).weekday() == 0  # Mondays: refresh everything
+        for v in videos.itertuples():
+            published = v.published_at.date()
+            new = v.video_id not in have_data
+            start = published if (mode == "backfill" or new) else max(published, window_start)
+            recent = (end - published).days <= 60
+            deep = mode == "backfill" or new or recent or weekly_deep
+            refresh_video(con, analytics_client, v.video_id, start, end, deep)
+
+        upsert(con, "video_reach", _clean(reports.video_reach(analytics_client, channel_start, end)))
+        log_run(con, mode, "ok", f"{len(videos)} videos")
+        log.info("%s run complete", mode)
+    except Exception as e:
+        log_run(con, mode, "error", repr(e)[:500])
+        raise
+    finally:
+        con.close()
+
+
+def reclassify(settings: Settings) -> int:
+    """Re-apply title rules after editing classify.py, without calling the API."""
+    con = connect(settings.db_path)
+    df = con.execute("SELECT video_id, title, tags, duration_s, was_live, yt_content_type "
+                     "FROM videos").df()
+    df = tag_videos(df)
+    con.register("_r", df[["video_id", "content_type", "format", "game"]])
+    con.execute("UPDATE videos SET content_type = _r.content_type, format = _r.format, "
+                "game = _r.game FROM _r WHERE videos.video_id = _r.video_id")
+    con.close()
+    return len(df)
+
+
+def export(settings: Settings) -> list[str]:
+    """Write every table and view to Parquet, for copying off the VPS or sharing with Claude."""
+    con = connect(settings.db_path)
+    settings.export_dir.mkdir(parents=True, exist_ok=True)
+    names = [r[0] for r in con.execute(
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'").fetchall()]
+    for name in names:
+        out = settings.export_dir / f"{name}.parquet"
+        con.execute(f"COPY (SELECT * FROM {name}) TO '{out.as_posix()}' (FORMAT parquet)")
+    con.close()
+    return names
