@@ -186,9 +186,12 @@ as admin.
 
 | Browser source | URL | Size |
 |---|---|---|
-| HUD: active effects, countdowns, wheel | `http://localhost:8765/` | 1920×1080 |
+| HUD: active effects + countdowns, slot-reel roll, status | `http://localhost:8765/` | 1920×1080 |
 | Screen-cover mirror (only with **Game Capture**, which can't see the cover windows) | `http://localhost:8765/masks` | canvas size, above the game |
 | Control panel (buttons; also works as a custom browser dock) | `http://localhost:8765/control` | any |
+
+The HUD uses the channel's synthwave colours with thumbnail-style type (Anton, OFL licence, bundled in
+`chaos/web/fonts/`, so OBS needs no internet for it).
 
 **Event log.** `data/chaos/logs/events-YYYYMMDD-HHMMSS.jsonl` gets one line per event: `ts`
 (wall clock with UTC offset) and `t` (seconds since the session started), plus the event:

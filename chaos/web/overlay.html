@@ -4,62 +4,119 @@
 <meta charset="utf-8">
 <title>Chaos HUD</title>
 <style>
+  /* Razorwave look: synthwave colours from the channel banner/avatar, thumbnail-style type
+     (chunky white, black outline, hard shadow). Font: Anton (OFL), bundled in /fonts. */
+  @font-face { font-family: "Anton"; src: url("/fonts/Anton-Regular.ttf") format("truetype"); }
   :root {
-    --bg: rgba(10, 16, 24, 0.82);
-    --line: rgba(0, 229, 255, 0.35);
-    --accent: #00e5ff;
-    --warn: #ff3355;
-    --text: #e8f1f8;
-    --muted: #8aa0b2;
+    --night: #0b0c26;
+    --night-2: #15164a;
+    --cyan: #2de2ff;
+    --magenta: #ff2fa0;
+    --sunset: linear-gradient(90deg, #ff2fa0 0%, #ff5f6d 50%, #ffb347 100%);
+    --skew: -10deg;
+    --outline: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000,
+               2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000;
   }
-  html, body { margin: 0; background: transparent; overflow: hidden; width: 1920px; height: 1080px;
-    font-family: "Segoe UI", "Inter", system-ui, sans-serif; color: var(--text); }
-  .mono { font-family: "Cascadia Mono", "Consolas", monospace; }
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent;
+    font-family: "Anton", Impact, sans-serif; color: #fff; }
 
-  #hud { position: absolute; top: 28px; left: 28px; width: 440px; display: flex; flex-direction: column; gap: 10px; }
-  .status { display: flex; gap: 10px; align-items: center; font-size: 15px; color: var(--muted);
-    background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
-  .status .tag { font-weight: 700; letter-spacing: .12em; color: var(--accent); }
-  .status .pill { padding: 1px 8px; border-radius: 99px; font-size: 13px; font-weight: 700; letter-spacing: .06em; }
-  .pill.dry { background: #ffb020; color: #1a1300; }
-  .pill.paused { background: #33414f; color: var(--text); }
+  /* shared panel: navy, scanlines, sunset strip, hard thumbnail shadow, skewed like an arcade cab */
+  .panel { position: relative; background: linear-gradient(180deg, rgba(21,22,74,.95), rgba(11,12,38,.95));
+    border: 3px solid #000; box-shadow: 7px 7px 0 #000; transform: skewX(var(--skew)); overflow: hidden; }
+  .panel::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.05) 0 1px, transparent 1px 4px); }
+  .panel::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 6px; background: var(--sunset); }
+  .unskew { transform: skewX(calc(-1 * var(--skew))); }
 
-  .card { position: relative; overflow: hidden; background: var(--bg); border: 1px solid var(--line);
-    border-left: 4px solid var(--warn); border-radius: 8px; padding: 12px 16px 16px;
-    animation: in .35s ease-out; }
-  .card .row { display: flex; justify-content: space-between; align-items: baseline; }
-  .card .name { font-size: 28px; font-weight: 800; letter-spacing: .04em; }
-  .card .time { font-size: 30px; font-weight: 700; color: var(--accent); }
-  .card .desc { font-size: 16px; color: var(--muted); margin-top: 2px; }
-  .card .src { font-size: 12px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; }
-  .card .bar { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--accent);
-    transition: width .25s linear; }
-  @keyframes in { from { transform: translateX(-30px); opacity: 0 } to { transform: none; opacity: 1 } }
+  /* ---- status chip ---- */
+  #hud { position: absolute; top: 34px; left: 44px; display: flex; flex-direction: column; gap: 16px; }
+  #status { align-self: flex-start; padding: 10px 18px 8px; }
+  #status .unskew { display: flex; align-items: center; gap: 14px; font-size: 22px; letter-spacing: .06em; }
+  .brand { background: var(--sunset); -webkit-background-clip: text; background-clip: text; color: transparent;
+    font-size: 26px; letter-spacing: .12em; filter: drop-shadow(2px 2px 0 #000); }
+  .muted { color: #b9bde8; }
+  .pill { font-size: 17px; padding: 2px 10px; border: 2px solid #000; letter-spacing: .08em; }
+  .pill.dry { background: #ffd23f; color: #000; }
+  .pill.paused { background: #4a4d7a; color: #fff; }
 
-  #wheelWrap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -54%);
-    display: none; flex-direction: column; align-items: center; gap: 16px; }
-  #wheelWrap.show { display: flex; animation: pop .3s ease-out; }
-  @keyframes pop { from { transform: translate(-50%, -54%) scale(.85); opacity: 0 } }
-  #result { font-size: 44px; font-weight: 900; letter-spacing: .06em; background: var(--bg);
-    border: 1px solid var(--line); border-radius: 10px; padding: 8px 28px; min-height: 56px; }
-  #result:empty { visibility: hidden; }
-  #toast { position: absolute; top: 28px; left: 50%; transform: translateX(-50%); display: none;
-    font-size: 30px; font-weight: 800; letter-spacing: .1em; background: var(--warn); color: white;
-    padding: 10px 26px; border-radius: 8px; }
+  /* ---- effect cards ---- */
+  #cards { display: flex; flex-direction: column; gap: 14px; }
+  .card { width: 500px; height: 92px; animation: slideIn .38s cubic-bezier(.2, 1.4, .4, 1); }
+  .card.out { animation: slideOut .28s ease-in forwards; }
+  .card .unskew { height: 100%; display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 26px 0; box-sizing: border-box; }
+  .name { font-size: 48px; line-height: 1; letter-spacing: .02em; text-shadow: var(--outline), 5px 5px 0 #000; }
+  .time { font-size: 48px; line-height: 1; color: var(--cyan);
+    text-shadow: var(--outline), 5px 5px 0 #000, 0 0 18px rgba(45,226,255,.55); }
+  .time .d { display: inline-block; width: .52em; text-align: center; }
+  .time .c { display: inline-block; width: .26em; text-align: center; }
+  .card.ending .time { color: #ffb347; animation: blink .5s steps(2) infinite;
+    text-shadow: var(--outline), 5px 5px 0 #000, 0 0 18px rgba(255,95,109,.7); }
+  .bar { position: absolute; left: 0; bottom: 0; height: 7px; background: linear-gradient(90deg, var(--magenta), var(--cyan));
+    box-shadow: 0 0 12px var(--cyan); transition: width .25s linear; }
+  @keyframes slideIn { from { transform: skewX(var(--skew)) translateX(-560px); } to { transform: skewX(var(--skew)); } }
+  @keyframes slideOut { to { transform: skewX(var(--skew)) translateX(-600px); opacity: 0; } }
+  @keyframes blink { 50% { opacity: .55; } }
+
+  /* ---- slot reel ---- */
+  #reelWrap { position: absolute; top: 110px; left: 50%; transform: translateX(-50%); display: none;
+    flex-direction: column; align-items: center; gap: 12px; }
+  #reelWrap.show { display: flex; animation: drop .32s cubic-bezier(.2, 1.4, .4, 1); }
+  #reelWrap.hide { animation: rise .3s ease-in forwards; }
+  @keyframes drop { from { transform: translateX(-50%) translateY(-260px); } }
+  @keyframes rise { to { transform: translateX(-50%) translateY(-320px); opacity: 0; } }
+  .reelTag { padding: 6px 16px 4px; font-size: 22px; letter-spacing: .18em; }
+  #reel { width: 700px; height: 150px; }
+  #reel::after { height: 7px; }
+  #reel .grid { position: absolute; left: -30%; right: -30%; bottom: 0; height: 110px; pointer-events: none;
+    background-image: linear-gradient(rgba(255,47,160,.75) 2px, transparent 2px),
+                      linear-gradient(90deg, rgba(45,226,255,.6) 2px, transparent 2px);
+    background-size: 56px 22px; transform: perspective(200px) rotateX(60deg); transform-origin: bottom;
+    mask-image: linear-gradient(transparent 0%, #000 100%); -webkit-mask-image: linear-gradient(transparent 0%, #000 100%); }
+  #reel .window { position: absolute; inset: 7px 0 0 0; overflow: hidden; }
+  #strip { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+  #strip div { height: 143px; display: flex; align-items: center; justify-content: center;
+    font-size: 86px; letter-spacing: .02em; text-shadow: var(--outline), 6px 6px 0 #000; }
+  #reel .arrow { position: absolute; top: 50%; width: 0; height: 0; border: 18px solid transparent; z-index: 2;
+    transform: translateY(-50%); filter: drop-shadow(3px 3px 0 #000); }
+  #reel .arrow.l { left: 14px; border-left: 26px solid var(--magenta); }
+  #reel .arrow.r { right: 14px; border-right: 26px solid var(--magenta); }
+  #reel.landed { animation: flash .6s ease-out; }
+  #reel.landed #strip div.hit { color: #fff;
+    text-shadow: var(--outline), -4px 0 0 var(--magenta), 4px 0 0 var(--cyan), 6px 6px 0 #000; }
+  @keyframes flash { 0% { box-shadow: 7px 7px 0 #000, 0 0 0 0 var(--cyan); }
+    30% { box-shadow: 7px 7px 0 #000, 0 0 50px 10px var(--cyan); } 100% { box-shadow: 7px 7px 0 #000; } }
+
+  #toast span { display: inline-block; transform: skewX(calc(-1 * var(--skew)));
+    text-shadow: var(--outline), 4px 4px 0 #000; }
+  /* ---- toast ---- */
+  #toast { position: absolute; top: 40px; left: 50%; display: none; padding: 12px 34px 8px;
+    font-size: 42px; letter-spacing: .08em;
+    background: var(--sunset); border: 3px solid #000; box-shadow: 7px 7px 0 #000;
+    transform: translateX(-50%) skewX(var(--skew)); }
 </style>
 </head>
 <body>
 <div id="hud">
-  <div class="status mono" id="status"><span class="tag">CHAOS</span><span id="statusText">connecting…</span></div>
+  <div class="panel" id="status"><div class="unskew"><span class="brand">CHAOS</span><span id="statusText" class="muted">CONNECTING…</span></div></div>
   <div id="cards"></div>
 </div>
-<div id="wheelWrap"><canvas id="wheel" width="560" height="560"></canvas><div id="result"></div></div>
+
+<div id="reelWrap">
+  <div class="panel reelTag"><div class="unskew">CHAOS ROLL</div></div>
+  <div class="panel" id="reel">
+    <div class="grid"></div>
+    <div class="window unskew"><div id="strip"></div></div>
+    <div class="arrow l"></div><div class="arrow r"></div>
+  </div>
+</div>
 <div id="toast"></div>
 
 <script>
-const cards = document.getElementById("cards");
-const statusText = document.getElementById("statusText");
-const fmt = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const $ = id => document.getElementById(id);
+const cards = $("cards"), statusText = $("statusText");
+const clock = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const digits = t => [...t].map(ch => `<span class="${ch === ":" ? "c" : "d"}">${ch}</span>`).join("");
 let lastState = null, lastStateAt = 0;
 
 function render() {
@@ -69,97 +126,93 @@ function render() {
   const bits = [];
   if (st.dry_run) bits.push('<span class="pill dry">DRY RUN</span>');
   if (!st.focused) bits.push('<span class="pill paused">PAUSED</span>');
-  if (st.timer_remaining != null) bits.push(`next random ${fmt(st.timer_remaining - (st.focused ? elapsed : 0))}`);
-  else bits.push("timer off");
-  if (!st.active.length) bits.push("· all clear");
+  if (st.timer_remaining != null) bits.push(`NEXT ROLL ${clock(st.timer_remaining - (st.focused ? elapsed : 0))}`);
+  else if (!st.active.length) bits.push("STANDING BY");
   statusText.innerHTML = bits.join(" ");
 
   const seen = new Set();
   for (const a of st.active) {
-    seen.add(a.id);
-    let el = document.getElementById("fx-" + a.id);
-    if (!el) {
+    seen.add("fx-" + a.id);
+    let el = $("fx-" + a.id);
+    if (!el || el.classList.contains("out")) {
+      if (el) el.remove();
       el = document.createElement("div");
-      el.className = "card"; el.id = "fx-" + a.id;
-      el.innerHTML = `<div class="row"><span class="name"></span><span class="time mono"></span></div>
-        <div class="desc"></div><div class="src mono"></div><div class="bar"></div>`;
+      el.className = "panel card"; el.id = "fx-" + a.id;
+      el.innerHTML = `<div class="unskew"><span class="name"></span><span class="time"></span></div><div class="bar"></div>`;
+      el.querySelector(".name").textContent = a.name;
       cards.appendChild(el);
     }
     const left = a.remaining - elapsed;
-    el.querySelector(".name").textContent = a.name;
-    el.querySelector(".time").textContent = fmt(left);
-    el.querySelector(".desc").textContent = a.description;
-    el.querySelector(".src").textContent = "via " + a.source;
+    const t = clock(left);
+    const time = el.querySelector(".time");
+    if (time.dataset.t !== t) { time.innerHTML = digits(t); time.dataset.t = t; }
+    el.classList.toggle("ending", left <= 5);
     el.querySelector(".bar").style.width = `${Math.max(0, left / a.duration) * 100}%`;
   }
-  for (const el of [...cards.children]) if (!seen.has(el.id.slice(3))) el.remove();
+  for (const el of [...cards.children]) {
+    if (!seen.has(el.id) && !el.classList.contains("out")) {
+      el.classList.add("out");
+      setTimeout(() => el.remove(), 300);
+    }
+  }
 }
 setInterval(render, 200);
 
-// ---- wheel -------------------------------------------------------------------------------
-const cv = document.getElementById("wheel"), ctx = cv.getContext("2d");
-const wrap = document.getElementById("wheelWrap"), resultEl = document.getElementById("result");
-const R = 260, C = 280;
-let hideTimer = null;
-
-function drawWheel(options, angle, highlight = -1) {
-  ctx.clearRect(0, 0, cv.width, cv.height);
-  const n = options.length, seg = 2 * Math.PI / n;
-  for (let i = 0; i < n; i++) {
-    const a0 = angle + i * seg - Math.PI / 2 - seg / 2;
-    ctx.beginPath(); ctx.moveTo(C, C); ctx.arc(C, C, R, a0, a0 + seg); ctx.closePath();
-    ctx.fillStyle = i === highlight ? "#00e5ff" : (i % 2 ? "rgba(16,28,40,.92)" : "rgba(24,40,56,.92)");
-    ctx.fill(); ctx.strokeStyle = "rgba(0,229,255,.45)"; ctx.lineWidth = 2; ctx.stroke();
-    ctx.save(); ctx.translate(C, C); ctx.rotate(a0 + seg / 2);
-    ctx.fillStyle = i === highlight ? "#04121a" : "#e8f1f8";
-    ctx.font = "800 22px Segoe UI, sans-serif"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
-    ctx.fillText(options[i].name, R - 18, 0); ctx.restore();
-  }
-  ctx.beginPath(); ctx.arc(C, C, 34, 0, 2 * Math.PI); ctx.fillStyle = "#0a1018"; ctx.fill();
-  ctx.strokeStyle = "#00e5ff"; ctx.lineWidth = 3; ctx.stroke();
-  // pointer at the top
-  ctx.beginPath(); ctx.moveTo(C - 18, 4); ctx.lineTo(C + 18, 4); ctx.lineTo(C, 40); ctx.closePath();
-  ctx.fillStyle = "#ff3355"; ctx.fill();
-}
+// ---- slot reel ----------------------------------------------------------------------------
+const wrap = $("reelWrap"), reel = $("reel"), strip = $("strip");
+const ITEM = 143, LOOPS = 7;
+let hideTimer = null, raf = null;
 
 function spin(ev) {
-  clearTimeout(hideTimer);
+  clearTimeout(hideTimer); cancelAnimationFrame(raf);
   const { options, result_index: idx, spin_seconds: secs } = ev;
-  const n = options.length, seg = 2 * Math.PI / n;
-  const target = 6 * 2 * Math.PI - idx * seg + (Math.random() - .5) * seg * .6;
-  const t0 = performance.now(), dur = Math.max(.5, secs) * 1000;
-  resultEl.textContent = "";
-  wrap.classList.add("show");
+  const n = options.length, final = LOOPS * n + idx;
+  strip.innerHTML = "";
+  for (let i = 0; i <= final + 1; i++) {
+    const d = document.createElement("div");
+    d.textContent = options[i % n].name;
+    if (i === final) d.className = "hit";
+    strip.appendChild(d);
+  }
+  reel.classList.remove("landed");
+  wrap.classList.remove("hide"); wrap.classList.add("show");
+  const t0 = performance.now(), dur = Math.max(.6, secs) * 1000, dist = final * ITEM;
+  let prev = 0;
   (function frame(now) {
-    const p = Math.min(1, (now - t0) / dur), ease = 1 - Math.pow(1 - p, 4);
-    drawWheel(options, target * ease, p >= 1 ? idx : -1);
-    if (p < 1) requestAnimationFrame(frame);
-    else { resultEl.textContent = options[idx].name; }
+    const p = Math.min(1, (now - t0) / dur), y = dist * (1 - Math.pow(1 - p, 4));
+    const speed = y - prev; prev = y;
+    strip.style.transform = `translateY(${-y}px)`;
+    strip.style.filter = `blur(${Math.min(6, speed / 18).toFixed(1)}px)`;
+    if (p < 1) raf = requestAnimationFrame(frame);
+    else { strip.style.filter = "none"; reel.classList.add("landed"); }
   })(t0);
 }
-function hideWheelSoon(ms = 2500) { clearTimeout(hideTimer); hideTimer = setTimeout(() => wrap.classList.remove("show"), ms); }
+function hideReel(ms = 2500) {
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => {
+    wrap.classList.add("hide");
+    setTimeout(() => wrap.classList.remove("show", "hide"), 300);
+  }, ms);
+}
 
-const toast = document.getElementById("toast");
+const toast = $("toast");
 function showToast(text, ms = 2000) {
-  toast.textContent = text; toast.style.display = "block";
+  toast.innerHTML = ""; toast.appendChild(Object.assign(document.createElement("span"), { textContent: text })); toast.style.display = "block";
   clearTimeout(toast._t); toast._t = setTimeout(() => toast.style.display = "none", ms);
 }
 
-// ---- feed --------------------------------------------------------------------------------
-function connect() {
-  const es = new EventSource("/events");
-  es.addEventListener("state", e => { lastState = JSON.parse(e.data); lastStateAt = performance.now(); render(); });
-  es.addEventListener("chaos", e => {
-    const ev = JSON.parse(e.data);
-    if (ev.type === "spin_start") spin(ev);
-    else if (ev.type === "spin_result") hideWheelSoon();
-    else if (ev.type === "spin_cancelled") hideWheelSoon(0);
-    else if (ev.type === "spin_failed") showToast("WHEEL: NOTHING LEFT TO SPIN");
-    else if (ev.type === "kill_switch") { hideWheelSoon(0); showToast("CHAOS CLEARED"); }
-  });
-  es.onerror = () => { statusText.textContent = "reconnecting…"; };
-}
-connect();
+// ---- feed ---------------------------------------------------------------------------------
+const es = new EventSource("/events");
+es.addEventListener("state", e => { lastState = JSON.parse(e.data); lastStateAt = performance.now(); render(); });
+es.addEventListener("chaos", e => {
+  const ev = JSON.parse(e.data);
+  if (ev.type === "spin_start") spin(ev);
+  else if (ev.type === "spin_result") hideReel();
+  else if (ev.type === "spin_cancelled") hideReel(0);
+  else if (ev.type === "spin_failed") showToast("NOTHING LEFT TO ROLL");
+  else if (ev.type === "kill_switch") { hideReel(0); showToast("CHAOS CLEARED"); }
+});
+es.onerror = () => { statusText.textContent = "RECONNECTING…"; };
 </script>
 </body>
 </html>

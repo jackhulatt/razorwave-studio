@@ -20,6 +20,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 WEB_DIR = Path(__file__).parent / "web"
+FONT_DIR = WEB_DIR / "fonts"
+FONT_TYPES = {".ttf": "font/ttf", ".woff2": "font/woff2"}
 PAGES = {"/": "overlay.html", "/overlay": "overlay.html", "/masks": "masks.html", "/control": "control.html"}
 PUSHED_EVENTS = {"spin_start", "spin_result", "spin_failed", "spin_cancelled", "effect_start",
                  "effect_end", "kill_switch", "timer_toggle", "dry_run_toggle", "focus_change"}
@@ -66,10 +68,10 @@ def make_handler(hub: OverlayHub, command: Callable[[str], None]):
         def log_message(self, *args):  # keep the console for chaos messages
             pass
 
-        def _send(self, code: int, body: bytes, ctype: str) -> None:
+        def _send(self, code: int, body: bytes, ctype: str, cache: bool = False) -> None:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", "max-age=86400" if cache else "no-store")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -80,6 +82,12 @@ def make_handler(hub: OverlayHub, command: Callable[[str], None]):
                 self._send(200, (WEB_DIR / PAGES[path]).read_bytes(), "text/html; charset=utf-8")
             elif path == "/state":
                 self._send(200, json.dumps(hub.state()).encode(), "application/json")
+            elif path.startswith("/fonts/"):
+                font = FONT_DIR / Path(path).name               # .name: no path traversal
+                if font.suffix in FONT_TYPES and font.is_file():
+                    self._send(200, font.read_bytes(), FONT_TYPES[font.suffix], cache=True)
+                else:
+                    self._send(404, b"not found", "text/plain")
             elif path == "/events":
                 self._stream()
             else:

@@ -429,6 +429,10 @@ def test_overlay_server_state_events_and_commands():
         assert json.loads(urllib.request.urlopen(base + "/state").read()) == {"active": [], "focused": False}
         assert b"Chaos HUD" in urllib.request.urlopen(base + "/").read()
         assert b"CHAOS CONTROL" in urllib.request.urlopen(base + "/control").read()
+        font = urllib.request.urlopen(base + "/fonts/Anton-Regular.ttf")
+        assert font.headers["Content-Type"] == "font/ttf" and len(font.read()) > 100_000
+        with pytest.raises(urllib.error.HTTPError):           # only bundled font files are served
+            urllib.request.urlopen(base + "/fonts/..%2F..%2Fserver.py")
         with pytest.raises(urllib.error.HTTPError):           # no X-Chaos header → refused
             urllib.request.urlopen(urllib.request.Request(base + "/api/kill", method="POST"))
         req = urllib.request.Request(base + "/api/kill", method="POST", headers={"X-Chaos": "1"})
