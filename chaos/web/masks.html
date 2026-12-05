@@ -73,7 +73,8 @@ const els = {};
 function apply(st) {
   const sw = st.screen?.[0] || 1920, sh = st.screen?.[1] || 1080;
   const kx = window.innerWidth / sw, ky = window.innerHeight / sh;
-  const styles = (st.focused || st.covers_when_unfocused) && !st.dry_run ? (st.mask_styles || {}) : {};
+  // Viewers see the same thing whether or not the game is focused.
+  const styles = !st.dry_run ? (st.mask_styles || {}) : {};
   for (const [name, [x, y, w, h]] of Object.entries(st.regions || {})) {
     let el = els[name];
     if (!el) { el = els[name] = document.createElement("div"); el.className = "mask"; document.body.appendChild(el); }

@@ -21,6 +21,7 @@ covers_when_unfocused = true  # screen covers stay up while you're tabbed out (t
 
 [hotkeys]
 kill = "ctrl+alt+f12"        # clears everything instantly; can never be blocked
+session = "ctrl+alt+f7"      # start / pause / resume (the app opens in READY: nothing rolls until Start)
 spin = "ctrl+alt+f9"         # roll (in chat mode: open a chat vote)
 timer = "ctrl+alt+f10"       # random timer on/off
 dry_run = "ctrl+alt+f11"     # dry run on/off

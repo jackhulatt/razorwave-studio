@@ -382,7 +382,7 @@ def ctrl(engine, profile, clock):
     fg = {"name": "explorer.exe"}
     filt = InputFilter(profile.hotkeys, lambda n: None, clock=clock)
     c = Controller(engine, RandomTimer(engine, 90, 240), Wheel(engine, 4), filt,
-                   lambda: fg["name"], resolve_regions(profile, 1920, 1080), (1920, 1080))
+                   lambda: fg["name"], resolve_regions(profile, 1920, 1080), (1920, 1080), start=True)
     c.fg, c.filt_ = fg, filt
     return c
 
@@ -456,7 +456,7 @@ def test_overlay_server_state_events_and_commands():
         base = f"http://127.0.0.1:{port}"
         assert json.loads(urllib.request.urlopen(base + "/state").read()) == {"active": [], "focused": False}
         assert b"Chaos HUD" in urllib.request.urlopen(base + "/").read()
-        assert b"CHAOS CONTROL" in urllib.request.urlopen(base + "/control").read()
+        assert b"<title>Chaos control</title>" in urllib.request.urlopen(base + "/control").read()
         font = urllib.request.urlopen(base + "/fonts/Anton-Regular.ttf")
         assert font.headers["Content-Type"] == "font/ttf" and len(font.read()) > 100_000
         with pytest.raises(urllib.error.HTTPError):           # only bundled font files are served
@@ -828,3 +828,151 @@ def test_keys_are_never_blocked_while_tabbed_out(ctrl, clock):
     state = ctrl.step()                           # explorer.exe focused
     assert state["active"] and state["covers_when_unfocused"]
     assert ctrl.filt_.on_key(VK_S, True) is False
+
+
+
+# ---- session controls + live settings ---------------------------------------------------------
+
+def test_app_opens_ready_and_nothing_rolls_until_start(profile, clock):
+    eng = Engine(profile, clock=clock, rng=random.Random(5))
+    eng.events = []
+    eng.add_listener(eng.events.append)
+    filt = InputFilter(profile.hotkeys, lambda n: None)
+    c = Controller(eng, RandomTimer(eng, 90, 240), Wheel(eng, 4), filt,
+                   lambda: "worldofwarships64.exe", {}, (1920, 1080))
+    assert c.step()["run_state"] == "stopped"
+    c.command("spin")
+    clock.advance(300)
+    state = c.step()
+    assert state["active"] == [] and state["timer_remaining"] is None
+    assert eng.events[-1]["reason"] == "not started: press Start"
+    c.command("session")                                  # Ctrl+Alt+F7
+    state = c.step()
+    assert state["run_state"] == "running" and 90 <= state["timer_remaining"] <= 240
+
+
+def test_pause_freezes_everything_and_resume_carries_on(ctrl, clock):
+    ctrl.fg["name"] = "worldofwarships64.exe"
+    ctrl.command("effect/no_brakes")
+    ctrl.step()
+    clock.advance(10)
+    before = ctrl.step()
+    left = before["active"][0]["remaining"]
+    timer_left = before["timer_remaining"]
+    ctrl.command("pause")
+    ctrl.step()
+    assert ctrl.filt_.on_key(VK_S, True) is False        # not enforced while paused
+    clock.advance(500)                                     # long break: would have expired
+    paused = ctrl.step()
+    assert paused["run_state"] == "paused"
+    assert paused["active"][0]["remaining"] == pytest.approx(left, abs=0.1)
+    assert paused["timer_remaining"] == pytest.approx(timer_left, abs=0.1)
+    ctrl.command("effect/no_zoom")                         # can't fire while paused
+    ctrl.command("pause")                                  # toggles back: resume
+    resumed = ctrl.step()
+    assert resumed["run_state"] == "running" and "no_zoom" not in ctrl.engine.active
+    assert resumed["active"][0]["remaining"] == pytest.approx(left, abs=0.1)
+    assert ctrl.filt_.on_key(VK_S, True) is True
+    clock.advance(left + 0.1)
+    assert ctrl.step()["active"] == []
+
+
+def test_pause_freezes_an_open_vote(ctrl, clock):
+    ctrl.command("mode")
+    ctrl.command("spin")
+    ctrl.step()
+    clock.advance(10)
+    ctrl.command("pause")
+    ctrl.step()
+    clock.advance(100)
+    assert ctrl.step()["vote"]["remaining"] == pytest.approx(10, abs=0.1)
+    ctrl.command("pause")
+    ctrl.step()
+    clock.advance(9.9)
+    assert ctrl.step()["vote"] is not None
+    clock.advance(0.2)
+    assert ctrl.step()["vote"] is None
+
+
+def test_stop_and_reset(ctrl, clock):
+    ctrl.command("effect/no_brakes")
+    ctrl.command("effect/no_zoom")
+    ctrl.step()
+    ctrl.command("reset")
+    state = ctrl.step()
+    assert state["active"] == [] and state["run_state"] == "running"
+    assert ctrl.engine.cooldown_until == {}               # reset clears cooldowns, unlike the kill switch
+    ctrl.command("effect/no_brakes")
+    ctrl.command("stop")
+    state = ctrl.step()
+    assert state["active"] == [] and state["run_state"] == "stopped" and state["timer_remaining"] is None
+
+
+def test_live_settings_validate_apply_and_persist(ctrl, clock, tmp_path):
+    from chaos import settings as sm
+    ctrl.settings_path = tmp_path / "settings.json"
+    ctrl.update_settings({"timer": {"min_interval": 30, "max_interval": 45}, "spin_seconds": 2,
+                          "max_concurrent": 3, "cooldown": 10, "chat": {"vote_seconds": 15, "min_voters": 2},
+                          "effects": {"hold_fire": {"enabled": False},
+                                      "no_zoom": {"duration": 20, "weight": 3}}})
+    state = ctrl.step()
+    eng = ctrl.engine
+    assert eng.profile.max_concurrent == 3 and ctrl.wheel.spin_seconds == 2
+    assert ctrl.timer.min_interval == 30 and state["timer_remaining"] <= 45   # long old interval cut short
+    assert eng.effects["hold_fire"].weight == 0 and "hold_fire" not in {e.id for e in eng.eligible()}
+    assert eng.effects["no_zoom"].duration == 20 and eng.effects["no_zoom"].weight == 3
+    assert ctrl.chat_settings.vote_seconds == 15 and ctrl.chat_settings.min_voters == 2
+    fx = {e["id"]: e for e in state["settings"]["effects"]}
+    assert fx["hold_fire"]["enabled"] is False and fx["hold_fire"]["weight"] == 0.6   # odds kept
+    saved = json.loads((tmp_path / "settings.json").read_text())
+    assert saved["effects"]["no_zoom"] == {"duration": 20, "weight": 3}
+    ctrl.command("effect/hold_fire")                       # disabled effects can still be fired by hand
+    ctrl.step()
+    assert "hold_fire" in eng.active
+    with pytest.raises(sm.SettingsError):
+        ctrl.update_settings({"timer": {"min_interval": 200, "max_interval": 100}})
+    with pytest.raises(sm.SettingsError):
+        ctrl.update_settings({"effects": {"no_zoom": {"duration": 9999}}})
+    ctrl.command("settings-reset")
+    ctrl.step()
+    assert eng.effects["no_zoom"].duration == 60 and ctrl.settings == {}
+
+
+def test_saved_settings_load_on_start(profile, clock):
+    eng = Engine(profile, clock=clock)
+    Controller(eng, RandomTimer(eng, 90, 240), Wheel(eng, 4), InputFilter(profile.hotkeys, lambda n: None),
+               lambda: "", {}, (1920, 1080), settings={"effects": {"letterbox": {"duration": 15}}})
+    assert eng.effects["letterbox"].duration == 15
+
+
+def test_settings_endpoint():
+    import socket
+    import urllib.error
+    import urllib.request
+
+    from chaos.settings import SettingsError
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    got = []
+
+    def handle(d):
+        if d.get("bad"):
+            raise SettingsError("nope")
+        got.append(d)
+
+    server = start_server(OverlayHub(), lambda c: None, port, settings=handle)
+    try:
+        def post(body):
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/settings", data=json.dumps(body).encode(), method="POST",
+                headers={"X-Chaos": "1", "Content-Type": "application/json"})
+            return urllib.request.urlopen(req)
+        post({"spin_seconds": 3})
+        assert got == [{"spin_seconds": 3}]
+        with pytest.raises(urllib.error.HTTPError) as err:
+            post({"bad": True})
+        assert json.loads(err.value.read())["error"] == "nope"
+    finally:
+        server.shutdown()

@@ -162,9 +162,20 @@ uv run python -m chaos run --dry-run         # everything except blocking; cover
 uv run python -m chaos run                   # the real thing
 ```
 
+The app opens in **READY**: nothing rolls until you press Start (control page or Ctrl+Alt+F7), or pass `--start`.
+**Pause** freezes everything (effect countdowns, cooldowns, the timer, an open vote) and unblocks your keys; Resume
+carries on where it left off. **Stop** clears everything and goes back to READY. **Reset** clears effects and
+cooldowns and restarts the timer.
+
+The control page's **Settings** panel edits the time between rolls, reel spin time, max effects at once, cooldown,
+vote length and voters needed, and per effect: on/off, duration and odds (1 = normal, 0 = never; switched-off
+effects can still be fired by hand). Saved changes apply immediately and are kept in `data/chaos/settings.json`;
+"Reset to defaults" goes back to the profile.
+
 | Hotkey | Does |
 |---|---|
 | **Ctrl+Alt+F12** | **Kill switch**: clears every effect instantly. It can't be blocked |
+| Ctrl+Alt+F7 | Start / pause / resume |
 | Ctrl+Alt+F9 | Roll (e.g. at battle start); in chat mode it opens a chat vote |
 | Ctrl+Alt+F10 | Random timer on/off |
 | Ctrl+Alt+F11 | Dry run on/off |
@@ -200,7 +211,8 @@ CHAT OFFLINE in chat mode while it can't reach Streamer.bot. All votes go into t
 **Safety.** Every effect auto-expires (hard cap 300 s). Keys are only ever blocked while a WoWS window is
 focused, so alt-tabbing always gives you your keyboard and mouse back. By default the timer, rolls, votes and
 screen covers keep going while you're tabbed out (`rolls_when_unfocused` / `covers_when_unfocused` in the profile;
-the covers are click-through). The HUD shows TABBED OUT meanwhile. If the app freezes,
+the covers are click-through). The OBS overlay looks exactly the same whether you're tabbed in or out; only the
+control page shows whether the game is focused. If the app freezes,
 blocking lapses within a second (watchdog). If it crashes, Windows removes the hooks. A key
 you're already holding when an effect starts is still released normally, so no stuck keys.
 

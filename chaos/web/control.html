@@ -5,67 +5,204 @@
 <title>Chaos control</title>
 <style>
   @font-face { font-family: "Anton"; src: url("/fonts/Anton-Regular.ttf") format("truetype"); }
-  body { margin: 0; padding: 14px; background: #0b0c26; color: #e8f1f8; font: 14px "Segoe UI", system-ui, sans-serif; }
-  h1 { font: 18px "Anton", Impact, sans-serif; letter-spacing: .14em; margin: 0 0 10px; color: transparent;
-    background: linear-gradient(90deg, #ff2fa0, #ff5f6d, #ffb347); -webkit-background-clip: text; background-clip: text; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; }
-  button { background: #15164a; color: #fff; border: 2px solid #000; box-shadow: 4px 4px 0 #000;
-    padding: 10px 8px; font: 16px "Anton", Impact, sans-serif; letter-spacing: .06em; cursor: pointer; }
-  button:hover { outline: 2px solid #2de2ff; }
+  :root { --night: #0b0c26; --panel: #15164a; --cyan: #2de2ff; --magenta: #ff2fa0; --muted: #b9bde8;
+    --sunset: linear-gradient(90deg, #ff2fa0, #ff5f6d, #ffb347); }
+  body { margin: 0; padding: 14px; background: var(--night); color: #fff; font: 14px "Segoe UI", system-ui, sans-serif; }
+  h1 { font: 18px "Anton", Impact, sans-serif; letter-spacing: .14em; margin: 18px 0 8px; color: transparent;
+    background: var(--sunset); -webkit-background-clip: text; background-clip: text; }
+  h1:first-child { margin-top: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  button { background: var(--panel); color: #fff; border: 2px solid #000; box-shadow: 4px 4px 0 #000;
+    padding: 10px 12px; font: 16px "Anton", Impact, sans-serif; letter-spacing: .06em; cursor: pointer; }
+  button:hover { outline: 2px solid var(--cyan); }
   button:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #000; }
-  button.kill { background: linear-gradient(90deg, #ff2fa0, #ff5f6d, #ffb347); }
-  button.on { background: #2de2ff; color: #000; }
-  #state { font: 12px "Consolas", monospace; color: #b9bde8; white-space: pre-wrap; }
+  button:disabled { opacity: .35; cursor: default; outline: none; }
+  button.kill { background: var(--sunset); }
+  button.on { background: var(--cyan); color: #000; }
+  button.go { background: #1f8f5a; }
+  button.small { padding: 6px 10px; font-size: 14px; }
+  #state { font: 22px "Anton", Impact, sans-serif; letter-spacing: .08em; padding: 6px 14px; border: 2px solid #000;
+    box-shadow: 4px 4px 0 #000; min-width: 130px; text-align: center; }
+  #state.running { background: #1f8f5a; } #state.paused { background: #ffd23f; color: #000; } #state.stopped { background: #4a4d7a; }
   #banner { display: none; background: #ffd23f; color: #000; font: 16px "Anton", Impact, sans-serif; letter-spacing: .05em;
     padding: 8px 12px; border: 2px solid #000; margin-bottom: 12px; }
-  #msg { min-height: 20px; margin: 0 0 12px; font: 13px Consolas, monospace; color: #ffb347; }
-  .note { color: #b9bde8; font-size: 12px; margin-bottom: 12px; }
+  #msg { min-height: 20px; margin: 10px 0 0; font: 13px Consolas, monospace; color: #ffb347; }
+  #info { font: 12px Consolas, monospace; color: var(--muted); white-space: pre-wrap; margin-top: 10px; }
+  .note { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
+  /* settings */
+  .settings { background: var(--panel); border: 2px solid #000; box-shadow: 4px 4px 0 #000; padding: 12px; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 16px; margin-bottom: 12px; }
+  label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
+  input[type=number] { background: var(--night); color: #fff; border: 1px solid #3b3d7a; padding: 6px 8px; font: 14px Consolas, monospace; width: 100%; box-sizing: border-box; }
+  input[type=number]:focus { outline: 2px solid var(--cyan); }
+  input.changed { border-color: var(--magenta); }
+  table { border-collapse: collapse; width: 100%; }
+  th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; padding: 4px 8px; border-bottom: 1px solid #3b3d7a; }
+  td { padding: 4px 8px; border-bottom: 1px solid #23245a; }
+  td input[type=number] { width: 90px; }
+  td.dflt { color: var(--muted); font: 12px Consolas, monospace; }
+  tr.off td:not(:first-child) { opacity: .45; }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--magenta); }
 </style>
 </head>
 <body>
-<h1>CHAOS CONTROL</h1>
 <div id="banner">DRY RUN: effects only show as outlines, nothing is blocked. Turn off with the Dry run button or Ctrl+Alt+F11.</div>
-<div id="msg"></div>
-<div class="note">Clicking here focuses the browser, which pauses enforcement. Click, then switch back to the game.</div>
-<div class="grid">
+
+<h1>SESSION</h1>
+<div class="row">
+  <div id="state" class="stopped">READY</div>
+  <button class="go" id="startBtn" data-cmd="start">START</button>
+  <button id="pauseBtn" data-cmd="pause">PAUSE</button>
+  <button id="stopBtn" data-cmd="stop">STOP</button>
+  <button id="resetBtn" data-cmd="reset">RESET</button>
   <button class="kill" data-cmd="kill">KILL (Ctrl+Alt+F12)</button>
-  <button data-cmd="spin">Spin wheel</button>
-  <button data-cmd="timer" id="timerBtn">Random timer</button>
-  <button data-cmd="dry-run" id="dryBtn">Dry run</button>
-  <button data-cmd="mode" id="modeBtn">Mode: random</button>
 </div>
+<div class="note">Start / Pause / Resume: Ctrl+Alt+F7. Pause freezes everything (effects, timers, votes) and unblocks your keys.
+  Stop clears everything and goes back to READY. Reset clears effects and cooldowns and restarts the timer.</div>
+
+<h1>CONTROLS</h1>
+<div class="row">
+  <button data-cmd="spin">ROLL (Ctrl+Alt+F9)</button>
+  <button data-cmd="timer" id="timerBtn">RANDOM TIMER</button>
+  <button data-cmd="dry-run" id="dryBtn">DRY RUN</button>
+  <button data-cmd="mode" id="modeBtn">MODE: RANDOM</button>
+</div>
+<div id="msg"></div>
+
 <h1>FIRE AN EFFECT</h1>
+<div class="note">Manual fires ignore the limit and cooldowns (for testing). Clicking here focuses the browser: switch back to the game to feel it.</div>
 <div class="grid" id="effects"></div>
-<div id="state"></div>
+
+<h1>SETTINGS</h1>
+<div class="settings">
+  <div class="fields">
+    <label>Shortest time between rolls (s)<input type="number" id="s_tmin" data-key="timer.min_interval"></label>
+    <label>Longest time between rolls (s)<input type="number" id="s_tmax" data-key="timer.max_interval"></label>
+    <label>Reel spin time (s)<input type="number" step="0.5" id="s_spin" data-key="spin_seconds"></label>
+    <label>Max effects at once<input type="number" id="s_max" data-key="max_concurrent"></label>
+    <label>Cooldown before an effect can repeat (s)<input type="number" id="s_cool" data-key="cooldown"></label>
+    <label>Chat vote length (s)<input type="number" id="s_vote" data-key="chat.vote_seconds"></label>
+    <label>Voters needed for chat to decide<input type="number" id="s_voters" data-key="chat.min_voters"></label>
+  </div>
+  <table>
+    <thead><tr><th>On</th><th>Effect</th><th>Duration (s)</th><th>Odds (1 = normal, 0 = never)</th><th>Default</th></tr></thead>
+    <tbody id="fxRows"></tbody>
+  </table>
+  <div class="row" style="margin-top:12px">
+    <button class="go" id="saveBtn">SAVE SETTINGS</button>
+    <button class="small" id="revertBtn">UNDO CHANGES</button>
+    <button class="small" id="defaultsBtn">RESET TO DEFAULTS</button>
+    <span id="saveMsg" class="note"></span>
+  </div>
+</div>
+
+<div id="info"></div>
+
 <script>
-const post = cmd => fetch("/api/" + cmd, { method: "POST", headers: { "X-Chaos": "1" } });
+const $ = id => document.getElementById(id);
+const post = (cmd) => fetch("/api/" + cmd, { method: "POST", headers: { "X-Chaos": "1" } });
 document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => post(b.dataset.cmd));
-let built = false;
-const msg = document.getElementById("msg");
-function say(text) { msg.textContent = text; clearTimeout(msg._t); msg._t = setTimeout(() => msg.textContent = "", 6000); }
+function say(text) { $("msg").textContent = text; clearTimeout($("msg")._t); $("msg")._t = setTimeout(() => $("msg").textContent = "", 6000); }
+
+// ---- settings form ---------------------------------------------------------------------------
+let settings = null, dirty = false;
+const get = (obj, path) => path.split(".").reduce((o, k) => o?.[k], obj);
+function fillForm(s) {
+  settings = s;
+  document.querySelectorAll(".fields input").forEach(inp => {
+    const [lo, hi] = s.limits[inp.dataset.key] || [];
+    inp.min = lo; inp.max = hi; inp.value = get(s, inp.dataset.key) ?? ""; inp.classList.remove("changed");
+  });
+  $("fxRows").innerHTML = "";
+  for (const e of s.effects) {
+    const tr = document.createElement("tr");
+    tr.dataset.id = e.id;
+    tr.innerHTML = `<td><input type="checkbox" class="en"></td><td></td>
+      <td><input type="number" class="dur" min="${s.limits["effect.duration"][0]}" max="${s.limits["effect.duration"][1]}"></td>
+      <td><input type="number" class="wt" step="0.1" min="0" max="${s.limits["effect.weight"][1]}"></td>
+      <td class="dflt">${e.default_duration}s · ×${e.default_weight}</td>`;
+    tr.children[1].textContent = e.name;
+    tr.querySelector(".en").checked = e.enabled;
+    tr.querySelector(".dur").value = e.duration;
+    tr.querySelector(".wt").value = e.weight;
+    tr.classList.toggle("off", !e.enabled);
+    $("fxRows").appendChild(tr);
+  }
+  dirty = false;
+}
+document.addEventListener("input", ev => {
+  if (!ev.target.closest(".settings")) return;
+  dirty = true; ev.target.classList.add("changed");
+  const tr = ev.target.closest("tr");
+  if (tr) tr.classList.toggle("off", !tr.querySelector(".en").checked);
+  $("saveMsg").textContent = "unsaved changes";
+});
+function collect() {
+  const num = id => Number($(id).value);
+  const out = {
+    timer: { min_interval: num("s_tmin"), max_interval: num("s_tmax") },
+    spin_seconds: num("s_spin"), max_concurrent: num("s_max"), cooldown: num("s_cool"),
+    chat: { vote_seconds: num("s_vote"), min_voters: num("s_voters") }, effects: {},
+  };
+  if ($("s_cool").value === "") delete out.cooldown;
+  for (const tr of $("fxRows").children) {
+    out.effects[tr.dataset.id] = { enabled: tr.querySelector(".en").checked,
+      duration: Number(tr.querySelector(".dur").value), weight: Number(tr.querySelector(".wt").value) };
+  }
+  return out;
+}
+$("saveBtn").onclick = async () => {
+  const r = await fetch("/api/settings", { method: "POST", headers: { "X-Chaos": "1", "Content-Type": "application/json" },
+    body: JSON.stringify(collect()) });
+  const body = await r.json().catch(() => ({}));
+  if (r.ok) { dirty = false; $("saveMsg").textContent = "saved ✓ (kept for next time)"; }
+  else $("saveMsg").textContent = "not saved: " + (body.error || r.status);
+};
+$("revertBtn").onclick = () => { dirty = false; if (lastState) fillForm(lastState.settings); };
+$("defaultsBtn").onclick = () => { post("settings-reset"); dirty = false; $("saveMsg").textContent = "back to the profile defaults"; };
+
+// ---- live state ------------------------------------------------------------------------------
+let built = false, lastState = null;
 const es = new EventSource("/events");
 es.addEventListener("chaos", e => {
   const ev = JSON.parse(e.data);
   if (ev.type === "effect_skipped") say(`${ev.effect} refused: ${ev.reason}`);
   if (ev.type === "spin_failed") say(`roll failed: ${ev.reason}`);
   if (ev.type === "effect_start" && ev.source === "manual") say(`${ev.name} started for ${Math.round(ev.duration)}s${ev.dry_run ? " (dry run: not enforced)" : ""}`);
+  if (ev.type === "reset") say("reset: effects and cooldowns cleared, timer restarted");
+  if (ev.type === "settings_changed" && !dirty && lastState) setTimeout(() => fillForm(lastState.settings), 300);
 });
 es.addEventListener("state", e => {
   const st = JSON.parse(e.data);
+  lastState = st;
   if (!built && st.effects) {
     for (const fx of st.effects) {
       const b = document.createElement("button"); b.textContent = fx.name;
-      b.onclick = () => post("effect/" + fx.id); document.getElementById("effects").appendChild(b);
+      b.onclick = () => post("effect/" + fx.id); $("effects").appendChild(b);
     }
     built = true;
   }
-  document.getElementById("timerBtn").classList.toggle("on", st.timer_remaining != null);
-  document.getElementById("dryBtn").classList.toggle("on", st.dry_run);
-  document.getElementById("banner").style.display = st.dry_run ? "block" : "none";
-  const mb = document.getElementById("modeBtn");
-  mb.textContent = "Mode: " + st.mode; mb.classList.toggle("on", st.mode === "chat");
-  document.getElementById("state").textContent =
-    `focused: ${st.focused} (${st.foreground || "?"})\nchat: ${st.chat_status}${st.vote ? ` · vote open: ${st.vote.voters} voters, ${st.vote.counts.join("/")}` : ""}\nactive: ${st.active.map(a => a.name + " " + Math.ceil(a.remaining) + "s").join(", ") || "none"}\nlog: ${st.log}`;
+  if (st.settings && (!settings || !dirty && JSON.stringify(st.settings) !== JSON.stringify(settings))) fillForm(st.settings);
+
+  const rs = st.run_state || "running";
+  $("state").textContent = { running: "RUNNING", paused: "PAUSED", stopped: "READY" }[rs];
+  $("state").className = rs;
+  $("startBtn").textContent = rs === "paused" ? "RESUME" : "START";
+  $("startBtn").disabled = rs === "running";
+  $("pauseBtn").disabled = rs !== "running";
+  $("stopBtn").disabled = rs === "stopped" && !st.active.length;
+
+  $("timerBtn").classList.toggle("on", !!st.timer_enabled);
+  $("dryBtn").classList.toggle("on", st.dry_run);
+  $("banner").style.display = st.dry_run ? "block" : "none";
+  $("modeBtn").textContent = "MODE: " + st.mode.toUpperCase(); $("modeBtn").classList.toggle("on", st.mode === "chat");
+  $("info").textContent =
+    `game focused: ${st.focused} (${st.foreground || "?"})\n` +
+    `next roll: ${st.timer_remaining == null ? "-" : Math.ceil(st.timer_remaining) + "s"}\n` +
+    `chat: ${st.chat_status}${st.vote ? ` · vote open: ${st.vote.voters} voters, ${st.vote.counts.join("/")}` : ""}\n` +
+    `active: ${st.active.map(a => a.name + " " + Math.ceil(a.remaining) + "s").join(", ") || "none"}\n` +
+    `log: ${st.log}`;
 });
 </script>
 </body>

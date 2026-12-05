@@ -9,6 +9,11 @@ Modes:
 - chat:   they open a vote between ``chat.options`` effects instead; when it closes, the reel rolls
           between those options and lands on a pick weighted by the votes (or a random pick if
           fewer than ``chat.min_voters`` people voted).
+
+Session: "stopped" (READY: nothing rolls; manual fires still work for testing) → Start → "running"
+→ Pause → "paused" (nothing enforced, every clock frozen: effect countdowns, cooldowns, the timer,
+an open vote, a spinning reel) → Resume picks up exactly where it left off. Stop clears everything
+and goes back to stopped; Reset clears effects and cooldowns and restarts the timer, keeping the state.
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ import queue
 import time
 from collections.abc import Callable
 
+from . import settings as settings_mod
 from .chat import ChatMessage, roll_message, vote_message
 from .config import Box
 from .engine import Engine
@@ -31,7 +37,8 @@ ROLL_SOURCES = {"timer", "wheel_hotkey", "chat_vote", "vote_random"}
 class Controller:
     def __init__(self, engine: Engine, timer: RandomTimer, wheel: Wheel, filt: InputFilter,
                  focus: Callable[[], str], regions: dict[str, Box], screen: tuple[int, int],
-                 log_path: str = ""):
+                 log_path: str = "", settings: dict | None = None, settings_path=None,
+                 start: bool = False):
         self.engine, self.timer, self.wheel, self.filt = engine, timer, wheel, filt
         self.timer.fire = lambda: self.roll("timer")
         self.focus = focus
@@ -42,12 +49,80 @@ class Controller:
         self.mode = self.chat_settings.mode
         self.vote: Vote | None = None
         self.chat_status = "off"
-        self.commands: queue.SimpleQueue[str] = queue.SimpleQueue()
+        self.commands: queue.SimpleQueue = queue.SimpleQueue()   # str commands, or ("settings", dict)
         self.chat_inbox: queue.SimpleQueue[ChatMessage] = queue.SimpleQueue()
         self.foreground = ""
         self._next_focus_poll = 0.0
         self.post: Callable[[str], object] | None = None    # set by the app when chat posting is on
         engine.add_listener(self._announce)
+        self.run_state = "running" if start else "stopped"
+        self.paused_at: float | None = None
+        self.base_profile = engine.profile
+        self.settings_path = settings_path
+        self.settings: dict = {}
+        if settings:
+            try:
+                self._apply_settings(settings_mod.validate(settings, self.base_profile), persist=False)
+            except settings_mod.SettingsError as exc:
+                engine.emit("settings_error", error=f"saved settings ignored: {exc}")
+
+    # -- settings ----------------------------------------------------------------------------------
+    def update_settings(self, raw: dict) -> None:
+        """Thread-safe: validate now (raises SettingsError for the caller), apply on the main loop."""
+        clean = settings_mod.validate(raw, self.base_profile)
+        self.commands.put(("settings", clean))
+
+    def _apply_settings(self, new: dict, persist: bool = True, replace_all: bool = False) -> None:
+        self.settings = new if replace_all else settings_mod.merge(self.settings, new)
+        profile = settings_mod.apply(self.base_profile, self.settings)
+        eng = self.engine
+        eng.profile = profile
+        eng.effects.update(profile.effects)
+        self.timer.min_interval, self.timer.max_interval = profile.timer_min, profile.timer_max
+        if self.timer.remaining() is not None and self.timer.remaining() > profile.timer_max:
+            self.timer.schedule()                     # don't sit out an old, longer interval
+        self.wheel.spin_seconds = profile.spin_seconds
+        self.chat_settings = profile.chat
+        if persist and self.settings_path is not None:
+            settings_mod.save(self.settings, self.settings_path)
+        eng.emit("settings_changed", settings=self.settings)
+
+    # -- session -----------------------------------------------------------------------------------
+    def _set_state(self, state: str) -> None:
+        self.run_state = state
+        self.engine.emit("session_state", state=state)
+
+    def _clear(self, source: str) -> None:
+        self.wheel.cancel()
+        if self.vote:
+            self.engine.emit("vote_cancelled", options=[o.id for o in self.vote.options])
+            self.vote = None
+        self.engine.kill(source=source)
+
+    def _start(self) -> None:
+        if self.run_state == "paused":
+            return self._resume()
+        if self.run_state == "stopped":
+            self.timer.schedule()
+            self._set_state("running")
+
+    def _pause(self) -> None:
+        if self.run_state == "running":
+            self.paused_at = self.engine.clock()
+            self._set_state("paused")
+
+    def _resume(self) -> None:
+        if self.run_state != "paused":
+            return
+        dt = self.engine.clock() - (self.paused_at or self.engine.clock())
+        self.engine.shift(dt)
+        self.timer.next_at += dt
+        if self.vote:
+            self.vote.ends_at += dt
+        if self.wheel.pending:
+            self.wheel.pending.lands_at += dt
+        self.paused_at = None
+        self._set_state("running")
 
     # -- chat announcements ------------------------------------------------------------------------
     def _say(self, text: str) -> None:
@@ -76,6 +151,10 @@ class Controller:
     # -- rolling ---------------------------------------------------------------------------------
     def roll(self, source: str) -> bool:
         """Start a roll (random mode) or a vote (chat mode). False if nothing could start."""
+        if self.run_state != "running":
+            self.engine.emit("spin_failed", source=source,
+                             reason="paused" if self.run_state == "paused" else "not started: press Start")
+            return False
         if self.wheel.pending or self.vote:
             return False
         if self.mode == "chat" and (source == "timer" or self.chat_settings.vote_on_spin):
@@ -106,14 +185,32 @@ class Controller:
                         options=vote.options)
 
     # -- commands --------------------------------------------------------------------------------
-    def _handle(self, cmd: str) -> None:
+    def _handle(self, cmd) -> None:
         eng = self.engine
-        if cmd == "kill":
-            self.wheel.cancel()
-            if self.vote:
-                eng.emit("vote_cancelled", options=[o.id for o in self.vote.options])
-                self.vote = None
-            eng.kill(source="kill")
+        if isinstance(cmd, tuple) and cmd[0] == "settings":
+            self._apply_settings(cmd[1])
+            return
+        if cmd == "settings-reset":
+            self._apply_settings({}, replace_all=True)
+        elif cmd == "start":
+            self._start()
+        elif cmd == "pause":
+            self._resume() if self.run_state == "paused" else self._pause()
+        elif cmd == "session":                    # one hotkey: start / pause / resume
+            self._pause() if self.run_state == "running" else self._start()
+        elif cmd == "stop":
+            self._clear("stop")
+            self.paused_at = None
+            self._set_state("stopped")
+        elif cmd == "reset":
+            self._clear("reset")
+            eng.cooldown_until.clear()
+            self.timer.schedule()
+            eng.emit("reset")
+            if self.run_state == "paused":        # nothing left to freeze
+                self.paused_at = eng.clock()
+        elif cmd == "kill":
+            self._clear("kill")
             self.timer.schedule()            # a fresh full interval after a kill
         elif cmd == "spin":
             self.roll("wheel_hotkey")
@@ -126,7 +223,10 @@ class Controller:
             self.mode = "chat" if self.mode == "random" else "random"
             eng.emit("mode_change", mode=self.mode)
         elif cmd.startswith("effect/"):
-            eng.activate(cmd.split("/", 1)[1], "manual", force=True)   # testing: no limit, no cooldown
+            if self.run_state == "paused":
+                eng.emit("effect_skipped", effect=cmd.split("/", 1)[1], source="manual", reason="paused")
+            else:
+                eng.activate(cmd.split("/", 1)[1], "manual", force=True)   # testing: no limit, no cooldown
         elif cmd.startswith("chat-status/"):
             self.chat_status = cmd.split("/", 1)[1]
             eng.emit("chat_status", status=self.chat_status)
@@ -166,17 +266,22 @@ class Controller:
                 break
         self._poll_focus()
         self._read_chat()
-        if self.vote and self.engine.clock() >= self.vote.ends_at:
-            self._close_vote()
-        self.engine.tick()
-        self.wheel.tick()
-        self.timer.tick()
+        if self.run_state != "paused":               # paused: every clock is frozen
+            if self.vote and self.engine.clock() >= self.vote.ends_at:
+                self._close_vote()
+            self.engine.tick()
+            self.wheel.tick()
+            if self.run_state == "running":
+                self.timer.tick()
         keys, mouse = self.engine.block_sets()
-        self.filt.publish(keys, mouse, self.engine.enforcing)   # also feeds the watchdog
+        enforce = self.engine.enforcing and self.run_state != "paused"
+        self.filt.publish(keys, mouse, enforce)     # also feeds the watchdog
         return self.state()
 
     def mask_labels(self) -> dict[str, tuple[str, str]]:
         """Region → (effect name, style) for every cover that should be visible right now."""
+        if self.run_state == "paused":
+            return {}
         now = self.engine.clock()
         out: dict[str, tuple[str, str]] = {}
         for a in self.engine.active.values():
@@ -186,23 +291,31 @@ class Controller:
         return out
 
     def state(self) -> dict:
-        snap = self.engine.snapshot()
+        frozen = self.run_state == "paused" and self.paused_at is not None
+        now = self.paused_at if frozen else self.engine.clock()
+        snap = self.engine.snapshot(now)
+        if self.run_state == "paused":
+            snap["masks"], snap["mask_styles"] = [], {}
         vote = None
         if self.vote:
             v = self.vote
             vote = {"options": [{"id": o.id, "name": o.name} for o in v.options], "counts": v.counts(),
                     "odds": [round(x, 3) for x in v.odds()], "voters": v.voters, "min_voters": v.min_voters,
-                    "remaining": round(max(0.0, v.ends_at - self.engine.clock()), 1)}
+                    "remaining": round(max(0.0, v.ends_at - now), 1)}
         snap.update({
             "mode": self.mode,
             "covers_when_unfocused": self.engine.profile.covers_when_unfocused,
             "chat_status": self.chat_status,
             "vote": vote,
-            "timer_remaining": None if self.timer.remaining() is None else round(self.timer.remaining(), 1),
+            "run_state": self.run_state,
+            "timer_enabled": self.timer.enabled,
+            "timer_remaining": (round(max(0.0, self.timer.next_at - now), 1)
+                                if self.timer.enabled and self.run_state != "stopped" else None),
             "spinning": self.wheel.pending is not None,
             "screen": list(self.screen),
             "regions": {k: list(v) for k, v in self.regions.items()},
             "effects": [{"id": e.id, "name": e.name} for e in self.engine.effects.values()],
+            "settings": settings_mod.describe(self.engine.profile, self.base_profile, self.settings),
             "foreground": self.foreground,
             "log": self.log_path,
             "time": round(time.time(), 1),

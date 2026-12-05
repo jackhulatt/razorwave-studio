@@ -35,13 +35,18 @@ def console_line(event: dict) -> None:
         "dry_run_toggle": lambda: "dry run: " + ("ON (nothing is blocked)" if e["dry_run"]
                                                  else "OFF (effects are enforced)"),
         "timer_toggle": lambda: f"random timer: {'on' if e['enabled'] else 'off'}",
+        "session_state": lambda: {"running": "RUNNING", "paused": "PAUSED (everything frozen)",
+                                  "stopped": "STOPPED (ready: press Start)"}[e["state"]],
+        "reset": lambda: "reset: effects and cooldowns cleared, timer restarted",
+        "settings_changed": lambda: "settings saved",
+        "settings_error": lambda: f"! {e['error']}",
     }.get(t)
     if text:
         print("  " + text(), flush=True)
 
 
 def run(profile_name: str = "wows", dry_run: bool = False, timer: bool | None = None,
-        port: int = 8765, allow_non_admin: bool = False) -> int:
+        port: int = 8765, allow_non_admin: bool = False, start: bool = False) -> int:
     if sys.platform != "win32":
         print("The chaos engine enforces effects with Windows APIs; run it on the Windows PC.")
         return 2
@@ -71,10 +76,12 @@ def run(profile_name: str = "wows", dry_run: bool = False, timer: bool | None = 
 
     ctrl: Controller | None = None
     filt = InputFilter(profile.hotkeys, lambda name: ctrl and ctrl.command(name))
-    ctrl = Controller(engine, rtimer, wheel, filt, win32.foreground_process, regions, screen, str(log.path))
+    from . import settings as settings_mod
+    ctrl = Controller(engine, rtimer, wheel, filt, win32.foreground_process, regions, screen, str(log.path),
+                      settings=settings_mod.load(), settings_path=settings_mod.SETTINGS_FILE, start=start)
 
     try:
-        server = start_server(hub, ctrl.command, port)
+        server = start_server(hub, ctrl.command, port, settings=ctrl.update_settings)
     except OSError as exc:
         print(f"Couldn't start the overlay server on port {port}: {exc}")
         return 2
@@ -116,6 +123,9 @@ def run(profile_name: str = "wows", dry_run: bool = False, timer: bool | None = 
           f"   timer: {hk['timer'].text if 'timer' in hk else '-'}"
           f"   dry run: {hk['dry_run'].text if 'dry_run' in hk else '-'}"
           f"   mode: {hk['mode'].text if 'mode' in hk else '-'}")
+    if ctrl.run_state == "stopped":
+        sess = hk["session"].text if "session" in hk else "the control page"
+        print(f"  READY: nothing rolls until you press Start ({sess} or the control page)")
     print(f"  mode: {ctrl.mode}   chat: Streamer.bot at {profile.chat.url}"
           f" (votes need {profile.chat.min_voters}+ voters)")
     print(f"  OBS HUD:   http://localhost:{port}/        (browser source 1920x1080)")

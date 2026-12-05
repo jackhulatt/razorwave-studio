@@ -25,7 +25,8 @@ FONT_TYPES = {".ttf": "font/ttf", ".woff2": "font/woff2"}
 PAGES = {"/": "overlay.html", "/overlay": "overlay.html", "/masks": "masks.html", "/control": "control.html"}
 PUSHED_EVENTS = {"spin_start", "spin_result", "spin_failed", "spin_cancelled", "effect_start",
                  "effect_end", "kill_switch", "timer_toggle", "dry_run_toggle", "focus_change",
-                 "mode_change", "vote_start", "vote_end", "vote_cancelled", "chat_status", "effect_skipped"}
+                 "mode_change", "vote_start", "vote_end", "vote_cancelled", "chat_status", "effect_skipped",
+                 "session_state", "settings_changed", "reset"}
 
 
 class OverlayHub:
@@ -64,7 +65,8 @@ class OverlayHub:
             return events, self._seq, self._state_seq, dict(self._state)
 
 
-def make_handler(hub: OverlayHub, command: Callable[[str], None]):
+def make_handler(hub: OverlayHub, command: Callable[[str], None],
+                 settings: Callable[[dict], None] | None = None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # keep the console for chaos messages
             pass
@@ -99,7 +101,15 @@ def make_handler(hub: OverlayHub, command: Callable[[str], None]):
                 self._send(403, b"forbidden", "text/plain")
                 return
             path = self.path.split("?", 1)[0]
-            if path.startswith("/api/"):
+            if path == "/api/settings" and settings is not None:
+                try:
+                    length = min(int(self.headers.get("Content-Length") or 0), 65536)
+                    settings(json.loads(self.rfile.read(length) or b"{}"))
+                except (ValueError, TypeError) as exc:      # SettingsError is a ValueError
+                    self._send(400, json.dumps({"ok": False, "error": str(exc)}).encode(), "application/json")
+                    return
+                self._send(200, b'{"ok": true}', "application/json")
+            elif path.startswith("/api/"):
                 command(path[len("/api/"):])
                 self._send(200, b'{"ok": true}', "application/json")
             else:
@@ -128,8 +138,9 @@ def make_handler(hub: OverlayHub, command: Callable[[str], None]):
     return Handler
 
 
-def start_server(hub: OverlayHub, command: Callable[[str], None], port: int = 8765) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(hub, command))
+def start_server(hub: OverlayHub, command: Callable[[str], None], port: int = 8765,
+                 settings: Callable[[dict], None] | None = None) -> ThreadingHTTPServer:
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(hub, command, settings))
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, name="chaos-overlay", daemon=True).start()
     return server

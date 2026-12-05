@@ -161,6 +161,14 @@ class Engine:
                   lasted=round(now - active.started, 2))
         return True
 
+    def shift(self, dt: float) -> None:
+        """Move every running clock forward by dt (used when resuming from a pause)."""
+        for a in self.active.values():
+            a.started += dt
+            a.ends += dt
+            a.pulses = [(s + dt, e + dt, g) for s, e, g in a.pulses]
+        self.cooldown_until = {k: v + dt for k, v in self.cooldown_until.items()}
+
     def kill(self, source: str = "kill_hotkey") -> list[str]:
         ended = list(self.active)
         for eid in ended:
@@ -200,8 +208,8 @@ class Engine:
     def visible_masks(self, now: float | None = None) -> list[str]:
         return sorted(self.mask_styles(now))
 
-    def snapshot(self) -> dict:
-        now = self.clock()
+    def snapshot(self, now: float | None = None) -> dict:
+        now = self.clock() if now is None else now
         return {
             "focused": self.focused,
             "dry_run": self.dry_run,

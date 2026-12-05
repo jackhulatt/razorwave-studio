@@ -1,6 +1,6 @@
 """Command line: python -m chaos <command>
 
-  run [--dry-run] [--no-timer] [--profile wows] [--port 8765]   start the engine (admin terminal)
+  run [--dry-run] [--no-timer] [--start] [--profile wows] [--port 8765]   start the engine (admin terminal)
   calibrate REGION      draw the box for a screen region (minimap, crosshair, ...)
   list                  show the profile's effects, hotkeys and resolved regions
   focus                 print the focused window's process for 10 s (to check profile.processes)
@@ -21,6 +21,7 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("--profile", default="wows")
     run_p.add_argument("--dry-run", action="store_true", help="log + overlay only; no blocking")
     run_p.add_argument("--no-timer", action="store_true", help="start with the random timer off")
+    run_p.add_argument("--start", action="store_true", help="start running straight away (skip READY)")
     run_p.add_argument("--port", type=int, default=8765)
     run_p.add_argument("--allow-non-admin", action="store_true")
     cal = sub.add_parser("calibrate", help="draw a screen region")
@@ -36,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "run":
         from .app import run
         return run(args.profile, dry_run=args.dry_run, timer=False if args.no_timer else None,
-                   port=args.port, allow_non_admin=args.allow_non_admin)
+                   port=args.port, allow_non_admin=args.allow_non_admin, start=args.start)
 
     if args.command == "calibrate":
         profile = load_profile(args.profile)

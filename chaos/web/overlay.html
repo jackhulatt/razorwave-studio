@@ -185,10 +185,13 @@ function render() {
   const elapsed = (performance.now() - lastStateAt) / 1000;
   const bits = [];
   if (st.dry_run) bits.push('<span class="pill dry">DRY RUN</span>');
-  if (!st.focused) bits.push('<span class="pill paused">TABBED OUT</span>');
+  if (st.run_state === "paused") bits.push('<span class="pill dry">PAUSED</span>');
   if (st.mode === "chat") bits.push((st.chat_status || "").startsWith("connected") ? '<span class="pill chat">CHAT VOTES</span>'
                                                                   : '<span class="pill offline">CHAT OFFLINE</span>');
-  if (st.timer_remaining != null) bits.push(`<span>NEXT ROLL ${clock(st.timer_remaining - (st.focused ? elapsed : 0))}</span>`);
+  // Nothing on the overlay depends on whether WoWS is focused: viewers can't tell when Jack tabs out.
+  const ticking = st.run_state === "running";
+  if (st.run_state === "stopped") bits.push("<span>READY</span>");
+  else if (st.timer_remaining != null) bits.push(`<span>NEXT ROLL ${clock(st.timer_remaining - (ticking ? elapsed : 0))}</span>`);
   else if (!st.active.length) bits.push("<span>STANDING BY</span>");
   statusText.innerHTML = bits.join("");
 
@@ -197,7 +200,7 @@ function render() {
     seen.add("fx-" + a.id);
     let el = $("fx-" + a.id);
     if (!el || el.classList.contains("out")) { if (el) el.remove(); el = newCard(a); cards.appendChild(el); }
-    const left = a.remaining - elapsed;
+    const left = a.remaining - (st.run_state === "paused" ? 0 : elapsed);
     const time = el.querySelector(".time"), t = clock(left);
     if (time.textContent !== t) time.textContent = t;
     el.classList.toggle("ending", left <= 5);
