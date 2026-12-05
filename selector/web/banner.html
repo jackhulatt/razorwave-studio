@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Current ship</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  /* OBS browser source (canvas size). Compact "current ship + challenge" banner, shown while a ship is
+     locked in. ?pos=tl | tr (default) | bl | br  (top/bottom, left/right). Move it in OBS if it covers
+     part of the game HUD. */
+  #banner { position: absolute; display: none; align-items: stretch; transform: scale(.85); }
+  body.tl #banner { left: 18px; top: 18px; transform-origin: top left; }
+  body.tr #banner { right: 30px; top: 18px; transform-origin: top right; }
+  body.bl #banner { left: 18px; bottom: 24px; transform-origin: bottom left; }
+  body.br #banner { right: 30px; bottom: 24px; transform-origin: bottom right; }
+  #banner.show { display: flex; animation: pop .4s cubic-bezier(.2, 1.4, .4, 1); }
+  @keyframes pop { from { opacity: 0; transform: scale(.6); } }
+  .rw-tag { display: flex; align-items: center; font-size: 22px; padding: 6px 14px 4px; z-index: 1; }
+  .rw-tag span { display: inline-block; }
+  .info { padding: 10px 22px 8px 20px; margin-left: -3px; min-width: 240px; }
+  .info .grid { height: 60px; opacity: .45; }
+  .info .unskew { position: relative; display: flex; flex-direction: column; }
+  .l1 { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; }
+  .tier { font-size: 26px; color: var(--cyan); text-shadow: var(--outline); letter-spacing: .04em; }
+  #name { font-size: 40px; line-height: 1.05; }
+  #line { font-size: 21px; letter-spacing: .04em; color: var(--muted); text-shadow: var(--outline); white-space: nowrap; }
+  #line.challenge { color: var(--amber); }
+</style>
+</head>
+<body class="stage-root">
+<div id="stage">
+  <div id="banner">
+    <div class="rw-tag"><span class="unskew">SHIP</span></div>
+    <div class="panel info"><div class="grid"></div>
+      <div class="unskew">
+        <div class="l1"><span class="tier" id="tier">X</span><span class="rw-outlined" id="name">SHIP</span></div>
+        <div id="line"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="/stage.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+document.body.classList.add(new URLSearchParams(location.search).get("pos") || "tr");
+
+function render(st) {
+  const b = $("banner");
+  if (!st.locked) { b.classList.remove("show"); return; }
+  const c = st.locked, m = st.locked_meta || {};
+  const key = c.ship_id + "|" + (m.challenge || "");
+  $("tier").textContent = c.tier_roman;
+  $("name").textContent = c.name;
+  StreamUI.fitText($("name"), 460, 40, 26);
+  const line = $("line");
+  line.textContent = m.challenge ? m.challenge : `${(m.label || "").toLowerCase()} · ${c.class_label}`;
+  line.classList.toggle("challenge", !!m.challenge);
+  if (b.dataset.key !== key) { b.classList.remove("show"); void b.offsetWidth; b.dataset.key = key; }
+  b.classList.add("show");
+}
+
+const es = new EventSource("/events");
+es.addEventListener("state", e => render(JSON.parse(e.data)));
+</script>
+</body>
+</html>

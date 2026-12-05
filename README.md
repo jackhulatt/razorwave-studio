@@ -38,6 +38,8 @@ flowchart LR
 | `analytics/demo.py` | Synthetic data so the dashboard runs without API access |
 | `wows/` | World of Warships data from the Wargaming API: ships, stat cards, account snapshots, stream-session diffs |
 | `chaos/` | Chaos engine (prototype): restriction effects for streams, solo triggers, OBS overlay, event log |
+| `selector/` | Ship selector: spins one of Jack's ships from filters and pools, OBS spin / ship card / banner |
+| `streamui/` | Shared stream UI: theme (colours, Anton font, card styles), sounds, live-update hub for the tools |
 | `dashboard/app.py` | Streamlit dashboard |
 | `tests/` | Unit tests plus an end-to-end run against fake Google clients |
 
@@ -260,3 +262,52 @@ random), `mode_change`, `chat_status`, `kill_switch`, `focus_change`, `timer_tog
 Not in the prototype yet: the death-penalty roll, OBS recording
 timecodes in the log, and the plugin interface (the engine already has `add_listener` and
 `register_effect` hooks for brief 03 and brief 04).
+
+## Ship selector (`selector/`)
+
+Picks one of Jack's ships at random, with filters and themed pools, and shows it on stream: a wheel (12 ships or
+fewer) or slot reel, then a ship card with his record in it. Works solo with a hotkey; viewer triggers through
+Streamer.bot come in phase 2. Same look as the chaos HUD (shared `streamui/` theme).
+
+Quickest start: double-click `start_selector.bat` (no admin needed), then open http://localhost:8766/selector.
+
+```powershell
+uv run python -m selector run          # server on 127.0.0.1:8766 + hotkeys
+uv run python -m selector pools        # what each preset would pick from right now (no server)
+```
+
+| Hotkey | Does |
+|---|---|
+| Ctrl+Alt+F5 | Spin with the current preset (while a result is showing: reroll) |
+| Ctrl+Alt+F6 | Lock in the result (shows the corner banner) |
+
+**OBS browser sources** (canvas size, e.g. 2560×1440; they lay out on 1920×1080 and scale):
+`http://localhost:8766/spin` (wheel/reel, top centre), `/card` (ship card for 15 s; `?pos=left|center`,
+`?stay=1`), `/banner` (current ship + challenge while locked in; `?pos=tl|tr|bl|br`, default top right).
+Tick *Control audio via OBS* on `/spin` and `/card` for the sounds.
+
+**Owned ships.** Wargaming's public API lists every ship you have stats for: that includes ships you've sold and
+misses ships you've never played in any mode. So:
+1. **Sign in with Wargaming** (button on the control panel; it's Wargaming's own login page): the selector then
+   asks for your exact port. The token is kept in `secrets/wg_token.json` (git-ignored), lasts 14 days and renews
+   itself whenever the selector refreshes with under 7 days left.
+2. If the token lapses, it uses the last port list it fetched (up to 30 days old), then the public list.
+3. `data/selector/owned.toml` fixes the list by hand in every mode: `add = ["Thor"]`, `remove = ["Montana"]`.
+`[Bracketed]` test/rental ships are left out unless a filter includes them.
+
+**Pools** (`selector/presets.toml`; save your own from the control panel to `data/selector/presets.json`):
+any ship, worst ships, comfort ships, least played, dusty (not played for 6+ months), never won in, recently
+played, tier X only. "Worst" and "comfort" compare each ship with **your own** battle-weighted average for its
+class and tier (win rate and average damage, half each; needs 5+ random battles). Server-wide expected values
+aren't in the public API, so they aren't used. Filters: class, tier range, nation, tech tree / premium / special,
+min/max battles. Odds: equal, worse ships likelier, fewer battles likelier, or longer unplayed likelier.
+**No repeats** skips ships already picked this session (NEW SESSION clears it).
+
+**Data.** Ship records come from the latest stats snapshot in `data/razorwave.duckdb` (daily job,
+`wows session-start/end`, or the control panel's **REFRESH + NEW STATS** before a stream). Ship pictures are stored
+once in `wg_ship_images` (`python -m selector sync-images`, also done on first run).
+
+**Event log.** Every spin, result, lock, preset change and refresh goes to `data/selector/logs/events-*.jsonl` in
+the chaos engine's format (`ts`, `t`, `type`, plus `"tool": "selector"`; types start with `ship_`) for the editing
+helpers (brief 07).
+

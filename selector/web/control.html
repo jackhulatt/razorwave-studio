@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ship selector</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  body { margin: 0; padding: 14px; background: var(--night); color: #fff; font: 14px "Segoe UI", system-ui, sans-serif; }
+  h1 { font: 18px var(--headline); letter-spacing: .14em; margin: 18px 0 8px; color: transparent;
+    background: var(--sunset); -webkit-background-clip: text; background-clip: text; }
+  h1:first-child { margin-top: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .cols { display: grid; grid-template-columns: minmax(340px, 1fr) minmax(340px, 1fr); gap: 0 24px; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+  button { background: var(--panel); color: #fff; border: 2px solid #000; box-shadow: 4px 4px 0 #000;
+    padding: 10px 12px; font: 16px var(--headline); letter-spacing: .06em; cursor: pointer; }
+  button:hover { outline: 2px solid var(--cyan); }
+  button:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #000; }
+  button:disabled { opacity: .35; cursor: default; outline: none; }
+  button.big { font-size: 22px; padding: 12px 22px; }
+  button.go { background: var(--sunset); color: #000; }
+  button.ok { background: #1f8f5a; }
+  button.on { background: var(--cyan); color: #000; }
+  button.small { padding: 6px 10px; font-size: 14px; }
+  .key { font: 11px Consolas, monospace; opacity: .75; display: block; letter-spacing: 0; }
+  #state { font: 22px var(--headline); letter-spacing: .08em; padding: 6px 14px; border: 2px solid #000;
+    box-shadow: 4px 4px 0 #000; min-width: 120px; text-align: center; background: #4a4d7a; }
+  #state.spinning { background: var(--yellow); color: #000; } #state.result { background: var(--magenta); }
+  #state.locked { background: #1f8f5a; }
+  .box { background: var(--panel); border: 2px solid #000; box-shadow: 4px 4px 0 #000; padding: 12px; margin-bottom: 4px; }
+  #result { font: 30px var(--headline); letter-spacing: .03em; }
+  #result small { font: 14px "Segoe UI", system-ui, sans-serif; color: var(--muted); display: block; letter-spacing: 0; }
+  .note { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
+  .warn { color: var(--amber); }
+  #msg { min-height: 20px; margin: 10px 0 0; font: 13px Consolas, monospace; color: var(--amber); }
+  #msg.good { color: var(--cyan); }
+  label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
+  label.inline { flex-direction: row; align-items: center; gap: 6px; color: #fff; font-size: 13px; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 14px; }
+  input[type=number], input[type=text], select { background: var(--night); color: #fff; border: 1px solid #3b3d7a;
+    padding: 6px 8px; font: 14px Consolas, monospace; width: 100%; box-sizing: border-box; }
+  input:focus, select:focus { outline: 2px solid var(--cyan); }
+  input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--magenta); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+  .chip { padding: 4px 9px; border: 2px solid #000; background: var(--night); cursor: pointer; font-size: 13px; user-select: none; }
+  .chip.on { background: var(--cyan); color: #000; }
+  #preview { font-size: 12px; color: var(--muted); line-height: 1.6; max-height: 150px; overflow: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; padding: 4px 8px; border-bottom: 1px solid #3b3d7a; }
+  td { padding: 4px 8px; border-bottom: 1px solid #23245a; }
+  a { color: var(--cyan); }
+  .src { display: inline-block; padding: 1px 8px; border: 2px solid #000; font: 12px var(--headline); letter-spacing: .08em; }
+  .src.token { background: #1f8f5a; } .src.cache { background: var(--yellow); color: #000; } .src.public { background: #4a4d7a; }
+</style>
+</head>
+<body>
+<div class="cols">
+<div>
+  <h1>SPIN</h1>
+  <div class="row">
+    <div id="state">IDLE</div>
+    <button class="go big" id="spinBtn" data-cmd="spin">SPIN<span class="key">Ctrl+Alt+F5</span></button>
+    <button class="ok big" id="lockBtn" data-cmd="lock">LOCK IN<span class="key">Ctrl+Alt+F6</span></button>
+    <button data-cmd="clear">CLEAR BANNER</button>
+    <button data-cmd="new_session" title="Forget this session's picks: no-repeat starts over">NEW SESSION</button>
+  </div>
+  <div class="box" style="margin-top:12px"><div id="result">–<small>spin to pick a ship</small></div></div>
+  <div id="msg"></div>
+
+  <h1>PRESETS</h1>
+  <div class="row" id="presets"></div>
+  <p class="note" id="poolHelp"></p>
+
+  <h1>SHIPS</h1>
+  <div class="box">
+    <div class="row" style="justify-content:space-between">
+      <div><span class="src" id="src">…</span> <b id="ownedCount">–</b> owned ships</div>
+      <div class="row">
+        <button class="small" data-cmd="refresh" title="Reload the owned list (and your port, if signed in)">REFRESH</button>
+        <button class="small" data-cmd="refresh_snapshot" title="Store fresh stats from Wargaming first (before a stream)">REFRESH + NEW STATS</button>
+        <a href="/auth/login" id="signin"><button class="small">SIGN IN WITH WARGAMING</button></a>
+      </div>
+    </div>
+    <p class="note" id="ownedNote"></p>
+    <p class="note warn" id="problems"></p>
+    <p class="note" id="dataNote"></p>
+    <p class="note">Fix the list by hand in <code>data/selector/owned.toml</code> (add / remove ship names), then Refresh.</p>
+  </div>
+
+  <h1>THIS SESSION</h1>
+  <table><thead><tr><th>Time</th><th>Ship</th><th>Preset</th><th>By</th><th></th></tr></thead><tbody id="history"></tbody></table>
+</div>
+
+<div>
+  <h1>POOL + FILTERS <span class="note" id="poolCount" style="-webkit-text-fill-color:var(--muted)"></span></h1>
+  <div class="box">
+    <div class="fields">
+      <label>Pool<select id="pool"></select></label>
+      <label>Keep (ranked pools)<input type="number" id="count" min="1" max="200"></label>
+      <label>Odds<select id="weighting">
+        <option value="uniform">equal</option><option value="worse">worse ships likelier</option>
+        <option value="fewer_battles">fewer battles likelier</option><option value="older">longer unplayed likelier</option></select></label>
+      <label>Tier from<input type="number" id="tier_min" min="1" max="11"></label>
+      <label>Tier to<input type="number" id="tier_max" min="1" max="11"></label>
+      <label>Min battles<input type="number" id="min_battles" min="0" placeholder="any"></label>
+      <label>Max battles<input type="number" id="max_battles" min="0" placeholder="any"></label>
+    </div>
+    <label style="margin-top:10px">Classes (none = all)</label><div class="chips" id="classes"></div>
+    <label>Type (none = all)</label><div class="chips" id="kinds"></div>
+    <label>Nations (none = all)</label><div class="chips" id="nations"></div>
+    <div class="row">
+      <label class="inline"><input type="checkbox" id="no_repeat"> no repeats this session</label>
+      <label class="inline"><input type="checkbox" id="include_test_ships"> include [test] ships</label>
+    </div>
+    <div class="fields" style="margin-top:10px; grid-template-columns: 1fr 1fr">
+      <label>On-screen label<input type="text" id="label" maxlength="40"></label>
+      <label>Card joke line<input type="text" id="joke" maxlength="80"></label>
+      <label>Banner challenge (optional)<input type="text" id="challenge" maxlength="60" placeholder="e.g. no zoom"></label>
+      <label>Save as preset<span class="row" style="flex-wrap:nowrap"><input type="text" id="saveName" placeholder="name"><button class="small" id="saveBtn">SAVE</button></span></label>
+    </div>
+  </div>
+  <h1>IN THE POOL</h1>
+  <div class="box"><div id="preview"></div></div>
+  <p class="note">OBS browser sources (canvas size): <a href="/spin" target="_blank">/spin</a> ·
+    <a href="/card" target="_blank">/card</a> · <a href="/banner" target="_blank">/banner</a>
+    (banner: <code>?pos=tl|tr|bl|br</code>; card: <code>?pos=right|left|center</code>, <code>?stay=1</code>).
+    Tick “Control audio via OBS” on /spin and /card for the sounds.</p>
+</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const CLASSES = [["Destroyer", "DD"], ["Cruiser", "CA"], ["Battleship", "BB"], ["AirCarrier", "CV"], ["Submarine", "SS"]];
+const KINDS = ["tech tree", "premium", "special"];
+const NATIONS = { usa: "USA", uk: "UK", ussr: "USSR", pan_asia: "Pan-Asia", pan_america: "Pan-America",
+  commonwealth: "Commonwealth", europe: "Europe", netherlands: "Netherlands", japan: "Japan", germany: "Germany",
+  france: "France", italy: "Italy", spain: "Spain" };
+let st = null, editing = false, editTimer = null;
+
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+function msg(text, good = false) { $("msg").textContent = text; $("msg").className = good ? "good" : ""; }
+
+async function post(cmd, body = {}) {
+  try {
+    const r = await fetch("/api/" + cmd, { method: "POST", headers: { "X-Selector": "1", "Content-Type": "application/json" },
+                                           body: JSON.stringify(body) });
+    const j = await r.json();
+    if (!j.ok) msg(j.error || "failed"); else if (j.message) msg(j.message, true); else msg("");
+    return j;
+  } catch (e) { msg("server not reachable: is `python -m selector run` going?"); }
+}
+
+document.querySelectorAll("button[data-cmd]").forEach(b => b.onclick = async () => {
+  const cmd = b.dataset.cmd;
+  if (cmd.startsWith("refresh")) { b.disabled = true; msg("refreshing…", true); }
+  await post(cmd);
+  b.disabled = false;
+});
+$("saveBtn").onclick = () => post("save_preset", { name: $("saveName").value, label: $("label").value });
+
+function chips(id, items, selected, onToggle) {
+  $(id).innerHTML = items.map(([v, text]) => `<span class="chip${selected.includes(v) ? " on" : ""}" data-v="${esc(v)}">${esc(text)}</span>`).join("");
+  $(id).querySelectorAll(".chip").forEach(c => c.onclick = () => { c.classList.toggle("on"); onToggle(); });
+}
+const chosen = id => [...$(id).querySelectorAll(".chip.on")].map(c => c.dataset.v);
+
+function sendUpdate() {
+  clearTimeout(editTimer);
+  editTimer = setTimeout(async () => {
+    await post("update", {
+      pool: $("pool").value, count: $("count").value || 15, weighting: $("weighting").value,
+      no_repeat: $("no_repeat").checked, label: $("label").value, joke: $("joke").value, challenge: $("challenge").value,
+      filters: { classes: chosen("classes"), kinds: chosen("kinds"), nations: chosen("nations"),
+                 tier_min: $("tier_min").value || 1, tier_max: $("tier_max").value || 11,
+                 min_battles: $("min_battles").value, max_battles: $("max_battles").value,
+                 include_test_ships: $("include_test_ships").checked } });
+    editing = false;
+  }, 350);
+}
+["pool", "count", "weighting", "tier_min", "tier_max", "min_battles", "max_battles", "label", "joke", "challenge",
+ "no_repeat", "include_test_ships"].forEach(id => {
+  $(id).addEventListener("input", () => { editing = true; sendUpdate(); });
+});
+
+function fillForm(p) {
+  const f = p.filters;
+  $("pool").innerHTML = Object.keys(st.pool_help).map(k => `<option value="${k}">${k.replace("_", " ")}</option>`).join("");
+  $("pool").value = p.pool; $("count").value = p.count; $("weighting").value = p.weighting;
+  $("tier_min").value = f.tier_min; $("tier_max").value = f.tier_max;
+  $("min_battles").value = f.min_battles ?? ""; $("max_battles").value = f.max_battles ?? "";
+  $("no_repeat").checked = p.no_repeat; $("include_test_ships").checked = f.include_test_ships;
+  $("label").value = p.label; $("joke").value = p.joke; $("challenge").value = p.challenge;
+  chips("classes", CLASSES, f.classes, () => { editing = true; sendUpdate(); });
+  chips("kinds", KINDS.map(k => [k, k]), f.kinds, () => { editing = true; sendUpdate(); });
+  chips("nations", st.nations.map(n => [n, NATIONS[n] || n]), f.nations, () => { editing = true; sendUpdate(); });
+}
+
+function render() {
+  const s = st;
+  $("state").textContent = s.state.toUpperCase(); $("state").className = s.state;
+  $("spinBtn").firstChild.textContent = s.state === "result" ? "REROLL" : "SPIN";
+  $("spinBtn").disabled = s.state === "spinning";
+  $("lockBtn").disabled = s.state !== "result";
+  if (s.result && s.state !== "spinning") {
+    const c = s.result, m = s.result_meta || {};
+    const wr = c.win_rate == null ? "no random battles" : `${c.battles} battles, ${Math.round(c.win_rate)}% WR, ${c.avg_damage?.toLocaleString()} avg dmg`;
+    $("result").innerHTML = `${esc(c.name)}<small>tier ${c.tier} ${esc(c.class_label)} · ${esc(c.nation_label)} · ${esc(c.kind)} · ${wr}` +
+      (c.score != null ? ` · score ${c.score}` : "") + ` · ${esc(m.label || "")}${s.state === "locked" ? " · LOCKED IN" : ""}</small>`;
+  } else if (s.state === "spinning") $("result").innerHTML = "…<small>spinning</small>";
+  else $("result").innerHTML = "–<small>spin to pick a ship</small>";
+
+  $("presets").innerHTML = Object.entries(s.presets).map(([n, l]) =>
+    `<button class="small${n === s.preset.name ? " on" : ""}" data-p="${esc(n)}">${esc(l)}</button>`).join("");
+  $("presets").querySelectorAll("button").forEach(b => b.onclick = () => post("preset", { name: b.dataset.p }));
+  $("poolHelp").textContent = `${s.preset.pool.replace("_", " ")}: ${s.pool_help[s.preset.pool]}`;
+
+  const o = s.owned || {};
+  $("src").textContent = (o.source || "?").toUpperCase(); $("src").className = "src " + (o.source || "");
+  $("ownedCount").textContent = o.count ?? "–";
+  $("ownedNote").textContent = (o.note || "") + (o.token_days_left != null ? ` · sign-in valid for ${o.token_days_left} more days (renews itself)` : "");
+  $("problems").textContent = (o.problems || []).join(" · ");
+  $("signin").style.display = o.source === "token" ? "none" : "";
+  const d = s.data || {};
+  $("dataNote").textContent = d.snapshot_at ? `stats from ${String(d.snapshot_at).replace("T", " ").slice(0, 16)} UTC (${d.snapshot_kind})` : "no stats snapshot yet";
+
+  $("poolCount").textContent = `${s.pool_size} ships`;
+  $("preview").textContent = s.pool_preview.join(" · ") + (s.pool_size > s.pool_preview.length ? ` … +${s.pool_size - s.pool_preview.length} more` : "")
+    || "no ships match these filters";
+  $("history").innerHTML = s.history.slice().reverse().map(h =>
+    `<tr><td>${esc(h.at.slice(11, 16))}</td><td>${esc(h.ship)}</td><td>${esc(h.label)}</td><td>${esc(h.source)}</td><td>${h.locked ? "✔" : h.reroll ? "reroll" : ""}</td></tr>`).join("");
+  if (!editing) fillForm(s.preset);
+}
+
+const es = new EventSource("/events");
+es.addEventListener("state", e => { st = JSON.parse(e.data); render(); });
+es.addEventListener("selector", e => {
+  const ev = JSON.parse(e.data);
+  if (ev.type === "ship_error") msg(ev.error);
+  if (ev.type === "ship_preset" && ev.saved) msg(`saved preset “${ev.label}”`, true);
+});
+es.onerror = () => msg("server not reachable: is `python -m selector run` going?");
+es.onopen = () => msg("");
+fetch("/state").then(r => r.json()).then(s => { if (s.state) { st = s; render(); } });
+</script>
+</body>
+</html>

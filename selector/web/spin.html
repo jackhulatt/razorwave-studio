@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ship roll</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  /* OBS browser source (canvas size, e.g. 2560x1440). Wheel for small pools, slot reel for big ones.
+     Laid out on a 1920x1080 stage, centred, above the crosshair; nothing shows between spins. */
+  #wrap { position: absolute; left: 50%; top: 120px; transform: translateX(-50%); display: none;
+    flex-direction: column; align-items: center; gap: 14px; }
+  #wrap.show { display: flex; animation: drop .35s cubic-bezier(.2, 1.4, .4, 1); }
+  #wrap.hide { animation: rise .35s ease-in forwards; }
+  @keyframes drop { from { transform: translateX(-50%) translateY(-300px); } }
+  @keyframes rise { to { transform: translateX(-50%) translateY(-360px); opacity: 0; } }
+  .head { display: flex; align-items: stretch; }
+  .head .rw-tag { font-size: 26px; }
+  .head .rw-tag span, .head .pool span { display: inline-block; }
+  .head .pool { background: var(--night); border: 3px solid #000; box-shadow: 6px 6px 0 #000; margin-left: -3px;
+    transform: skewX(var(--skew)); padding: 6px 18px 4px; font-size: 26px; letter-spacing: .08em; }
+  .head .pool span { text-shadow: var(--outline); }
+
+  /* reel */
+  #reel { width: 820px; height: 160px; display: none; }
+  #reel.on { display: block; }
+  #reel::after { height: 7px; }
+  #reel .window { position: absolute; inset: 7px 0 0 0; overflow: hidden; }
+  #strip { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+  #strip div { height: 153px; display: flex; align-items: center; justify-content: center; white-space: nowrap;
+    font-size: 84px; letter-spacing: .02em; text-shadow: var(--outline), 6px 6px 0 #000; }
+  #reel.landed { animation: flash .7s ease-out; }
+  #reel.landed #strip div.hit { text-shadow: var(--outline), -4px 0 0 var(--magenta), 4px 0 0 var(--cyan), 6px 6px 0 #000; }
+  @keyframes flash { 0% { box-shadow: 7px 7px 0 #000, 0 0 0 0 var(--cyan); }
+    30% { box-shadow: 7px 7px 0 #000, 0 0 60px 12px var(--cyan); } 100% { box-shadow: 7px 7px 0 #000; } }
+
+  /* wheel */
+  #wheelBox { position: relative; width: 640px; height: 640px; display: none; margin-top: 30px; }
+  #wheelBox.on { display: block; }
+  #wheel { width: 640px; height: 640px; filter: drop-shadow(8px 8px 0 #000); will-change: transform; }
+  #wheel text { font-family: var(--headline); fill: #fff; paint-order: stroke; stroke: #000; stroke-width: 5px;
+    stroke-linejoin: round; letter-spacing: .02em; }
+  #pointer { position: absolute; left: 50%; top: -18px; transform: translateX(-50%); width: 0; height: 0;
+    border-left: 28px solid transparent; border-right: 28px solid transparent; border-top: 56px solid var(--magenta);
+    filter: drop-shadow(4px 4px 0 #000); z-index: 2; }
+  #hub { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; transform: translate(-50%, -50%);
+    border-radius: 50%; background: var(--night); border: 5px solid #000; box-shadow: 0 0 0 6px var(--cyan) inset;
+    display: flex; align-items: center; justify-content: center; font-size: 30px; letter-spacing: .06em; }
+  #wheelBox.landed #wheel { animation: wflash .7s ease-out; }
+  #wheel text.hit { fill: var(--cyan); }
+  @keyframes wflash { 30% { filter: drop-shadow(8px 8px 0 #000) drop-shadow(0 0 40px var(--cyan)); } }
+
+  .who { padding: 6px 18px 4px; font-size: 24px; letter-spacing: .06em; }
+  .who .unskew { text-shadow: var(--outline); color: var(--muted); }
+  .who b { color: #fff; font-weight: normal; }
+</style>
+</head>
+<body class="stage-root">
+<div id="stage">
+  <div id="wrap">
+    <div class="head"><div class="rw-tag"><span class="unskew">SHIP ROLL</span></div><div class="pool"><span class="unskew" id="pool">ANY SHIP</span></div></div>
+    <div class="panel" id="reel"><div class="grid"></div><div class="window unskew"><div id="strip"></div></div>
+      <div class="arrow l"></div><div class="arrow r"></div></div>
+    <div id="wheelBox"><div id="pointer"></div><svg id="wheel" viewBox="-320 -320 640 640"></svg><div id="hub">ROLL</div></div>
+    <div class="panel who" id="who"><div class="unskew" id="whoText"></div></div>
+  </div>
+</div>
+<script src="/stage.js"></script>
+<script src="/sounds.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let hideTimer = null, goneTimer = null, spinning = false;
+const COLOURS = ["#15164a", "#0b0c26", "#241a5e", "#101c4a"];
+const EDGES = ["#2de2ff", "#ff2fa0"];
+
+function show() {
+  clearTimeout(hideTimer); clearTimeout(goneTimer);
+  const w = $("wrap"); w.classList.remove("hide"); w.classList.add("show");
+}
+function hide(ms) {
+  clearTimeout(hideTimer); clearTimeout(goneTimer);
+  hideTimer = setTimeout(() => { const w = $("wrap"); w.classList.add("hide");
+    goneTimer = setTimeout(() => w.classList.remove("show", "hide"), 360); }, ms);
+}
+const ease = p => 1 - Math.pow(1 - p, 4);        // fast start, long slow-down
+
+function spinReel(ev) {
+  $("reel").classList.add("on"); $("wheelBox").classList.remove("on"); $("reel").classList.remove("landed");
+  const strip = $("strip"), h = 153;
+  strip.innerHTML = ev.names.map((n, i) => `<div class="${i === ev.winner_index ? "hit" : ""}">${esc(n)}</div>`).join("");
+  strip.querySelectorAll("div").forEach(d => StreamUI.fitText(d, 760, 84, 40));
+  const end = ev.winner_index * h, dur = ev.duration * 1000 - 400, t0 = performance.now();
+  let lastItem = -1;
+  (function frame(now) {
+    const p = Math.min(1, (now - t0) / dur), y = end * ease(p), item = Math.round(y / h);
+    strip.style.transform = `translateY(${-y}px)`;
+    strip.style.filter = p < .75 ? `blur(${(1 - p) * 3}px)` : "none";
+    if (item !== lastItem && p < 1) { lastItem = item; ChaosSound.play("tick", item); }
+    if (p < 1) requestAnimationFrame(frame); else { $("reel").classList.add("landed"); landed(); }
+  })(t0);
+}
+
+function buildWheel(names) {
+  const svg = $("wheel"), n = names.length, r = 300, a = 2 * Math.PI / n;
+  let out = "";
+  names.forEach((name, i) => {
+    const a0 = -Math.PI / 2 + i * a - a / 2, a1 = a0 + a;     // segment i centred on angle -90° + i*a
+    const p = (ang, rad) => `${(rad * Math.cos(ang)).toFixed(1)} ${(rad * Math.sin(ang)).toFixed(1)}`;
+    const large = a > Math.PI ? 1 : 0;
+    out += n === 1 ? `<circle r="${r}" fill="${COLOURS[0]}" stroke="#000" stroke-width="5"/>`
+      : `<path d="M0 0 L${p(a0, r)} A${r} ${r} 0 ${large} 1 ${p(a1, r)} Z" fill="${COLOURS[i % COLOURS.length]}" stroke="#000" stroke-width="5"/>`;
+    out += `<path d="M${p(a0 + .02, r - 8)} A${r - 8} ${r - 8} 0 ${large} 1 ${p(a1 - .02, r - 8)}" fill="none" stroke="${EDGES[i % 2]}" stroke-width="6"/>`;
+    const deg = (-90 + i * 360 / n), size = Math.max(22, Math.min(40, 400 / Math.max(6, name.length) * (n > 8 ? .9 : 1.1)));
+    out += `<text data-i="${i}" transform="rotate(${deg}) translate(${r - 24} 0)" text-anchor="end" dominant-baseline="middle" font-size="${size}">${esc(name)}</text>`;
+  });
+  out += `<circle r="${r}" fill="none" stroke="#000" stroke-width="8"/>`;
+  svg.innerHTML = out;
+}
+
+function spinWheel(ev) {
+  $("wheelBox").classList.add("on"); $("reel").classList.remove("on"); $("wheelBox").classList.remove("landed");
+  buildWheel(ev.names);
+  const n = ev.names.length, seg = 360 / n;
+  // text sits at angle (-90 + i*seg); the pointer is at -90 (top). Rotate by -i*seg (+ whole turns).
+  const jitter = (Math.random() - .5) * seg * .6;
+  const target = 360 * 5 - ev.winner_index * seg + jitter;
+  const svg = $("wheel"), dur = ev.duration * 1000 - 400, t0 = performance.now();
+  let lastSeg = -1;
+  (function frame(now) {
+    const p = Math.min(1, (now - t0) / dur), ang = target * ease(p);
+    svg.style.transform = `rotate(${ang}deg)`;
+    const under = Math.floor(((ang % 360) + seg / 2) / seg);
+    if (under !== lastSeg && p < 1) { lastSeg = under; ChaosSound.play("tick", under); }
+    if (p < 1) requestAnimationFrame(frame);
+    else { svg.querySelector(`text[data-i="${ev.winner_index}"]`)?.classList.add("hit"); $("wheelBox").classList.add("landed"); landed(); }
+  })(t0);
+}
+
+function landed() { spinning = false; ChaosSound.play("land"); hide(2600); }
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+
+const es = new EventSource("/events");
+es.addEventListener("selector", e => {
+  const ev = JSON.parse(e.data);
+  if (ev.type === "ship_spin_start") {
+    spinning = true; show();
+    $("pool").textContent = ev.label;
+    $("whoText").innerHTML = (ev.reroll ? "REROLL · " : "") + `rolled by <b>${esc(ev.source)}</b> · ${ev.pool_size} ships`;
+    (ev.mode === "wheel" ? spinWheel : spinReel)(ev);
+  } else if (ev.type === "ship_cleared" || ev.type === "ship_session_reset") {
+    if (!spinning) hide(0);
+  }
+});
+</script>
+</body>
+</html>
