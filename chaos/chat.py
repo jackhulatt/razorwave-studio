@@ -22,6 +22,7 @@ from dataclasses import dataclass
 
 SUBSCRIBE = {"request": "Subscribe", "id": "chaos-subscribe",
              "events": {"Twitch": ["ChatMessage"], "YouTube": ["Message"]}}
+READ_ONLY = "connected (read-only: turn on WebSocket auth to post)"
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,17 @@ class ChatMessage:
 def auth_string(password: str, salt: str, challenge: str) -> str:
     secret = base64.b64encode(hashlib.sha256((password + salt).encode()).digest()).decode()
     return base64.b64encode(hashlib.sha256((secret + challenge).encode()).digest()).decode()
+
+
+def roll_message(name: str, description: str, duration: float) -> str:
+    return f"CHAOS ROLL: {name} ({round(duration)}s). {description}."
+
+
+def vote_message(names: list[str], seconds: float, min_voters: int) -> str:
+    choices = [f"{i} for {n}" for i, n in enumerate(names, 1)]
+    listed = ", ".join(choices[:-1]) + f" or {choices[-1]}" if len(choices) > 1 else choices[0]
+    return (f"CHAOS VOTE ({round(seconds)}s): type {listed}. "
+            f"Needs {min_voters}+ voters, otherwise it's a random pick.")
 
 
 def _s(value) -> str:
@@ -73,12 +85,33 @@ def parse_chat(msg: dict) -> ChatMessage | None:
 
 class StreamerBotClient(threading.Thread):
     def __init__(self, url: str, on_message: Callable[[ChatMessage], None],
-                 on_status: Callable[[str], None] = lambda s: None, password: str = ""):
+                 on_status: Callable[[str], None] = lambda s: None, password: str = "",
+                 platforms: tuple[str, ...] = ("twitch", "youtube"), as_bot: bool = True):
         super().__init__(name="chaos-chat", daemon=True)
         self.url, self.on_message, self.on_status, self.password = url, on_message, on_status, password
+        self.platforms, self.as_bot = platforms, as_bot
         self._stop = threading.Event()
         self._ws = None
+        self._msg_id = 0
+        self._send_lock = threading.Lock()
+        self.can_post = False            # SendMessage only works on an authenticated connection
         self.status = "connecting"
+
+    def post(self, text: str) -> bool:
+        """Post a message in the broadcaster's chat on every configured platform. Thread-safe."""
+        ws = self._ws
+        if not (ws and self.can_post):
+            return False
+        with self._send_lock:
+            try:
+                for platform in self.platforms:
+                    self._msg_id += 1
+                    ws.send(json.dumps({"request": "SendMessage", "id": f"chaos-msg-{self._msg_id}",
+                                        "platform": platform, "bot": self.as_bot, "internal": False,
+                                        "message": text[:200]}))       # YouTube's limit is 200 characters
+            except Exception:
+                return False
+        return True
 
     def _set(self, status: str) -> None:
         if status != self.status:
@@ -102,7 +135,7 @@ class StreamerBotClient(threading.Thread):
                 with connect(self.url, open_timeout=5, close_timeout=2) as ws:
                     self._ws = ws
                     self._handshake(ws)
-                    self._set("connected")
+                    self._set("connected" if self.can_post else READ_ONLY)
                     delay = 2.0
                     for raw in ws:
                         if self._stop.is_set():
@@ -110,6 +143,9 @@ class StreamerBotClient(threading.Thread):
                         try:
                             msg = json.loads(raw)
                         except (TypeError, ValueError):
+                            continue
+                        if str(msg.get("id", "")).startswith("chaos-msg-") and msg.get("status") != "ok":
+                            print(f"chat: Streamer.bot couldn't post a message: {msg.get('error', msg)}")
                             continue
                         chat = parse_chat(msg)
                         if chat:
@@ -119,6 +155,7 @@ class StreamerBotClient(threading.Thread):
                     break
                 self._set("auth failed" if "auth" in str(exc).lower() else "disconnected")
             self._ws = None
+            self.can_post = False
             self._stop.wait(delay)
             delay = min(delay * 2, 30.0)
 
@@ -131,6 +168,7 @@ class StreamerBotClient(threading.Thread):
             token = auth_string(self.password, auth["salt"], auth["challenge"])
             ws.send(json.dumps({"request": "Authenticate", "id": "chaos-auth", "authentication": token}))
             self._await_ok(ws, "chaos-auth", "auth rejected by Streamer.bot")
+        self.can_post = bool(auth)
         ws.send(json.dumps(SUBSCRIBE))
         self._await_ok(ws, "chaos-subscribe", "Streamer.bot refused the subscription")
 

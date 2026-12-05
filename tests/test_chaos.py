@@ -650,7 +650,13 @@ def test_streamerbot_client_against_a_fake_server():
         ws.send(_json.dumps({"id": sub["id"], "status": "ok", "events": sub["events"]}))
         ws.send(_json.dumps({"timeStamp": "x", "event": {"source": "Twitch", "type": "ChatMessage"},
                              "data": {"text": "1", "user": {"id": "42", "name": "Tess"}}}))
-        _time.sleep(1)
+        try:
+            while True:
+                req = _json.loads(ws.recv(timeout=2))
+                seen_requests.append(req)
+                ws.send(_json.dumps({"id": req["id"], "status": "ok"}))
+        except Exception:
+            pass
 
     server = serve(handler, "127.0.0.1", port)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -665,6 +671,99 @@ def test_streamerbot_client_against_a_fake_server():
         assert "connected" in statuses
         assert seen_requests[0]["request"] == "Authenticate"
         assert seen_requests[1]["events"] == {"Twitch": ["ChatMessage"], "YouTube": ["Message"]}
+        assert client.can_post and client.post("CHAOS ROLL: NO BRAKES (60s). Throttle can only go up.")
+        deadline = _time.time() + 3
+        while len(seen_requests) < 4 and _time.time() < deadline:
+            _time.sleep(0.05)
+        sends = [r for r in seen_requests if r["request"] == "SendMessage"]
+        assert [r["platform"] for r in sends] == ["twitch", "youtube"]
+        assert sends[0]["message"].startswith("CHAOS ROLL: NO BRAKES") and sends[0]["bot"] is True
     finally:
         client.stop()
         server.shutdown()
+
+
+def test_streamerbot_without_auth_reads_chat_but_never_posts():
+    import json as _json
+    import socket
+    import threading
+    import time as _time
+
+    from websockets.sync.server import serve
+
+    from chaos.chat import READ_ONLY, StreamerBotClient
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+
+    def handler(ws):
+        ws.send(_json.dumps({"request": "Hello", "info": {"name": "fake"}}))    # no authentication
+        sub = _json.loads(ws.recv())
+        ws.send(_json.dumps({"id": sub["id"], "status": "ok"}))
+        _time.sleep(1.5)
+
+    server = serve(handler, "127.0.0.1", port)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    statuses = []
+    client = StreamerBotClient(f"ws://127.0.0.1:{port}/", lambda m: None, statuses.append)
+    client.start()
+    try:
+        deadline = _time.time() + 5
+        while READ_ONLY not in statuses and _time.time() < deadline:
+            _time.sleep(0.05)
+        assert READ_ONLY in statuses
+        assert not client.can_post and client.post("hello") is False
+    finally:
+        client.stop()
+        server.shutdown()
+
+
+# ---- chat announcements -----------------------------------------------------------------------
+
+from chaos.chat import roll_message, vote_message  # noqa: E402
+
+
+def test_announcement_wording():
+    assert roll_message("NO BRAKES", "Throttle can only go up, no slowing down", 60) == \
+        "CHAOS ROLL: NO BRAKES (60s). Throttle can only go up, no slowing down."
+    assert vote_message(["NO ZOOM", "HOLD FIRE", "LETTERBOX"], 20, 3) == (
+        "CHAOS VOTE (20s): type 1 for NO ZOOM, 2 for HOLD FIRE or 3 for LETTERBOX. "
+        "Needs 3+ voters, otherwise it's a random pick.")
+    assert len(vote_message(["TECHNICAL DIFFICULTIES", "RIGHT TURNS ONLY", "NO CONSUMABLES"], 20, 3)) <= 200
+
+
+def test_every_effect_has_a_plain_description(profile):
+    for e in profile.effects.values():
+        assert e.description and len(roll_message(e.name, e.description, e.duration)) <= 200
+
+
+def test_rolled_effects_and_votes_are_posted(ctrl, clock):
+    posted = []
+    ctrl.post = posted.append
+    ctrl.fg["name"] = "worldofwarships64.exe"
+    ctrl.command("spin")
+    ctrl.step()
+    clock.advance(4.1)
+    ctrl.step()
+    assert len(posted) == 1 and posted[0].startswith("CHAOS ROLL: ")
+    ctrl.command("effect/no_zoom")                       # manual fires from the control page aren't announced
+    ctrl.step()
+    assert len(posted) == 1
+    ctrl.command("kill")                                 # free the two slots so a vote can open
+    ctrl.command("mode")
+    clock.advance(1)
+    ctrl.command("spin")
+    ctrl.step()
+    assert posted[-1].startswith("CHAOS VOTE (20s): type 1 for ")
+
+
+def test_nothing_is_posted_in_dry_run(ctrl, clock):
+    posted = []
+    ctrl.post = posted.append
+    ctrl.command("dry-run")
+    ctrl.command("spin")
+    ctrl.step()
+    clock.advance(4.1)
+    ctrl.step()
+    assert posted == [] and ctrl.engine.active

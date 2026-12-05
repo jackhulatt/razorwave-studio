@@ -17,7 +17,7 @@ import queue
 import time
 from collections.abc import Callable
 
-from .chat import ChatMessage
+from .chat import ChatMessage, roll_message, vote_message
 from .config import Box
 from .engine import Engine
 from .inputs import InputFilter
@@ -25,6 +25,7 @@ from .triggers import RandomTimer, Wheel
 from .vote import Vote
 
 FOCUS_POLL_SECONDS = 0.2
+ROLL_SOURCES = {"timer", "wheel_hotkey", "chat_vote", "vote_random"}
 
 
 class Controller:
@@ -45,6 +46,22 @@ class Controller:
         self.chat_inbox: queue.SimpleQueue[ChatMessage] = queue.SimpleQueue()
         self.foreground = ""
         self._next_focus_poll = 0.0
+        self.post: Callable[[str], object] | None = None    # set by the app when chat posting is on
+        engine.add_listener(self._announce)
+
+    # -- chat announcements ------------------------------------------------------------------------
+    def _say(self, text: str) -> None:
+        if self.post is None or self.engine.dry_run:
+            return
+        try:
+            self.post(text)
+        except Exception:
+            pass
+
+    def _announce(self, event: dict) -> None:
+        if event["type"] == "effect_start" and event.get("source") in ROLL_SOURCES:
+            effect = self.engine.effects[event["effect"]]
+            self._say(roll_message(effect.name, effect.description, event["duration"]))
 
     # -- thread-safe entry points ----------------------------------------------------------------
     def command(self, cmd: str) -> None:
@@ -69,6 +86,8 @@ class Controller:
                 self.engine.emit("vote_start", source=source, options=[o.id for o in options],
                                  seconds=self.chat_settings.vote_seconds,
                                  min_voters=self.chat_settings.min_voters)
+                self._say(vote_message([o.name for o in options], self.chat_settings.vote_seconds,
+                                       self.chat_settings.min_voters))
                 return True
             if not options:
                 self.engine.emit("spin_failed", source=source, reason="nothing eligible")

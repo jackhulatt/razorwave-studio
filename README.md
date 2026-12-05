@@ -190,7 +190,11 @@ between the three options. With nobody in chat, chat mode behaves like random mo
 
 Chat comes from **Streamer.bot**'s WebSocket server (`ws://127.0.0.1:8080/`, Twitch + YouTube merged; set
 under Servers/Clients → WebSocket Server). If its authentication is on, put the password in `.env` as
-`STREAMERBOT_PASSWORD`. The app reconnects on its own, so start order doesn't matter; the HUD shows
+`STREAMERBOT_PASSWORD`. Every rolled effect is announced in chat ("CHAOS ROLL: NO BRAKES (60s). Throttle can only go up,
+no slowing down.") and shown on screen under the reel; in chat mode each vote is announced with its options.
+Posting uses Streamer.bot's SendMessage, which **requires WebSocket authentication to be on**; without it chat is
+read-only (votes still work) and the control page says so. Nothing is posted in dry run, or for effects fired from
+the control page. Turn posting off with `post_messages = false` in the profile. The app reconnects on its own, so start order doesn't matter; the HUD shows
 CHAT OFFLINE in chat mode while it can't reach Streamer.bot. All votes go into the event log.
 
 **Safety.** Every effect auto-expires (hard cap 300 s). Nothing is enforced unless a WoWS window

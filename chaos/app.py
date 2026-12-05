@@ -76,7 +76,10 @@ def run(profile_name: str = "wows", dry_run: bool = False, timer: bool | None = 
         pass
     from .chat import StreamerBotClient
     chat = StreamerBotClient(profile.chat.url, ctrl.chat_message, ctrl.set_chat_status,
-                             password=os.environ.get("STREAMERBOT_PASSWORD", ""))
+                             password=os.environ.get("STREAMERBOT_PASSWORD", ""),
+                             platforms=profile.chat.post_platforms, as_bot=profile.chat.post_as_bot)
+    if profile.chat.post_messages:
+        ctrl.post = chat.post
     chat.start()
 
     engine.emit("session_start", profile=profile.name, dry_run=dry_run, timer=rtimer.enabled, mode=ctrl.mode,

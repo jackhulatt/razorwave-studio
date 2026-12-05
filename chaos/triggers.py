@@ -104,6 +104,8 @@ class Wheel:
     def tick(self) -> None:
         if self.pending and self.engine.clock() >= self.pending.lands_at:
             spin, self.pending = self.pending, None
-            self.engine.emit("spin_result", effect=spin.result, name=self.engine.effects[spin.result].name,
-                             source=spin.source)
+            effect = self.engine.effects[spin.result]
+            self.engine.emit("spin_result", effect=spin.result, name=effect.name, source=spin.source,
+                             description=effect.description,
+                             duration=round(min(effect.duration, self.engine.profile.max_duration)))
             self.engine.activate(spin.result, spin.source)

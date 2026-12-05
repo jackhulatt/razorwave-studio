@@ -43,7 +43,11 @@ vote_seconds = 20            # how long a vote stays open
 options = 3                  # effects to vote between; chat types 1, 2 or 3
 min_voters = 3               # fewer different voters than this → random pick instead
 vote_on_spin = true          # in chat mode the spin hotkey opens a vote too
-# If Streamer.bot has WebSocket authentication on, put the password in .env as STREAMERBOT_PASSWORD.
+post_messages = true         # post rolled effects and open votes in chat (needs Streamer.bot auth on)
+post_platforms = ["twitch", "youtube"]
+post_as_bot = true           # use your Streamer.bot bot account if one is set up
+# Posting in chat needs Streamer.bot's WebSocket authentication on: put the password in .env as
+# STREAMERBOT_PASSWORD. Reading chat (votes) works with or without it. Nothing is posted in dry run.
 
 [regions]
 minimap = [0.79, 0.64, 0.21, 0.36]
@@ -67,7 +71,7 @@ hud = [0.30, 0.80, 0.40, 0.20]         # bottom-centre panel: health, speed, amm
 
 [effects.no_brakes]
 name = "NO BRAKES"
-description = "Throttle can only go up"
+description = "Throttle can only go up, no slowing down"
 kind = "block"
 keys = ["s"]
 duration = 60
@@ -75,14 +79,14 @@ excludes = ["cruise_control"]
 
 [effects.cruise_control]
 name = "CRUISE CONTROL"
-description = "Throttle is locked where it is"
+description = "Throttle is stuck at its current setting"
 kind = "block"
 keys = ["w", "s"]
 duration = 45
 
 [effects.right_turns_only]
 name = "RIGHT TURNS ONLY"
-description = "Port rudder is broken"
+description = "Can't steer left"
 kind = "block"
 keys = ["a", "q"]
 duration = 45
@@ -90,7 +94,7 @@ excludes = ["left_turns_only"]
 
 [effects.left_turns_only]
 name = "LEFT TURNS ONLY"
-description = "Starboard rudder is broken"
+description = "Can't steer right"
 kind = "block"
 keys = ["d", "e"]
 duration = 45
@@ -99,7 +103,7 @@ duration = 45
 
 [effects.no_zoom]
 name = "NO ZOOM"
-description = "Binoculars and scroll zoom are locked"
+description = "No binoculars and no scroll zoom"
 kind = "block"
 keys = ["shift"]
 mouse = ["wheel"]
@@ -107,35 +111,35 @@ duration = 60
 
 [effects.ammo_lock]
 name = "AMMO LOCK"
-description = "Stuck with whatever shells are loaded"
+description = "Can't switch shell type"
 kind = "block"
 keys = ["1", "2"]
 duration = 60
 
 [effects.no_torpedoes]
 name = "NO TORPEDOES"
-description = "Torpedo tubes are jammed"
+description = "Torpedoes are disabled"
 kind = "block"
 keys = ["3"]
 duration = 60
 
 [effects.no_target_lock]
 name = "NO TARGET LOCK"
-description = "Lock-on is broken"
+description = "Can't lock onto targets"
 kind = "block"
 keys = ["x"]
 duration = 60
 
 [effects.no_free_cam]
 name = "NO FREE CAM"
-description = "No looking around"
+description = "Can't look around with the free camera"
 kind = "block"
 mouse = ["right"]
 duration = 60
 
 [effects.hold_fire]
 name = "HOLD FIRE"
-description = "Guns are silent"
+description = "Can't fire the guns"
 kind = "block"
 mouse = ["left"]
 duration = 12
@@ -143,7 +147,7 @@ weight = 0.6                 # harsh, so a bit rarer and short
 
 [effects.no_consumables]
 name = "NO CONSUMABLES"
-description = "All five consumable slots are locked"
+description = "All consumables are disabled"
 kind = "block"
 keys = ["r", "t", "y", "u", "i"]
 duration = 90
@@ -152,7 +156,7 @@ duration = 90
 
 [effects.no_minimap]
 name = "NO MINIMAP"
-description = "The minimap is covered"
+description = "Minimap and tactical map are hidden"
 kind = "mask"
 region = "minimap"
 keys = ["m", "=", "-", "numplus", "numminus"]   # no tactical map, no resizing out of the cover
@@ -160,7 +164,7 @@ duration = 90
 
 [effects.no_crosshair]
 name = "NO CROSSHAIR"
-description = "Aim by vibes"
+description = "The crosshair is covered"
 kind = "mask"
 region = "crosshair"
 duration = 45
@@ -175,7 +179,7 @@ duration = 45
 
 [effects.letterbox]
 name = "LETTERBOX"
-description = "Cinematic mode"
+description = "Big black bars at the top and bottom of the screen"
 kind = "mask"
 region = "letterbox"
 style = "letterbox"
@@ -183,28 +187,28 @@ duration = 60
 
 [effects.half_blind]
 name = "HALF BLIND"
-description = "One half of the screen is gone"
+description = "Half of the screen is covered"
 kind = "mask"
 region = ["left_half", "right_half"]
 duration = 45
 
 [effects.no_scoreboard]
 name = "NO SCOREBOARD"
-description = "No idea who's winning"
+description = "The score and battle timer are hidden"
 kind = "mask"
 region = "scoreboard"
 duration = 120
 
 [effects.no_hud]
 name = "NO HUD"
-description = "Health, speed and ammo are hidden"
+description = "Health, speed, ammo and consumables are hidden"
 kind = "mask"
 region = "hud"
 duration = 60
 
 [effects.blackouts]
 name = "TECHNICAL DIFFICULTIES"
-description = "Random 3-second gag screens"
+description = "Random 3-second screen interruptions"
 kind = "pulse"
 region = "fullscreen"
 gags = ["standby", "buffering", "blink", "splash"]

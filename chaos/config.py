@@ -59,6 +59,9 @@ class ChatSettings:
     options: int = 3
     min_voters: int = 3               # fewer distinct voters than this → a random pick instead
     vote_on_spin: bool = True         # in chat mode the spin hotkey opens a vote too
+    post_messages: bool = True        # post rolled effects and open votes in chat
+    post_platforms: tuple[str, ...] = ("twitch", "youtube")
+    post_as_bot: bool = True
 
 
 @dataclass(frozen=True)
@@ -169,6 +172,9 @@ def parse_profile(data: dict, source: str = "") -> Profile:
         options=int(_num(chat_raw, "options", 3, "chat", 2)),
         min_voters=int(_num(chat_raw, "min_voters", 3, "chat", 1)),
         vote_on_spin=bool(chat_raw.get("vote_on_spin", True)),
+        post_messages=bool(chat_raw.get("post_messages", True)),
+        post_platforms=tuple(str(p).lower() for p in chat_raw.get("post_platforms", ["twitch", "youtube"])),
+        post_as_bot=bool(chat_raw.get("post_as_bot", True)),
     )
 
     tmin = _num(timer, "min_interval", 90, "timer", 1)

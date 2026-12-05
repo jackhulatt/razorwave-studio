@@ -80,6 +80,11 @@
   #reelWrap.voting #voteBox { display: flex; }
   #reelWrap.voting #reel { display: none; }
   #reelWrap.voting #voteHint { display: block; }
+  #reelDesc { display: none; padding: 7px 20px 5px; font-size: 26px; letter-spacing: .06em; white-space: nowrap; }
+  #reelWrap.described #reelDesc { display: block; animation: descIn .3s cubic-bezier(.2, 1.4, .4, 1); }
+  #reelWrap.voting #reelDesc { display: none; }
+  #reelDesc .unskew { text-shadow: var(--outline); }
+  @keyframes descIn { from { transform: skewX(var(--skew)) translateY(-14px); opacity: 0; } }
   #voteHint { display: none; padding: 6px 16px 4px; font-size: 22px; letter-spacing: .12em; }
   .vrow { display: flex; align-items: stretch; }
   .vrow .num { width: 78px; height: 70px; background: linear-gradient(180deg, #050510, #0d0e2c); border: 3px solid #000;
@@ -132,6 +137,7 @@
     <div class="window unskew"><div id="strip"></div></div>
     <div class="arrow l"></div><div class="arrow r"></div>
   </div>
+  <div class="panel" id="reelDesc"><div class="unskew" id="reelDescText"></div></div>
   <div class="panel" id="voteHint"><div class="unskew" id="voteHintText">TYPE 1, 2 OR 3 IN CHAT</div></div>
 </div>
 <div id="toast"></div>
@@ -169,7 +175,7 @@ function render() {
   const bits = [];
   if (st.dry_run) bits.push('<span class="pill dry">DRY RUN</span>');
   if (!st.focused) bits.push('<span class="pill paused">PAUSED</span>');
-  if (st.mode === "chat") bits.push(st.chat_status === "connected" ? '<span class="pill chat">CHAT VOTES</span>'
+  if (st.mode === "chat") bits.push((st.chat_status || "").startsWith("connected") ? '<span class="pill chat">CHAT VOTES</span>'
                                                                   : '<span class="pill offline">CHAT OFFLINE</span>');
   if (st.timer_remaining != null) bits.push(`<span>NEXT ROLL ${clock(st.timer_remaining - (st.focused ? elapsed : 0))}</span>`);
   else if (!st.active.length) bits.push("<span>STANDING BY</span>");
@@ -241,6 +247,7 @@ function spin(ev) {
     strip.appendChild(d);
   }
   $("reelTag").textContent = "CHAOS ROLL";
+  wrap.classList.remove("described");
   spinning = true;
   wrap.classList.remove("hide", "voting"); wrap.classList.add("show");
   strip.querySelectorAll("span").forEach(el => fit(el, 560, 86, 40));
@@ -261,7 +268,7 @@ function hideReel(ms = 2500) {
   if (ms === 0) spinning = false;
   hideTimer = setTimeout(() => {
     wrap.classList.add("hide");
-    setTimeout(() => wrap.classList.remove("show", "hide", "voting"), 300);
+    setTimeout(() => wrap.classList.remove("show", "hide", "voting", "described"), 300);
   }, ms);
 }
 
@@ -278,7 +285,15 @@ es.addEventListener("state", e => { lastState = JSON.parse(e.data); lastStateAt 
 es.addEventListener("chaos", e => {
   const ev = JSON.parse(e.data);
   if (ev.type === "spin_start") spin(ev);
-  else if (ev.type === "spin_result") hideReel();
+  else if (ev.type === "spin_result") {
+    if (ev.description) {
+      const d = $("reelDescText");
+      d.textContent = `${ev.description} · ${ev.duration} sec`.toUpperCase();
+      wrap.classList.add("described");
+      fit(d, 760, 26, 16);
+    }
+    hideReel(4500);                       // a little longer, so the description can be read
+  }
   else if (ev.type === "spin_cancelled") hideReel(0);
   else if (ev.type === "spin_failed") showToast("NOTHING LEFT TO ROLL");
   else if (ev.type === "kill_switch") { hideReel(0); showToast("CHAOS CLEARED"); }
