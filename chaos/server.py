@@ -24,7 +24,8 @@ FONT_DIR = WEB_DIR / "fonts"
 FONT_TYPES = {".ttf": "font/ttf", ".woff2": "font/woff2"}
 PAGES = {"/": "overlay.html", "/overlay": "overlay.html", "/masks": "masks.html", "/control": "control.html"}
 PUSHED_EVENTS = {"spin_start", "spin_result", "spin_failed", "spin_cancelled", "effect_start",
-                 "effect_end", "kill_switch", "timer_toggle", "dry_run_toggle", "focus_change"}
+                 "effect_end", "kill_switch", "timer_toggle", "dry_run_toggle", "focus_change",
+                 "mode_change", "vote_start", "vote_end", "vote_cancelled", "chat_status"}
 
 
 class OverlayHub:

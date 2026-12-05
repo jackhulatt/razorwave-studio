@@ -27,6 +27,7 @@
   <button data-cmd="spin">Spin wheel</button>
   <button data-cmd="timer" id="timerBtn">Random timer</button>
   <button data-cmd="dry-run" id="dryBtn">Dry run</button>
+  <button data-cmd="mode" id="modeBtn">Mode: random</button>
 </div>
 <h1>FIRE AN EFFECT</h1>
 <div class="grid" id="effects"></div>
@@ -47,8 +48,10 @@ es.addEventListener("state", e => {
   }
   document.getElementById("timerBtn").classList.toggle("on", st.timer_remaining != null);
   document.getElementById("dryBtn").classList.toggle("on", st.dry_run);
+  const mb = document.getElementById("modeBtn");
+  mb.textContent = "Mode: " + st.mode; mb.classList.toggle("on", st.mode === "chat");
   document.getElementById("state").textContent =
-    `focused: ${st.focused} (${st.foreground || "?"})\nactive: ${st.active.map(a => a.name + " " + Math.ceil(a.remaining) + "s").join(", ") || "none"}\nlog: ${st.log}`;
+    `focused: ${st.focused} (${st.foreground || "?"})\nchat: ${st.chat_status}${st.vote ? ` · vote open: ${st.vote.voters} voters, ${st.vote.counts.join("/")}` : ""}\nactive: ${st.active.map(a => a.name + " " + Math.ceil(a.remaining) + "s").join(", ") || "none"}\nlog: ${st.log}`;
 });
 </script>
 </body>

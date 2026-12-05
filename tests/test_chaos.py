@@ -62,12 +62,30 @@ def types(engine):
 
 # ---- profile --------------------------------------------------------------------------------
 
-def test_wows_profile_has_the_six_prototype_effects(profile):
-    assert set(profile.effects) == {"no_zoom", "no_reverse", "no_consumables", "no_minimap",
-                                    "no_crosshair", "blackouts"}
-    assert profile.effects["no_zoom"].keys == parse_keys(["shift"])
-    assert profile.effects["no_zoom"].mouse == {"wheel"}
-    assert profile.effects["no_consumables"].keys == {ord("R"), ord("T"), ord("Y")}
+def test_wows_profile_effects(profile):
+    assert set(profile.effects) == {
+        "no_brakes", "cruise_control", "right_turns_only", "left_turns_only", "no_zoom", "ammo_lock",
+        "no_torpedoes", "no_target_lock", "no_free_cam", "hold_fire", "no_consumables", "no_minimap",
+        "no_crosshair", "tunnel_vision", "letterbox", "half_blind", "no_scoreboard", "no_hud", "blackouts"}
+    fx = profile.effects
+    assert fx["no_zoom"].keys == parse_keys(["shift"]) and fx["no_zoom"].mouse == {"wheel"}
+    assert fx["no_consumables"].keys == {ord(c) for c in "RTYUI"}
+    assert fx["no_brakes"].name == "NO BRAKES" and fx["no_brakes"].keys == {ord("S")}
+    assert fx["right_turns_only"].keys == {ord("A"), ord("Q")}
+    assert fx["hold_fire"].mouse == {"left"} and fx["hold_fire"].duration <= 15
+    assert fx["half_blind"].regions == ("left_half", "right_half")
+    assert set(fx["blackouts"].gags) == {"standby", "buffering", "blink", "splash"}
+
+
+def test_minimap_cover_also_blocks_the_map_and_resize_keys(profile):
+    keys = profile.effects["no_minimap"].keys
+    assert ord("M") in keys and 0xBB in keys and 0xBD in keys and 0x6B in keys and 0x6D in keys
+
+
+def test_exclusions_are_symmetric(profile):
+    assert "left_turns_only" in profile.effects["right_turns_only"].excludes
+    assert "right_turns_only" in profile.effects["left_turns_only"].excludes
+    assert "no_brakes" in profile.effects["cruise_control"].excludes
     assert profile.hotkeys["kill"] == parse_hotkey("ctrl+alt+f12")
     assert "worldofwarships64.exe" in profile.processes
 
@@ -79,15 +97,15 @@ def _raw():
 
 def test_profile_rejects_blocking_a_kill_switch_key():
     raw = _raw()
-    raw["effects"]["no_reverse"]["keys"] = ["ctrl"]
+    raw["effects"]["no_brakes"]["keys"] = ["ctrl"]
     with pytest.raises(ProfileError, match="kill"):
         parse_profile(raw)
 
 
 def test_profile_caps_durations_and_validates_regions():
     raw = _raw()
-    raw["effects"]["no_reverse"]["duration"] = 9999
-    assert parse_profile(raw).effects["no_reverse"].duration == 300
+    raw["effects"]["no_brakes"]["duration"] = 9999
+    assert parse_profile(raw).effects["no_brakes"].duration == 300
     raw["effects"]["no_minimap"]["region"] = "nowhere"
     with pytest.raises(ProfileError, match="region"):
         parse_profile(raw)
@@ -114,37 +132,37 @@ def test_regions_fraction_defaults_and_calibration_override(profile, tmp_path):
 # ---- engine ---------------------------------------------------------------------------------
 
 def test_effect_auto_expires(engine, clock):
-    engine.activate("no_reverse", "test")
-    assert "no_reverse" in engine.active
+    engine.activate("no_brakes", "test")
+    assert "no_brakes" in engine.active
     clock.advance(59.9)
     engine.tick()
-    assert "no_reverse" in engine.active
+    assert "no_brakes" in engine.active
     clock.advance(0.2)
     engine.tick()
-    assert "no_reverse" not in engine.active
+    assert "no_brakes" not in engine.active
     assert engine.events[-1]["type"] == "effect_end" and engine.events[-1]["reason"] == "expired"
 
 
 def test_stacking_limit_duplicates_and_cooldown(engine, clock):
-    assert engine.activate("no_reverse", "t")
-    assert engine.activate("no_reverse", "t") is None            # already active
+    assert engine.activate("no_brakes", "t")
+    assert engine.activate("no_brakes", "t") is None            # already active
     assert engine.activate("no_zoom", "t")
     assert engine.activate("no_minimap", "t") is None            # max_concurrent = 2
-    engine.end("no_reverse", "manual")
-    assert engine.activate("no_reverse", "t") is None            # cooling down
+    engine.end("no_brakes", "manual")
+    assert engine.activate("no_brakes", "t") is None            # cooling down
     clock.advance(61)
     engine.tick()
-    assert engine.activate("no_reverse", "t")
+    assert engine.activate("no_brakes", "t")
     reasons = [e["reason"] for e in engine.events if e["type"] == "effect_skipped"]
     assert reasons == ["already active", "too many active effects", "cooling down"]
 
 
 def test_kill_switch_clears_everything(engine):
-    engine.activate("no_reverse", "t")
+    engine.activate("no_brakes", "t")
     engine.activate("no_minimap", "t")
     cleared = engine.kill()
     assert engine.active == {}
-    assert sorted(cleared) == ["no_minimap", "no_reverse"]
+    assert sorted(cleared) == ["no_brakes", "no_minimap"]
     assert engine.block_sets() == (frozenset(), frozenset())
     assert engine.events[-1]["type"] == "kill_switch"
 
@@ -153,8 +171,9 @@ def test_block_sets_and_masks(engine, clock):
     engine.activate("no_zoom", "t")
     engine.activate("no_minimap", "t")
     keys, mouse = engine.block_sets()
-    assert keys == parse_keys(["shift"]) and mouse == {"wheel"}
+    assert keys == parse_keys(["shift", "m", "=", "-", "numplus", "numminus"]) and mouse == {"wheel"}
     assert engine.visible_masks() == ["minimap"]
+    assert engine.mask_styles() == {"minimap": "solid"}
 
 
 def test_enforcing_needs_focus_and_no_dry_run(engine):
@@ -168,18 +187,22 @@ def test_enforcing_needs_focus_and_no_dry_run(engine):
 def test_blackout_pulses_are_three_seconds_within_the_effect(engine, clock):
     active = engine.activate("blackouts", "t")
     assert active.pulses
-    for a, b in active.pulses:
+    for a, b, gag in active.pulses:
         assert active.started <= a < b <= active.ends
         assert b - a <= 3.0 + 1e-9
-    first_start, first_end = active.pulses[0]
+        assert gag in {"standby", "buffering", "blink", "splash"}
+    gags = [g for _, _, g in active.pulses]
+    assert all(x != y for x, y in zip(gags, gags[1:], strict=False))     # never the same gag twice in a row
+    first_start, first_end, first_gag = active.pulses[0]
     clock.t = first_start + 0.5
     assert engine.visible_masks() == ["fullscreen"]
+    assert engine.mask_styles() == {"fullscreen": first_gag}
     clock.t = first_end + 0.01
     assert engine.visible_masks() == []
 
 
 def test_snapshot_shape(engine, clock):
-    engine.activate("no_reverse", "wheel")
+    engine.activate("no_brakes", "wheel")
     clock.advance(10)
     snap = engine.snapshot()
     assert snap["active"][0]["remaining"] == pytest.approx(50)
@@ -203,7 +226,7 @@ def test_timer_fires_only_when_focused(engine, clock):
 
 def test_timer_retries_when_nothing_eligible(engine, clock):
     engine.focused = True
-    engine.activate("no_reverse", "t")
+    engine.activate("no_brakes", "t")
     engine.activate("no_zoom", "t")                # at max_concurrent
     timer = RandomTimer(engine, 90, 240)
     clock.advance(241)
@@ -231,7 +254,7 @@ def test_wheel_spins_then_applies_result(engine, clock):
     assert engine.active == {}
     clock.advance(0.2)
     wheel.tick()
-    assert result in engine.active and engine.active[result].source == "wheel"
+    assert result in engine.active and engine.active[result].source == "wheel_hotkey"
     assert "spin_result" in types(engine)
 
 
@@ -250,7 +273,7 @@ def test_wheel_weights_respected(profile, clock):
     for _ in range(3000):
         e = eng.pick()
         counts[e.id] = counts.get(e.id, 0) + 1
-    assert counts["blackouts"] < counts["no_reverse"]
+    assert counts["blackouts"] < counts["no_brakes"]
 
 
 # ---- input filter (hook decisions) ------------------------------------------------------------
@@ -340,8 +363,8 @@ def test_broken_listener_does_not_break_engine(engine):
     def boom(_event):
         raise RuntimeError("nope")
     engine.add_listener(boom)
-    engine.activate("no_reverse", "t")
-    assert engine.kill() == ["no_reverse"]
+    engine.activate("no_brakes", "t")
+    assert engine.kill() == ["no_brakes"]
 
 
 # ---- controller + server (no Windows) ---------------------------------------------------------
@@ -361,7 +384,7 @@ def ctrl(engine, profile, clock):
 
 
 def test_controller_pauses_enforcement_when_game_not_focused(ctrl, clock):
-    ctrl.command("effect/no_reverse")
+    ctrl.command("effect/no_brakes")
     ctrl.step()
     assert ctrl.filt_.on_key(VK_S, True) is False          # explorer focused: not enforced
     ctrl.fg["name"] = "worldofwarships64.exe"
@@ -376,9 +399,9 @@ def test_controller_pauses_enforcement_when_game_not_focused(ctrl, clock):
 def test_controller_dry_run_never_blocks(ctrl, clock):
     ctrl.fg["name"] = "worldofwarships64.exe"
     ctrl.command("dry-run")
-    ctrl.command("effect/no_reverse")
+    ctrl.command("effect/no_brakes")
     ctrl.step()
-    assert ctrl.engine.dry_run and "no_reverse" in ctrl.engine.active
+    assert ctrl.engine.dry_run and "no_brakes" in ctrl.engine.active
     assert ctrl.filt_.on_key(VK_S, True) is False
 
 
@@ -387,7 +410,7 @@ def test_controller_kill_cancels_spin_and_clears(ctrl, clock):
     ctrl.command("effect/no_minimap")
     ctrl.command("spin")
     ctrl.step()
-    assert ctrl.mask_labels() == {"minimap": "NO MINIMAP"}
+    assert ctrl.mask_labels() == {"minimap": ("NO MINIMAP", "solid")}
     ctrl.command("kill")
     ctrl.step()
     clock.advance(5)
@@ -406,10 +429,11 @@ def test_full_solo_session_with_timer_and_wheel(ctrl, clock):
         for a in ctrl.engine.active.values():
             assert a.ends - a.started <= ctrl.engine.profile.max_duration
         assert len(state["active"]) <= ctrl.engine.profile.max_concurrent
-    kinds = types(ctrl.engine)
+    spins = [e for e in ctrl.engine.events if e["type"] == "spin_start"]
     starts = [e for e in ctrl.engine.events if e["type"] == "effect_start"]
-    assert kinds.count("spin_result") == 6
-    assert sum(e["source"] == "timer" for e in starts) >= 10
+    assert sum(e["source"] == "wheel_hotkey" for e in spins) >= 5      # a hotkey press mid-roll is ignored
+    assert sum(e["source"] == "timer" for e in spins) >= 10
+    assert sum(e["source"] == "timer" for e in starts) >= 10           # the timer rolls the reel too
     assert all(e["type"] != "effect_end" or e["reason"] == "expired" for e in ctrl.engine.events)
 
 
@@ -450,4 +474,197 @@ def test_overlay_server_state_events_and_commands():
             more += resp.read1(4096)
         resp.close()
     finally:
+        server.shutdown()
+
+
+# ---- new effects, exclusions, regions ---------------------------------------------------------
+
+def test_exclusive_effects_never_overlap(engine):
+    assert engine.activate("right_turns_only", "t")
+    assert engine.activate("left_turns_only", "t") is None
+    assert engine.events[-1]["reason"] == "conflicts with right_turns_only"
+    assert "left_turns_only" not in {e.id for e in engine.eligible()}
+
+
+def test_half_blind_picks_a_side(profile, clock):
+    sides = set()
+    for seed in range(20):
+        eng = Engine(profile, clock=clock, rng=random.Random(seed))
+        sides.add(eng.activate("half_blind", "t").region)
+    assert sides == {"left_half", "right_half"}
+
+
+def test_tunnel_and_letterbox_styles(engine):
+    engine.activate("tunnel_vision", "t")
+    engine.activate("letterbox", "t")
+    assert engine.mask_styles() == {"tunnel": "tunnel", "letterbox": "letterbox"}
+
+
+def test_pick_options_are_distinct_and_never_conflict(profile, clock):
+    for seed in range(50):
+        eng = Engine(profile, clock=clock, rng=random.Random(seed))
+        opts = [o.id for o in eng.pick_options(3)]
+        assert len(opts) == len(set(opts)) == 3
+        assert not {"right_turns_only", "left_turns_only"} <= set(opts)
+
+
+# ---- votes ------------------------------------------------------------------------------------
+
+from chaos.chat import ChatMessage, auth_string, parse_chat  # noqa: E402
+from chaos.vote import Vote  # noqa: E402
+
+
+def _vote(profile, min_voters=3):
+    fx = profile.effects
+    return Vote([fx["no_zoom"], fx["hold_fire"], fx["letterbox"]], ends_at=0, min_voters=min_voters)
+
+
+def test_ballot_parsing_and_one_vote_per_person(profile):
+    v = _vote(profile)
+    assert v.cast("twitch:1", "2") == 1
+    assert v.cast("twitch:1", "!vote 3") == 2           # changing your mind replaces the vote
+    assert v.cast("youtube:9", " #1 ") == 0
+    assert v.cast("twitch:2", "4") is None              # only 3 options
+    assert v.cast("twitch:3", "gg 2") is None            # not a ballot
+    assert v.counts() == [1, 0, 1] and v.voters == 2
+
+
+def test_vote_odds_are_proportional_once_enough_people_vote(profile):
+    v = _vote(profile)
+    for i in range(6):
+        v.cast(f"u{i}", "1")
+    for i in range(6, 10):
+        v.cast(f"u{i}", "3")
+    assert v.chat_decides and v.odds() == [0.6, 0.0, 0.4]
+    wins = [v.decide(random.Random(s))[0] for s in range(2000)]
+    assert 0.55 < wins.count(0) / 2000 < 0.65 and wins.count(1) == 0
+    assert v.decide(random.Random(1))[1] == "chat"
+
+
+def test_vote_below_threshold_falls_back_to_random(profile):
+    v = _vote(profile)
+    v.cast("a", "2")
+    v.cast("b", "2")
+    assert not v.chat_decides
+    assert v.decide(random.Random(0))[1] == "random"
+    weights = [0.6 if o.id == "hold_fire" else 1.0 for o in v.options]
+    assert v.odds() == pytest.approx([w / sum(weights) for w in weights])
+
+
+# ---- chat parsing + auth ----------------------------------------------------------------------
+
+def test_parse_twitch_and_youtube_messages():
+    tw = {"event": {"source": "Twitch", "type": "ChatMessage"},
+          "data": {"text": "2", "user": {"id": "123", "login": "bob", "name": "Bob"}}}
+    yt = {"event": {"source": "YouTube", "type": "Message"},
+          "data": {"message": "!vote 1", "user": {"id": "UCx", "name": "Ann"}}}
+    legacy = {"event": {"source": "Twitch", "type": "ChatMessage"},
+              "data": {"message": {"userId": "77", "displayName": "Old", "message": "3"}}}
+    assert parse_chat(tw) == ChatMessage("twitch", "123", "Bob", "2")
+    assert parse_chat(yt) == ChatMessage("youtube", "UCx", "Ann", "!vote 1")
+    assert parse_chat(legacy) == ChatMessage("twitch", "77", "Old", "3")
+    assert parse_chat({"event": {"source": "OBS", "type": "SceneChanged"}, "data": {}}) is None
+
+
+def test_auth_string_matches_documented_algorithm():
+    import base64
+    import hashlib
+    secret = base64.b64encode(hashlib.sha256(b"pw" + b"salt").digest()).decode()
+    expected = base64.b64encode(hashlib.sha256((secret + "chal").encode()).digest()).decode()
+    assert auth_string("pw", "salt", "chal") == expected
+
+
+# ---- chat mode in the controller --------------------------------------------------------------
+
+def test_chat_mode_vote_steers_the_roll(ctrl, clock):
+    ctrl.fg["name"] = "worldofwarships64.exe"
+    ctrl.command("mode")
+    ctrl.command("spin")
+    state = ctrl.step()
+    assert state["mode"] == "chat" and state["vote"] and len(state["vote"]["options"]) == 3
+    target = state["vote"]["options"][1]["id"]
+    for i in range(5):
+        ctrl.chat_message(ChatMessage("twitch", str(i), f"v{i}", "2"))
+    state = ctrl.step()
+    assert state["vote"]["counts"] == [0, 5, 0] and state["vote"]["odds"][1] == 1.0
+    clock.advance(20.1)
+    ctrl.step()
+    end = next(e for e in ctrl.engine.events if e["type"] == "vote_end")
+    assert end["decided_by"] == "chat" and end["result"] == target
+    spin = next(e for e in ctrl.engine.events if e["type"] == "spin_start")
+    assert spin["source"] == "chat_vote" and len(spin["options"]) == 3
+    clock.advance(4.1)
+    ctrl.step()
+    assert target in ctrl.engine.active
+    assert sum(e["type"] == "vote_cast" for e in ctrl.engine.events) == 5
+
+
+def test_chat_mode_with_no_chatters_still_rolls(ctrl, clock):
+    ctrl.fg["name"] = "worldofwarships64.exe"
+    ctrl.command("mode")
+    ctrl.command("spin")
+    ctrl.step()
+    clock.advance(20.1)
+    ctrl.step()
+    clock.advance(4.1)
+    ctrl.step()
+    end = next(e for e in ctrl.engine.events if e["type"] == "vote_end")
+    assert end["decided_by"] == "random" and end["voters"] == 0
+    assert end["result"] in ctrl.engine.active
+
+
+def test_kill_cancels_an_open_vote(ctrl, clock):
+    ctrl.command("mode")
+    ctrl.command("spin")
+    ctrl.step()
+    ctrl.command("kill")
+    state = ctrl.step()
+    assert state["vote"] is None and "vote_cancelled" in types(ctrl.engine)
+
+
+def test_streamerbot_client_against_a_fake_server():
+    """Hello with auth → Authenticate → Subscribe → chat events reach the callback."""
+    import json as _json
+    import socket
+    import threading
+    import time as _time
+
+    from websockets.sync.server import serve
+
+    from chaos.chat import StreamerBotClient
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    seen_requests = []
+
+    def handler(ws):
+        ws.send(_json.dumps({"request": "Hello", "info": {"name": "fake"},
+                             "authentication": {"salt": "c2FsdA==", "challenge": "Y2hhbA=="}}))
+        auth = _json.loads(ws.recv())
+        seen_requests.append(auth)
+        ok = auth["authentication"] == auth_string("secret", "c2FsdA==", "Y2hhbA==")
+        ws.send(_json.dumps({"id": auth["id"], "status": "ok" if ok else "error"}))
+        sub = _json.loads(ws.recv())
+        seen_requests.append(sub)
+        ws.send(_json.dumps({"id": sub["id"], "status": "ok", "events": sub["events"]}))
+        ws.send(_json.dumps({"timeStamp": "x", "event": {"source": "Twitch", "type": "ChatMessage"},
+                             "data": {"text": "1", "user": {"id": "42", "name": "Tess"}}}))
+        _time.sleep(1)
+
+    server = serve(handler, "127.0.0.1", port)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    got, statuses = [], []
+    client = StreamerBotClient(f"ws://127.0.0.1:{port}/", got.append, statuses.append, password="secret")
+    client.start()
+    try:
+        deadline = _time.time() + 5
+        while not got and _time.time() < deadline:
+            _time.sleep(0.05)
+        assert got == [ChatMessage("twitch", "42", "Tess", "1")]
+        assert "connected" in statuses
+        assert seen_requests[0]["request"] == "Authenticate"
+        assert seen_requests[1]["events"] == {"Twitch": ["ChatMessage"], "YouTube": ["Message"]}
+    finally:
+        client.stop()
         server.shutdown()

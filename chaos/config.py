@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .keys import Hotkey, parse_hotkey, parse_keys
@@ -18,6 +18,9 @@ REGIONS_FILE = DATA_DIR / "regions.json"
 
 KINDS = {"block", "mask", "pulse"}
 MOUSE_INPUTS = {"wheel", "left", "right", "middle"}
+MASK_STYLES = {"solid", "tunnel", "letterbox"}
+GAGS = {"black", "standby", "buffering", "blink", "splash"}
+MODES = {"random", "chat"}
 
 
 class ProfileError(ValueError):
@@ -33,12 +36,29 @@ class EffectDef:
     description: str = ""
     keys: frozenset[int] = frozenset()
     mouse: frozenset[str] = frozenset()
-    region: str | None = None
+    regions: tuple[str, ...] = ()      # one is picked at random when the effect starts
+    style: str = "solid"               # how a mask is drawn: solid / tunnel / letterbox
+    gags: tuple[str, ...] = ("black",)  # pulse effects: one gag screen picked per pulse
+    excludes: frozenset[str] = frozenset()
     cooldown: float = 60.0
     weight: float = 1.0
     pulse_seconds: float = 3.0
     gap_min: float = 6.0
     gap_max: float = 15.0
+
+    @property
+    def region(self) -> str | None:
+        return self.regions[0] if self.regions else None
+
+
+@dataclass(frozen=True)
+class ChatSettings:
+    mode: str = "random"              # starting mode: "random" or "chat"
+    url: str = "ws://127.0.0.1:8080/"
+    vote_seconds: float = 20.0
+    options: int = 3
+    min_voters: int = 3               # fewer distinct voters than this → a random pick instead
+    vote_on_spin: bool = True         # in chat mode the spin hotkey opens a vote too
 
 
 @dataclass(frozen=True)
@@ -54,6 +74,7 @@ class Profile:
     timer_min: float = 90.0
     timer_max: float = 240.0
     spin_seconds: float = 4.0
+    chat: ChatSettings = field(default_factory=ChatSettings)
     source: str = ""
     extra: dict = field(default_factory=dict)
 
@@ -92,11 +113,21 @@ def parse_profile(data: dict, source: str = "") -> Profile:
         mouse = frozenset(m.lower() for m in e.get("mouse", []))
         if unknown := mouse - MOUSE_INPUTS:
             raise ProfileError(f"{where}.mouse has unknown inputs {sorted(unknown)}")
-        region = e.get("region")
+        raw_region = e.get("region", [])
+        effect_regions = tuple([raw_region] if isinstance(raw_region, str) else raw_region)
         if kind == "block" and not (keys or mouse):
             raise ProfileError(f"{where}: a block effect needs keys or mouse")
-        if kind in {"mask", "pulse"} and region not in regions:
-            raise ProfileError(f"{where}.region {region!r} is not defined under [regions]")
+        if kind in {"mask", "pulse"} and not effect_regions:
+            raise ProfileError(f"{where}: a {kind} effect needs a region")
+        for r in effect_regions:
+            if r not in regions:
+                raise ProfileError(f"{where}.region {r!r} is not defined under [regions]")
+        style = e.get("style", "solid")
+        if style not in MASK_STYLES:
+            raise ProfileError(f"{where}.style must be one of {sorted(MASK_STYLES)}")
+        gags = tuple(e.get("gags", ["black"]))
+        if not gags or set(gags) - GAGS:
+            raise ProfileError(f"{where}.gags must be a non-empty list from {sorted(GAGS)}")
         duration = min(_num(e, "duration", 60, where, 1), max_duration)  # hard cap
         gap_min = _num(e, "gap_min", 6, where, 0.5)
         gap_max = _num(e, "gap_max", 15, where, 0.5)
@@ -104,12 +135,21 @@ def parse_profile(data: dict, source: str = "") -> Profile:
             raise ProfileError(f"{where}: gap_max must be >= gap_min")
         effects[eid] = EffectDef(
             id=eid, name=str(e.get("name", eid.upper())), kind=kind, duration=duration,
-            description=str(e.get("description", "")), keys=keys, mouse=mouse, region=region,
+            description=str(e.get("description", "")), keys=keys, mouse=mouse, regions=effect_regions,
+            style=style, gags=gags, excludes=frozenset(e.get("excludes", [])),
             cooldown=_num(e, "cooldown", default_cooldown, where), weight=_num(e, "weight", 1.0, where),
             pulse_seconds=_num(e, "pulse_seconds", 3, where, 0.2), gap_min=gap_min, gap_max=gap_max,
         )
     if not effects:
         raise ProfileError("profile defines no effects")
+    # exclusions work both ways: if A excludes B, B excludes A
+    for e in list(effects.values()):
+        for other in e.excludes:
+            if other not in effects:
+                raise ProfileError(f"effects.{e.id}.excludes names unknown effect {other!r}")
+            o = effects[other]
+            if e.id not in o.excludes:
+                effects[other] = replace(o, excludes=o.excludes | {e.id})
 
     hotkeys = {name: parse_hotkey(combo) for name, combo in data.get("hotkeys", {}).items()}
     if "kill" not in hotkeys:
@@ -118,6 +158,18 @@ def parse_profile(data: dict, source: str = "") -> Profile:
     for e in effects.values():
         if e.keys & kill_keys:
             raise ProfileError(f"effects.{e.id} blocks a kill-switch key; the kill switch must stay free")
+
+    chat_raw = data.get("chat", {})
+    mode = chat_raw.get("mode", "random")
+    if mode not in MODES:
+        raise ProfileError(f"chat.mode must be one of {sorted(MODES)}")
+    chat = ChatSettings(
+        mode=mode, url=str(chat_raw.get("url", "ws://127.0.0.1:8080/")),
+        vote_seconds=_num(chat_raw, "vote_seconds", 20, "chat", 3),
+        options=int(_num(chat_raw, "options", 3, "chat", 2)),
+        min_voters=int(_num(chat_raw, "min_voters", 3, "chat", 1)),
+        vote_on_spin=bool(chat_raw.get("vote_on_spin", True)),
+    )
 
     tmin = _num(timer, "min_interval", 90, "timer", 1)
     tmax = _num(timer, "max_interval", 240, "timer", 1)
@@ -132,6 +184,7 @@ def parse_profile(data: dict, source: str = "") -> Profile:
         max_duration=max_duration,
         timer_enabled=bool(timer.get("enabled", True)), timer_min=tmin, timer_max=tmax,
         spin_seconds=_num(wheel, "spin_seconds", 4, "wheel", 0),
+        chat=chat,
         source=source,
     )
 

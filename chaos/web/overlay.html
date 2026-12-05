@@ -58,7 +58,7 @@
   .rcard .win .arrow.r { right: 10px; border-right-width: 16px; }
   .rcard .win .grid { height: 70px; opacity: .55; }
   .rcard .name { position: absolute; inset: 6px 0 0 0; display: flex; align-items: center; justify-content: center;
-    font-size: 42px; letter-spacing: .02em; text-shadow: var(--outline), 4px 4px 0 #000; }
+    white-space: nowrap; font-size: 42px; letter-spacing: .02em; text-shadow: var(--outline), 4px 4px 0 #000; }
   .rcard .bar { position: absolute; left: 0; bottom: 0; height: 6px; background: var(--cyan);
     box-shadow: 0 0 10px var(--cyan); transition: width .25s linear; z-index: 3; }
   /* the timer sits in its own "credit counter" box, like a slot machine */
@@ -72,6 +72,27 @@
 
   @keyframes blink { 50% { opacity: .55; } }
 
+  .pill.chat { background: var(--magenta); color: #fff; }
+  .pill.offline { background: #4a4d7a; color: #fff; }
+
+  /* ===== chat vote (shown in the CHAOS ROLL spot) ===== */
+  #voteBox { display: none; flex-direction: column; gap: 10px; }
+  #reelWrap.voting #voteBox { display: flex; }
+  #reelWrap.voting #reel { display: none; }
+  #reelWrap.voting #voteHint { display: block; }
+  #voteHint { display: none; padding: 6px 16px 4px; font-size: 22px; letter-spacing: .12em; }
+  .vrow { display: flex; align-items: stretch; }
+  .vrow .num { width: 78px; height: 70px; background: linear-gradient(180deg, #050510, #0d0e2c); border: 3px solid #000;
+    box-shadow: 7px 7px 0 #000; transform: skewX(var(--skew)); display: flex; align-items: center; justify-content: center;
+    margin-right: -3px; z-index: 1; }
+  .vrow .num span { font-size: 44px; color: var(--cyan); text-shadow: 0 0 14px rgba(45,226,255,.75); }
+  .vrow .opt { width: 620px; height: 70px; }
+  .vrow .fill { position: absolute; left: 0; top: 6px; bottom: 0; background: linear-gradient(90deg, rgba(255,47,160,.55), rgba(255,179,71,.55));
+    transition: width .3s ease-out; }
+  .vrow .opt .unskew { position: absolute; inset: 6px 22px 0 22px; display: flex; align-items: center; justify-content: space-between; }
+  .vrow .vname { font-size: 38px; text-shadow: var(--outline), 4px 4px 0 #000; white-space: nowrap; }
+  .vrow .pct { font-size: 34px; text-shadow: var(--outline), 4px 4px 0 #000; }
+
   /* ===== CHAOS ROLL slot reel ===== */
   #reelWrap { position: absolute; top: 110px; left: 50%; transform: translateX(-50%); display: none;
     flex-direction: column; align-items: center; gap: 12px; }
@@ -84,7 +105,7 @@
   #reel::after { height: 7px; }
   #reel .window { position: absolute; inset: 7px 0 0 0; overflow: hidden; }
   #strip { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
-  #strip div { height: 143px; display: flex; align-items: center; justify-content: center;
+  #strip div { height: 143px; display: flex; align-items: center; justify-content: center; white-space: nowrap;
     font-size: 86px; letter-spacing: .02em; text-shadow: var(--outline), 6px 6px 0 #000; }
   #reel.landed { animation: flash .6s ease-out; }
   #reel.landed #strip div.hit { text-shadow: var(--outline), -4px 0 0 var(--magenta), 4px 0 0 var(--cyan), 6px 6px 0 #000; }
@@ -104,12 +125,14 @@
 </div>
 
 <div id="reelWrap">
-  <div class="panel reelTag"><div class="unskew">CHAOS ROLL</div></div>
+  <div class="panel reelTag"><div class="unskew" id="reelTag">CHAOS ROLL</div></div>
+  <div id="voteBox"></div>
   <div class="panel" id="reel">
     <div class="grid"></div>
     <div class="window unskew"><div id="strip"></div></div>
     <div class="arrow l"></div><div class="arrow r"></div>
   </div>
+  <div class="panel" id="voteHint"><div class="unskew" id="voteHintText">TYPE 1, 2 OR 3 IN CHAT</div></div>
 </div>
 <div id="toast"></div>
 
@@ -118,6 +141,12 @@ const $ = id => document.getElementById(id);
 const cards = $("cards"), statusText = $("statusText");
 const clock = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
+// shrink a single-line label until it fits its box (long names like TECHNICAL DIFFICULTIES)
+function fit(el, maxWidth, base, min = 22) {
+  let size = base;
+  el.style.fontSize = size + "px";
+  while (el.offsetWidth > maxWidth && size > min) { size -= 2; el.style.fontSize = size + "px"; }
+}
 let lastState = null, lastStateAt = 0;
 
 function newCard(a) {
@@ -127,7 +156,9 @@ function newCard(a) {
   el.innerHTML = `<div class="panel win"><div class="grid"></div><div class="arrow l"></div><div class="arrow r"></div>
     <span class="name unskew"></span><div class="bar"></div></div>
     <div class="counter"><span class="time unskew"></span></div>`;
-  el.querySelector(".name").textContent = a.name;
+  const name = el.querySelector(".name");
+  name.innerHTML = "<span></span>"; name.firstChild.textContent = a.name;
+  requestAnimationFrame(() => fit(name.firstChild, 300, 42));
   return el;
 }
 
@@ -138,6 +169,8 @@ function render() {
   const bits = [];
   if (st.dry_run) bits.push('<span class="pill dry">DRY RUN</span>');
   if (!st.focused) bits.push('<span class="pill paused">PAUSED</span>');
+  if (st.mode === "chat") bits.push(st.chat_status === "connected" ? '<span class="pill chat">CHAT VOTES</span>'
+                                                                  : '<span class="pill offline">CHAT OFFLINE</span>');
   if (st.timer_remaining != null) bits.push(`<span>NEXT ROLL ${clock(st.timer_remaining - (st.focused ? elapsed : 0))}</span>`);
   else if (!st.active.length) bits.push("<span>STANDING BY</span>");
   statusText.innerHTML = bits.join("");
@@ -156,13 +189,43 @@ function render() {
   for (const el of [...cards.children]) {
     if (!seen.has(el.id) && !el.classList.contains("out")) { el.classList.add("out"); setTimeout(() => el.remove(), 300); }
   }
+  renderVote(st.vote, elapsed);
+}
+
+// ---- chat vote ------------------------------------------------------------------------------
+const voteBox = $("voteBox");
+let voteKey = null;
+function renderVote(v, elapsed) {
+  if (!v) {
+    if (voteKey !== null) { voteKey = null; if (!spinning) hideReel(1200); }  // the reel takes over
+    return;
+  }
+  clearTimeout(hideTimer);
+  wrap.classList.remove("hide"); wrap.classList.add("show", "voting");
+  const key = v.options.map(o => o.id).join(",");
+  if (key !== voteKey) {
+    voteKey = key;
+    voteBox.innerHTML = v.options.map((o, i) => `<div class="vrow"><div class="num"><span class="unskew">${i + 1}</span></div>
+      <div class="panel opt"><div class="fill"></div><div class="unskew"><span class="vname"></span><span class="pct"></span></div></div></div>`).join("");
+    [...voteBox.querySelectorAll(".vname")].forEach((el, i) => { el.textContent = v.options[i].name; fit(el, 470, 38); });
+  }
+  const rows = voteBox.querySelectorAll(".vrow");
+  v.odds.forEach((p, i) => {
+    rows[i].querySelector(".pct").textContent = Math.round(p * 100) + "%";
+    rows[i].querySelector(".fill").style.width = (p * 100) + "%";
+  });
+  $("reelTag").textContent = `CHAT VOTE ${clock(v.remaining - elapsed)}`;
+  const need = Math.max(0, v.min_voters - v.voters);
+  $("voteHintText").textContent = need
+    ? `TYPE 1, 2 OR 3 · ${need} MORE VOTER${need === 1 ? "" : "S"} AND CHAT DECIDES`
+    : `TYPE 1, 2 OR 3 · ${v.voters} VOTERS · CHAT IS STEERING`;
 }
 setInterval(render, 200);
 
 // ---- slot reel ----------------------------------------------------------------------------
 const wrap = $("reelWrap"), reel = $("reel"), strip = $("strip");
 const ITEM = 143, LOOPS = 7;
-let hideTimer = null, raf = null;
+let hideTimer = null, raf = null, spinning = false;
 
 function spin(ev) {
   clearTimeout(hideTimer); cancelAnimationFrame(raf);
@@ -171,12 +234,17 @@ function spin(ev) {
   strip.innerHTML = "";
   for (let i = 0; i <= final + 1; i++) {
     const d = document.createElement("div");
-    d.textContent = options[i % n].name;
+    const label = document.createElement("span");
+    label.textContent = options[i % n].name;
+    d.appendChild(label);
     if (i === final) d.className = "hit";
     strip.appendChild(d);
   }
+  $("reelTag").textContent = "CHAOS ROLL";
+  spinning = true;
+  wrap.classList.remove("hide", "voting"); wrap.classList.add("show");
+  strip.querySelectorAll("span").forEach(el => fit(el, 560, 86, 40));
   reel.classList.remove("landed");
-  wrap.classList.remove("hide"); wrap.classList.add("show");
   const t0 = performance.now(), dur = Math.max(.6, secs) * 1000, dist = final * ITEM;
   let prev = 0;
   (function frame(now) {
@@ -185,14 +253,15 @@ function spin(ev) {
     strip.style.transform = `translateY(${-y}px)`;
     strip.style.filter = `blur(${Math.min(6, speed / 18).toFixed(1)}px)`;
     if (p < 1) raf = requestAnimationFrame(frame);
-    else { strip.style.filter = "none"; reel.classList.add("landed"); }
+    else { strip.style.filter = "none"; reel.classList.add("landed"); spinning = false; }
   })(t0);
 }
 function hideReel(ms = 2500) {
   clearTimeout(hideTimer);
+  if (ms === 0) spinning = false;
   hideTimer = setTimeout(() => {
     wrap.classList.add("hide");
-    setTimeout(() => wrap.classList.remove("show", "hide"), 300);
+    setTimeout(() => wrap.classList.remove("show", "hide", "voting"), 300);
   }, ms);
 }
 
@@ -213,6 +282,7 @@ es.addEventListener("chaos", e => {
   else if (ev.type === "spin_cancelled") hideReel(0);
   else if (ev.type === "spin_failed") showToast("NOTHING LEFT TO ROLL");
   else if (ev.type === "kill_switch") { hideReel(0); showToast("CHAOS CLEARED"); }
+  else if (ev.type === "mode_change") showToast(ev.mode === "chat" ? "CHAT MODE" : "RANDOM MODE");
 });
 es.onerror = () => { statusText.innerHTML = "<span>RECONNECTING…</span>"; };
 </script>

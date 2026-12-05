@@ -1,11 +1,15 @@
 # World of Warships profile for the chaos engine.
 #
-# Effects only ever RESTRICT: they swallow your own key presses / scroll wheel, or put a black
-# window over part of the screen. Nothing is ever sent to the game.
+# Effects only ever RESTRICT: they swallow your own key presses / mouse buttons / scroll wheel,
+# or put a window over part of the screen. Nothing is ever sent to the game.
 #
-# Screen regions are fractions of the primary monitor (x, y, width, height) so they roughly fit
-# any resolution. Run `python -m chaos calibrate <region>` to draw the exact box; calibrated
-# pixel boxes are stored in data/chaos/regions.json and override these defaults.
+# Default WoWS keys used here: W/S throttle steps, A/D rudder, Q/E rudder lock, Shift + wheel zoom,
+# 1/2 guns + shell type, 3 torpedoes, X target lock, R T Y U I consumables 1-5, M tactical map,
+# +/- minimap size, left mouse fire, right mouse free camera. Change them here if you rebound any.
+#
+# Screen regions are fractions of the primary monitor (x, y, width, height). Run
+# `python -m chaos calibrate <region>` to draw the exact box; calibrated pixel boxes are stored in
+# data/chaos/regions.json and override these defaults.
 
 [game]
 name = "World of Warships"
@@ -14,9 +18,10 @@ processes = ["WorldOfWarships64.exe", "WorldOfWarships32.exe", "WorldOfWarships.
 
 [hotkeys]
 kill = "ctrl+alt+f12"        # clears everything instantly; can never be blocked
-spin = "ctrl+alt+f9"         # spin the wheel (e.g. at battle start)
+spin = "ctrl+alt+f9"         # roll (in chat mode: open a chat vote)
 timer = "ctrl+alt+f10"       # random timer on/off
 dry_run = "ctrl+alt+f11"     # dry run on/off
+mode = "ctrl+alt+f8"         # switch random mode <-> chat mode
 
 [engine]
 max_concurrent = 2           # effects active at the same time
@@ -25,21 +30,72 @@ default_cooldown = 60        # seconds before the same effect can come up again
 
 [timer]
 enabled = true
-min_interval = 90            # seconds between random effects (picked uniformly in [min, max])
+min_interval = 90            # seconds between rolls (picked uniformly in [min, max])
 max_interval = 240
 
 [wheel]
-spin_seconds = 4             # how long the overlay wheel spins before the result lands
+spin_seconds = 4             # how long the CHAOS ROLL reel spins before the result lands
+
+[chat]
+mode = "random"              # starting mode; switch live with the mode hotkey or the control page
+url = "ws://127.0.0.1:8080/" # Streamer.bot WebSocket server (merges Twitch + YouTube chat)
+vote_seconds = 20            # how long a vote stays open
+options = 3                  # effects to vote between; chat types 1, 2 or 3
+min_voters = 3               # fewer different voters than this → random pick instead
+vote_on_spin = true          # in chat mode the spin hotkey opens a vote too
+# If Streamer.bot has WebSocket authentication on, put the password in .env as STREAMERBOT_PASSWORD.
 
 [regions]
 minimap = [0.79, 0.64, 0.21, 0.36]
 crosshair = [0.44, 0.42, 0.12, 0.16]
 fullscreen = [0.0, 0.0, 1.0, 1.0]
+tunnel = [0.0, 0.0, 1.0, 1.0]
+letterbox = [0.0, 0.0, 1.0, 1.0]
+left_half = [0.0, 0.0, 0.5, 1.0]
+right_half = [0.5, 0.0, 0.5, 1.0]
+scoreboard = [0.30, 0.0, 0.40, 0.10]   # top bar: score, timer, team icons (calibrate it)
+hud = [0.30, 0.80, 0.40, 0.20]         # bottom-centre panel: health, speed, ammo, consumables
 
 # ---- effects ------------------------------------------------------------------------------
-# kind = "block": keys (names like "s", "shift", "r", "f5") and/or mouse ("wheel")
-# kind = "mask": a black cover over a region for the whole effect
-# kind = "pulse": a black cover that flashes on for pulse_seconds at random gaps
+# kind = "block": keys (names like "s", "shift", "r", "f5") and/or mouse ("wheel", "left", "right")
+# kind = "mask":  a cover over a region for the whole effect (style: solid / tunnel / letterbox);
+#                 masks can block keys too
+# kind = "pulse": a gag screen that flashes on for pulse_seconds at random gaps
+# region can be a list: one is picked at random each time. excludes: never active together.
+
+# -- driving --
+
+[effects.no_brakes]
+name = "NO BRAKES"
+description = "Throttle can only go up"
+kind = "block"
+keys = ["s"]
+duration = 60
+excludes = ["cruise_control"]
+
+[effects.cruise_control]
+name = "CRUISE CONTROL"
+description = "Throttle is locked where it is"
+kind = "block"
+keys = ["w", "s"]
+duration = 45
+
+[effects.right_turns_only]
+name = "RIGHT TURNS ONLY"
+description = "Port rudder is broken"
+kind = "block"
+keys = ["a", "q"]
+duration = 45
+excludes = ["left_turns_only"]
+
+[effects.left_turns_only]
+name = "LEFT TURNS ONLY"
+description = "Starboard rudder is broken"
+kind = "block"
+keys = ["d", "e"]
+duration = 45
+
+# -- weapons and controls --
 
 [effects.no_zoom]
 name = "NO ZOOM"
@@ -49,25 +105,57 @@ keys = ["shift"]
 mouse = ["wheel"]
 duration = 60
 
-[effects.no_reverse]
-name = "NO REVERSE"
-description = "Forward is the only direction"
+[effects.ammo_lock]
+name = "AMMO LOCK"
+description = "Stuck with whatever shells are loaded"
 kind = "block"
-keys = ["s"]
+keys = ["1", "2"]
 duration = 60
+
+[effects.no_torpedoes]
+name = "NO TORPEDOES"
+description = "Torpedo tubes are jammed"
+kind = "block"
+keys = ["3"]
+duration = 60
+
+[effects.no_target_lock]
+name = "NO TARGET LOCK"
+description = "Lock-on is broken"
+kind = "block"
+keys = ["x"]
+duration = 60
+
+[effects.no_free_cam]
+name = "NO FREE CAM"
+description = "No looking around"
+kind = "block"
+mouse = ["right"]
+duration = 60
+
+[effects.hold_fire]
+name = "HOLD FIRE"
+description = "Guns are silent"
+kind = "block"
+mouse = ["left"]
+duration = 12
+weight = 0.6                 # harsh, so a bit rarer and short
 
 [effects.no_consumables]
 name = "NO CONSUMABLES"
-description = "Consumable keys R, T and Y are locked"
+description = "All five consumable slots are locked"
 kind = "block"
-keys = ["r", "t", "y"]       # add "u", "i" for ships with more consumable slots
+keys = ["r", "t", "y", "u", "i"]
 duration = 90
+
+# -- screen --
 
 [effects.no_minimap]
 name = "NO MINIMAP"
 description = "The minimap is covered"
 kind = "mask"
 region = "minimap"
+keys = ["m", "=", "-", "numplus", "numminus"]   # no tactical map, no resizing out of the cover
 duration = 90
 
 [effects.no_crosshair]
@@ -77,13 +165,51 @@ kind = "mask"
 region = "crosshair"
 duration = 45
 
+[effects.tunnel_vision]
+name = "TUNNEL VISION"
+description = "Only the middle of the screen is visible"
+kind = "mask"
+region = "tunnel"
+style = "tunnel"
+duration = 45
+
+[effects.letterbox]
+name = "LETTERBOX"
+description = "Cinematic mode"
+kind = "mask"
+region = "letterbox"
+style = "letterbox"
+duration = 60
+
+[effects.half_blind]
+name = "HALF BLIND"
+description = "One half of the screen is gone"
+kind = "mask"
+region = ["left_half", "right_half"]
+duration = 45
+
+[effects.no_scoreboard]
+name = "NO SCOREBOARD"
+description = "No idea who's winning"
+kind = "mask"
+region = "scoreboard"
+duration = 120
+
+[effects.no_hud]
+name = "NO HUD"
+description = "Health, speed and ammo are hidden"
+kind = "mask"
+region = "hud"
+duration = 60
+
 [effects.blackouts]
-name = "BLACKOUTS"
-description = "Random 3-second blackouts"
+name = "TECHNICAL DIFFICULTIES"
+description = "Random 3-second gag screens"
 kind = "pulse"
 region = "fullscreen"
+gags = ["standby", "buffering", "blink", "splash"]
 duration = 60
 pulse_seconds = 3
 gap_min = 6
 gap_max = 15
-weight = 0.7                 # a bit rarer than the others
+weight = 0.7

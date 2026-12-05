@@ -13,6 +13,7 @@ dependencies = [
     "streamlit>=1.50",
     "plotly>=5.24",
     "python-dotenv>=1.0",
+    "websockets>=17.4",
 ]
 
 [dependency-groups]

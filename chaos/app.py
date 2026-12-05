@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import signal
 import sys
 import tkinter as tk
@@ -65,16 +66,29 @@ def run(profile_name: str = "wows", dry_run: bool = False, timer: bool | None = 
 
     root = tk.Tk()
     root.withdraw()
-    used = {e.region for e in profile.effects.values() if e.region}
+    used = {r for e in profile.effects.values() for r in e.regions}
     masks = MaskManager(root, {r: regions[r] for r in used})
 
-    engine.emit("session_start", profile=profile.name, dry_run=dry_run, timer=rtimer.enabled,
+    try:
+        from dotenv import load_dotenv
+        load_dotenv()
+    except ImportError:
+        pass
+    from .chat import StreamerBotClient
+    chat = StreamerBotClient(profile.chat.url, ctrl.chat_message, ctrl.set_chat_status,
+                             password=os.environ.get("STREAMERBOT_PASSWORD", ""))
+    chat.start()
+
+    engine.emit("session_start", profile=profile.name, dry_run=dry_run, timer=rtimer.enabled, mode=ctrl.mode,
                 screen=list(screen), regions={r: list(regions[r]) for r in used}, admin=win32.is_admin())
     hk = profile.hotkeys
     print(f"Chaos engine running ({profile.name}){'  [DRY RUN]' if dry_run else ''}")
     print(f"  kill switch: {hk['kill'].text}   spin: {hk.get('spin').text if 'spin' in hk else '-'}"
           f"   timer: {hk['timer'].text if 'timer' in hk else '-'}"
-          f"   dry run: {hk['dry_run'].text if 'dry_run' in hk else '-'}")
+          f"   dry run: {hk['dry_run'].text if 'dry_run' in hk else '-'}"
+          f"   mode: {hk['mode'].text if 'mode' in hk else '-'}")
+    print(f"  mode: {ctrl.mode}   chat: Streamer.bot at {profile.chat.url}"
+          f" (votes need {profile.chat.min_voters}+ voters)")
     print(f"  OBS HUD:   http://localhost:{port}/        (browser source 1920x1080)")
     print(f"  covers:    http://localhost:{port}/masks   (only needed with Game Capture)")
     print(f"  control:   http://localhost:{port}/control")
@@ -108,6 +122,7 @@ def run(profile_name: str = "wows", dry_run: bool = False, timer: bool | None = 
     finally:
         filt.clear()
         hooks.stop()
+        chat.stop()
         masks.hide_all()
         for eid in list(engine.active):
             engine.end(eid, "shutdown")

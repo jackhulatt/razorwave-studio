@@ -25,17 +25,24 @@ class ActiveEffect:
     source: str
     started: float
     ends: float
-    pulses: list[tuple[float, float]] = field(default_factory=list)
+    region: str | None = None                                   # the region picked for this run
+    pulses: list[tuple[float, float, str]] = field(default_factory=list)   # (start, end, gag)
 
     def remaining(self, now: float) -> float:
         return max(0.0, self.ends - now)
 
-    def mask_visible(self, now: float) -> bool:
+    def style_at(self, now: float) -> str | None:
+        """How the cover should look right now, or None if it shouldn't show."""
         if self.effect.kind == "mask":
-            return True
+            return self.effect.style
         if self.effect.kind == "pulse":
-            return any(a <= now < b for a, b in self.pulses)
-        return False
+            for a, b, gag in self.pulses:
+                if a <= now < b:
+                    return gag
+        return None
+
+    def mask_visible(self, now: float) -> bool:
+        return self.style_at(now) is not None
 
 
 class Engine:
@@ -73,13 +80,24 @@ class Engine:
         if len(self.active) >= self.profile.max_concurrent:
             return []
         return [e for e in self.effects.values()
-                if e.id not in self.active and self.cooldown_until.get(e.id, 0.0) <= now and e.weight > 0]
+                if e.id not in self.active and self.cooldown_until.get(e.id, 0.0) <= now and e.weight > 0
+                and not (e.excludes & self.active.keys())]
 
     def pick(self, now: float | None = None) -> EffectDef | None:
         pool = self.eligible(now)
         if not pool:
             return None
         return self.rng.choices(pool, weights=[e.weight for e in pool], k=1)[0]
+
+    def pick_options(self, k: int, now: float | None = None) -> list[EffectDef]:
+        """Up to k different eligible effects, weighted, for a chat vote."""
+        pool = self.eligible(now)
+        out: list[EffectDef] = []
+        while pool and len(out) < k:
+            choice = self.rng.choices(pool, weights=[e.weight for e in pool], k=1)[0]
+            out.append(choice)
+            pool = [e for e in pool if e.id != choice.id and e.id not in choice.excludes]
+        return out
 
     # -- lifecycle -----------------------------------------------------------------------------
     def activate(self, effect_id: str, source: str, duration: float | None = None) -> ActiveEffect | None:
@@ -95,24 +113,31 @@ class Engine:
             reason = "too many active effects"
         elif self.cooldown_until.get(effect_id, 0.0) > now:
             reason = "cooling down"
+        elif clash := sorted(effect.excludes & self.active.keys()):
+            reason = f"conflicts with {', '.join(clash)}"
         if reason:
             self.emit("effect_skipped", effect=effect_id, source=source, reason=reason)
             return None
 
         dur = min(duration if duration is not None else effect.duration, self.profile.max_duration)
-        active = ActiveEffect(effect, source, now, now + dur)
+        region = self.rng.choice(effect.regions) if effect.regions else None
+        active = ActiveEffect(effect, source, now, now + dur, region)
         if effect.kind == "pulse":
             active.pulses = self._pulse_schedule(effect, now, now + dur)
         self.active[effect_id] = active
+        extra = {"region": region} if region else {}
         self.emit("effect_start", effect=effect_id, name=effect.name, kind=effect.kind, source=source,
-                  duration=round(dur, 2), dry_run=self.dry_run)
+                  duration=round(dur, 2), dry_run=self.dry_run, **extra)
         return active
 
-    def _pulse_schedule(self, effect: EffectDef, start: float, end: float) -> list[tuple[float, float]]:
+    def _pulse_schedule(self, effect: EffectDef, start: float, end: float) -> list[tuple[float, float, str]]:
         pulses = []
         t = start + self.rng.uniform(1.0, effect.gap_min)          # first one comes quickly
+        last = None
         while t < end:
-            pulses.append((t, min(t + effect.pulse_seconds, end)))
+            options = [g for g in effect.gags if g != last] or list(effect.gags)   # no gag twice in a row
+            last = self.rng.choice(options)
+            pulses.append((t, min(t + effect.pulse_seconds, end), last))
             t += effect.pulse_seconds + self.rng.uniform(effect.gap_min, effect.gap_max)
         return pulses
 
@@ -147,16 +172,23 @@ class Engine:
     def block_sets(self) -> tuple[frozenset[int], frozenset[str]]:
         keys: set[int] = set()
         mouse: set[str] = set()
-        for a in self.active.values():
-            if a.effect.kind == "block":
-                keys |= a.effect.keys
-                mouse |= a.effect.mouse
+        for a in self.active.values():          # any kind can block keys (e.g. no minimap blocks M)
+            keys |= a.effect.keys
+            mouse |= a.effect.mouse
         return frozenset(keys), frozenset(mouse)
 
-    def visible_masks(self, now: float | None = None) -> list[str]:
+    def mask_styles(self, now: float | None = None) -> dict[str, str]:
+        """region → style for every cover that should be visible right now."""
         now = self.clock() if now is None else now
-        return sorted({a.effect.region for a in self.active.values()
-                       if a.effect.region and a.mask_visible(now)})
+        out: dict[str, str] = {}
+        for a in self.active.values():
+            style = a.style_at(now)
+            if a.region and style:
+                out[a.region] = style
+        return out
+
+    def visible_masks(self, now: float | None = None) -> list[str]:
+        return sorted(self.mask_styles(now))
 
     def snapshot(self) -> dict:
         now = self.clock()
@@ -170,4 +202,5 @@ class Engine:
                 for eid, a in sorted(self.active.items(), key=lambda kv: kv[1].ends)
             ],
             "masks": self.visible_masks(now),
+            "mask_styles": self.mask_styles(now),
         }

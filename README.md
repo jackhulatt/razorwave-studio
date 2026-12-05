@@ -165,13 +165,33 @@ uv run python -m chaos run                   # the real thing
 | Hotkey | Does |
 |---|---|
 | **Ctrl+Alt+F12** | **Kill switch**: clears every effect instantly. It can't be blocked |
-| Ctrl+Alt+F9 | Spin the wheel (e.g. at battle start) |
+| Ctrl+Alt+F9 | Roll (e.g. at battle start); in chat mode it opens a chat vote |
 | Ctrl+Alt+F10 | Random timer on/off |
 | Ctrl+Alt+F11 | Dry run on/off |
+| Ctrl+Alt+F8 | Switch random mode ↔ chat mode |
 
-Effects in the WoWS profile (`chaos/profiles/wows.toml`; durations, weights and keys are all editable):
-no zoom (Shift + scroll wheel), no reverse (S), no consumables (R/T/Y), no minimap, no crosshair
-(screen covers) and blackouts (random 3-second full-screen blackouts).
+Effects in the WoWS profile (`chaos/profiles/wows.toml`; durations, weights, keys and regions are all editable):
+
+| Group | Effects |
+|---|---|
+| Driving | NO BRAKES (S: throttle only goes up), CRUISE CONTROL (W+S), RIGHT TURNS ONLY (A+Q), LEFT TURNS ONLY (D+E) |
+| Weapons & controls | NO ZOOM (Shift + wheel), AMMO LOCK (1+2), NO TORPEDOES (3), NO TARGET LOCK (X), NO FREE CAM (right mouse), HOLD FIRE (left mouse, 12 s), NO CONSUMABLES (R T Y U I) |
+| Screen | NO MINIMAP (cover + M, +/- blocked), NO CROSSHAIR, TUNNEL VISION, LETTERBOX, HALF BLIND (random side), NO SCOREBOARD, NO HUD |
+| Gags | TECHNICAL DIFFICULTIES: 3-second gag screens at random (test card "PLEASE STAND BY", endless buffering at 99%, *blink*, SPLASH!) |
+
+Left/right turns can't be active together, nor NO BRAKES with CRUISE CONTROL. Calibrate `scoreboard` and `hud`
+as well as `minimap` and `crosshair`, since their default boxes are guesses.
+
+**Random mode vs chat mode.** In random mode the timer and the roll hotkey spin the CHAOS ROLL reel over every
+eligible effect. In chat mode they open a 20-second vote between 3 effects instead; chat types 1, 2 or 3 (one vote
+per person, last one counts). If at least 3 different people vote, the result is drawn in proportion to the votes
+(6 of 10 votes = 60% chance); otherwise it's a random pick between the three. Either way the reel then rolls
+between the three options. With nobody in chat, chat mode behaves like random mode.
+
+Chat comes from **Streamer.bot**'s WebSocket server (`ws://127.0.0.1:8080/`, Twitch + YouTube merged; set
+under Servers/Clients → WebSocket Server). If its authentication is on, put the password in `.env` as
+`STREAMERBOT_PASSWORD`. The app reconnects on its own, so start order doesn't matter; the HUD shows
+CHAT OFFLINE in chat mode while it can't reach Streamer.bot. All votes go into the event log.
 
 **Safety.** Every effect auto-expires (hard cap 300 s). Nothing is enforced unless a WoWS window
 is focused, so alt-tabbing gives you your PC back, and the covers hide too. If the app freezes,
@@ -196,9 +216,10 @@ The HUD uses the channel's synthwave colours with thumbnail-style type (Anton, O
 **Event log.** `data/chaos/logs/events-YYYYMMDD-HHMMSS.jsonl` gets one line per event: `ts`
 (wall clock with UTC offset) and `t` (seconds since the session started), plus the event:
 `session_start`, `effect_start` / `effect_end` (with source and reason), `spin_start` /
-`spin_result`, `trigger`, `kill_switch`, `focus_change`, `timer_toggle`, `dry_run_toggle`,
+`spin_result`, `trigger`, `vote_start` / `vote_cast` / `vote_end` (counts, voters, decided by chat or
+random), `mode_change`, `chat_status`, `kill_switch`, `focus_change`, `timer_toggle`, `dry_run_toggle`,
 `session_end`. Brief 07 turns this into Resolve markers.
 
-Not in the prototype yet: Streamer.bot chat votes, the death-penalty wheel, OBS recording
+Not in the prototype yet: the death-penalty roll, OBS recording
 timecodes in the log, and the plugin interface (the engine already has `add_listener` and
 `register_effect` hooks for brief 03 and brief 04).
