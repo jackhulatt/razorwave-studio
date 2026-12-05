@@ -414,7 +414,7 @@ def test_controller_kill_cancels_spin_and_clears(ctrl, clock):
     ctrl.command("effect/no_minimap")
     ctrl.command("spin")
     ctrl.step()
-    assert ctrl.mask_labels() == {"minimap": ("NO MINIMAP", "solid", "map. not. included.")}
+    assert ctrl.mask_labels() == {"minimap": ("NO MINIMAP", "solid", "vibes only.")}
     ctrl.command("kill")
     ctrl.step()
     clock.advance(5)

@@ -174,7 +174,7 @@ weight = 0.6
 [effects.no_minimap]
 name = "NO MINIMAP"
 description = "Minimap and tactical map are hidden"
-caption = "map. not. included."
+caption = "vibes only."
 kind = "mask"
 region = "minimap"
 keys = ["m", "=", "-", "numplus", "numminus"]   # no tactical map, no resizing out of the cover
@@ -222,7 +222,7 @@ weight = 0.8
 [effects.no_scoreboard]
 name = "NO SCOREBOARD"
 description = "The score and battle timer are hidden"
-caption = "score: unknown. morale: high."
+caption = "vibes only."
 kind = "mask"
 region = "scoreboard"
 duration = 120
@@ -231,7 +231,7 @@ weight = 1.2
 [effects.no_hud]
 name = "NO HUD"
 description = "Health, speed, ammo and consumables are hidden"
-caption = "gauges are a state of mind."
+caption = "vibes only."
 kind = "mask"
 region = "hud"
 duration = 60

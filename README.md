@@ -196,8 +196,8 @@ NO FREE CAM, LETTERBOX, NO TARGET LOCK) last longer and come up more often. The 
 every 2–4 min, max 2 at once); the control page has **light** (every 4–6 min, 1 at a time) and **chaotic**
 (every 1–2 min, durations ×0.75) presets.
 
-Covers are drawn in the overlay's style (navy panel, sunset edge, faint grid) with one dry line each, e.g. the
-minimap reads "map. not. included." and the HUD cover "gauges are a state of mind." Edit `caption` in the profile.
+Covers are drawn in the overlay's style (navy panel, sunset edge, faint grid) with one dry line each ("vibes only." on
+the minimap, crosshair, scoreboard and HUD covers). Edit `caption` in the profile.
 
 Left/right turns can't be active together, nor NO BRAKES with CRUISE CONTROL. Calibrate `scoreboard` and `hud`
 as well as `minimap` and `crosshair`, since their default boxes are guesses.
