@@ -86,10 +86,11 @@ def parse_chat(msg: dict) -> ChatMessage | None:
 class StreamerBotClient(threading.Thread):
     def __init__(self, url: str, on_message: Callable[[ChatMessage], None],
                  on_status: Callable[[str], None] = lambda s: None, password: str = "",
-                 platforms: tuple[str, ...] = ("twitch", "youtube"), as_bot: bool = True):
+                 platforms: tuple[str, ...] = ("twitch", "youtube"), as_bot: bool = True,
+                 on_post: Callable[[dict], None] = lambda info: None):
         super().__init__(name="chaos-chat", daemon=True)
         self.url, self.on_message, self.on_status, self.password = url, on_message, on_status, password
-        self.platforms, self.as_bot = platforms, as_bot
+        self.platforms, self.as_bot, self.on_post = platforms, as_bot, on_post
         self._stop = threading.Event()
         self._ws = None
         self._msg_id = 0
@@ -101,17 +102,27 @@ class StreamerBotClient(threading.Thread):
         """Post a message in the broadcaster's chat on every configured platform. Thread-safe."""
         ws = self._ws
         if not (ws and self.can_post):
+            self._report(stage="skipped", reason="not connected" if ws is None else "read-only connection")
             return False
         with self._send_lock:
             try:
                 for platform in self.platforms:
                     self._msg_id += 1
-                    ws.send(json.dumps({"request": "SendMessage", "id": f"chaos-msg-{self._msg_id}",
+                    msg_id = f"chaos-msg-{self._msg_id}"
+                    ws.send(json.dumps({"request": "SendMessage", "id": msg_id,
                                         "platform": platform, "bot": self.as_bot, "internal": False,
                                         "message": text[:200]}))       # YouTube's limit is 200 characters
-            except Exception:
+                    self._report(stage="sent", id=msg_id, platform=platform, bot=self.as_bot, text=text[:80])
+            except Exception as exc:
+                self._report(stage="send_error", error=str(exc))
                 return False
         return True
+
+    def _report(self, **info) -> None:
+        try:
+            self.on_post(info)
+        except Exception:
+            pass
 
     def _set(self, status: str) -> None:
         if status != self.status:
@@ -144,8 +155,11 @@ class StreamerBotClient(threading.Thread):
                             msg = json.loads(raw)
                         except (TypeError, ValueError):
                             continue
-                        if str(msg.get("id", "")).startswith("chaos-msg-") and msg.get("status") != "ok":
-                            print(f"chat: Streamer.bot couldn't post a message: {msg.get('error', msg)}")
+                        if isinstance(msg, dict) and str(msg.get("id", "")).startswith("chaos-msg-"):
+                            self._report(stage="reply", id=msg.get("id"), status=msg.get("status"),
+                                         error=msg.get("error"), raw=json.dumps(msg)[:400])
+                            if msg.get("status") != "ok":
+                                print(f"chat: Streamer.bot couldn't post a message: {msg.get('error', msg)}")
                             continue
                         chat = parse_chat(msg)
                         if chat:

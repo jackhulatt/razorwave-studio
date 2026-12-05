@@ -31,6 +31,9 @@ def console_line(event: dict) -> None:
         "vote_start": lambda: f"vote open: {', '.join(e['options'])}",
         "vote_end": lambda: f"vote closed: {e['result']} ({e['decided_by']}, {e['voters']} voters)",
         "chat_status": lambda: f"chat: {e['status']}",
+        "chat_post": lambda: {"sent": f"chat post sent to {e.get('platform')}",
+                              "reply": f"chat post {e.get('status')}" + (f": {e.get('error')}" if e.get('error') else ""),
+                              }.get(e.get("stage"), f"chat post {e.get('stage')}: {e.get('reason') or e.get('error')}"),
         "mode_change": lambda: f"mode: {e['mode']}",
         "dry_run_toggle": lambda: "dry run: " + ("ON (nothing is blocked)" if e["dry_run"]
                                                  else "OFF (effects are enforced)"),
@@ -110,7 +113,8 @@ def run(profile_name: str = "wows", dry_run: bool = False, timer: bool | None = 
     from .chat import StreamerBotClient
     chat = StreamerBotClient(profile.chat.url, ctrl.chat_message, ctrl.set_chat_status,
                              password=os.environ.get("STREAMERBOT_PASSWORD", ""),
-                             platforms=profile.chat.post_platforms, as_bot=profile.chat.post_as_bot)
+                             platforms=profile.chat.post_platforms, as_bot=profile.chat.post_as_bot,
+                             on_post=ctrl.chat_post_result)
     if profile.chat.post_messages:
         ctrl.post = chat.post
     chat.start()

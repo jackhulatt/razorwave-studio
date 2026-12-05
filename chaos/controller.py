@@ -145,6 +145,9 @@ class Controller:
     def chat_message(self, msg: ChatMessage) -> None:
         self.chat_inbox.put(msg)
 
+    def chat_post_result(self, info: dict) -> None:
+        self.commands.put(("chat-post", info))
+
     def set_chat_status(self, status: str) -> None:
         self.commands.put(f"chat-status/{status}")
 
@@ -187,6 +190,9 @@ class Controller:
     # -- commands --------------------------------------------------------------------------------
     def _handle(self, cmd) -> None:
         eng = self.engine
+        if isinstance(cmd, tuple) and cmd[0] == "chat-post":
+            self.engine.emit("chat_post", **cmd[1])
+            return
         if isinstance(cmd, tuple) and cmd[0] == "settings":
             self._apply_settings(cmd[1])
             return
