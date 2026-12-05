@@ -4,12 +4,11 @@
 <meta charset="utf-8">
 <title>Chaos HUD</title>
 <style>
-  /* Razorwave look: synthwave colours from the channel banner/avatar, thumbnail-style type
-     (chunky white, black outline, hard shadow). Font: Anton (OFL), bundled in /fonts. */
+  /* Two looks for the effect list, picked with ?style=reels (default) or ?style=wows.
+     The CHAOS ROLL slot reel is the same in both. Fonts are bundled in /fonts (OFL). */
   @font-face { font-family: "Anton"; src: url("/fonts/Anton-Regular.ttf") format("truetype"); }
+  @font-face { font-family: "RC"; src: url("/fonts/RobotoCondensed.ttf") format("truetype"); font-weight: 100 900; }
   :root {
-    --night: #0b0c26;
-    --night-2: #15164a;
     --cyan: #2de2ff;
     --magenta: #ff2fa0;
     --sunset: linear-gradient(90deg, #ff2fa0 0%, #ff5f6d 50%, #ffb347 100%);
@@ -19,46 +18,95 @@
   }
   html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent;
     font-family: "Anton", Impact, sans-serif; color: #fff; }
+  .unskew { transform: skewX(calc(-1 * var(--skew))); }
+  #hud { position: absolute; top: 34px; left: 44px; display: flex; flex-direction: column; gap: 14px; }
+  #cards { display: flex; flex-direction: column; gap: 12px; }
+  .ico svg { width: 100%; height: 100%; display: block; }
 
-  /* shared panel: navy, scanlines, sunset strip, hard thumbnail shadow, skewed like an arcade cab */
+  /* ===== shared reel panel (CHAOS ROLL, and the mini reels) ===== */
   .panel { position: relative; background: linear-gradient(180deg, rgba(21,22,74,.95), rgba(11,12,38,.95));
     border: 3px solid #000; box-shadow: 7px 7px 0 #000; transform: skewX(var(--skew)); overflow: hidden; }
   .panel::before { content: ""; position: absolute; inset: 0; pointer-events: none;
     background: repeating-linear-gradient(0deg, rgba(255,255,255,.05) 0 1px, transparent 1px 4px); }
   .panel::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 6px; background: var(--sunset); }
-  .unskew { transform: skewX(calc(-1 * var(--skew))); }
+  .grid { position: absolute; left: -30%; right: -30%; bottom: 0; height: 110px; pointer-events: none;
+    background-image: linear-gradient(rgba(255,47,160,.75) 2px, transparent 2px),
+                      linear-gradient(90deg, rgba(45,226,255,.6) 2px, transparent 2px);
+    background-size: 56px 22px; transform: perspective(200px) rotateX(60deg); transform-origin: bottom;
+    mask-image: linear-gradient(transparent, #000); -webkit-mask-image: linear-gradient(transparent, #000); }
+  .arrow { position: absolute; top: 50%; width: 0; height: 0; border: 18px solid transparent; z-index: 2;
+    transform: translateY(-50%); filter: drop-shadow(3px 3px 0 #000); }
+  .arrow.l { left: 14px; border-left: 26px solid var(--magenta); }
+  .arrow.r { right: 14px; border-right: 26px solid var(--magenta); }
 
-  /* ---- status chip ---- */
-  #hud { position: absolute; top: 34px; left: 44px; display: flex; flex-direction: column; gap: 16px; }
-  #status { align-self: flex-start; padding: 10px 18px 8px; }
-  #status .unskew { display: flex; align-items: center; gap: 14px; font-size: 22px; letter-spacing: .06em; }
-  .brand { background: var(--sunset); -webkit-background-clip: text; background-clip: text; color: transparent;
-    font-size: 26px; letter-spacing: .12em; filter: drop-shadow(2px 2px 0 #000); }
-  .muted { color: #b9bde8; }
-  .pill { font-size: 17px; padding: 2px 10px; border: 2px solid #000; letter-spacing: .08em; }
-  .pill.dry { background: #ffd23f; color: #000; }
-  .pill.paused { background: #4a4d7a; color: #fff; }
+  /* ===== style: reels ===== */
+  body.reels #status { align-self: flex-start; display: flex; align-items: stretch; transform: skewX(var(--skew));
+    border: 3px solid #000; box-shadow: 6px 6px 0 #000; }
+  body.reels #status .tag { background: var(--sunset); padding: 6px 14px 4px; }
+  body.reels #status .tag span { display: inline-block; font-size: 26px; letter-spacing: .1em; color: #000; }
+  body.reels #status .info { background: #0b0c26; padding: 6px 16px 4px; display: flex; align-items: center; gap: 12px; }
+  body.reels #status .info > span { display: inline-block; font-size: 26px; letter-spacing: .05em;
+    text-shadow: var(--outline); transform: skewX(calc(-1 * var(--skew))); }
+  body.reels .pill { font-size: 18px !important; padding: 1px 9px; border: 2px solid #000; text-shadow: none !important; }
+  body.reels .pill.dry { background: #ffd23f; color: #000; }
+  body.reels .pill.paused { background: #4a4d7a; }
 
-  /* ---- effect cards ---- */
-  #cards { display: flex; flex-direction: column; gap: 14px; }
-  .card { width: 500px; height: 92px; animation: slideIn .38s cubic-bezier(.2, 1.4, .4, 1); }
-  .card.out { animation: slideOut .28s ease-in forwards; }
-  .card .unskew { height: 100%; display: flex; align-items: center; justify-content: space-between;
-    padding: 4px 26px 0; box-sizing: border-box; }
-  .name { font-size: 48px; line-height: 1; letter-spacing: .02em; text-shadow: var(--outline), 5px 5px 0 #000; }
-  .time { font-size: 48px; line-height: 1; color: var(--cyan);
-    text-shadow: var(--outline), 5px 5px 0 #000, 0 0 18px rgba(45,226,255,.55); }
-  .time .d { display: inline-block; width: .52em; text-align: center; }
-  .time .c { display: inline-block; width: .26em; text-align: center; }
-  .card.ending .time { color: #ffb347; animation: blink .5s steps(2) infinite;
-    text-shadow: var(--outline), 5px 5px 0 #000, 0 0 18px rgba(255,95,109,.7); }
-  .bar { position: absolute; left: 0; bottom: 0; height: 7px; background: linear-gradient(90deg, var(--magenta), var(--cyan));
-    box-shadow: 0 0 12px var(--cyan); transition: width .25s linear; }
-  @keyframes slideIn { from { transform: skewX(var(--skew)) translateX(-560px); } to { transform: skewX(var(--skew)); } }
-  @keyframes slideOut { to { transform: skewX(var(--skew)) translateX(-600px); opacity: 0; } }
+  body.reels .rcard { display: flex; align-items: stretch; gap: 0; animation: dropIn .45s cubic-bezier(.2, 1.4, .4, 1); }
+  body.reels .rcard.out { animation: rcOut .28s ease-in forwards; }
+  body.reels .rcard .win { width: 380px; height: 78px; }
+  body.reels .rcard .win .arrow { border-width: 11px; }
+  body.reels .rcard .win .arrow.l { left: 10px; border-left-width: 16px; }
+  body.reels .rcard .win .arrow.r { right: 10px; border-right-width: 16px; }
+  body.reels .rcard .win .grid { height: 70px; opacity: .55; }
+  body.reels .rcard .name { position: absolute; inset: 6px 0 0 0; display: flex; align-items: center; justify-content: center;
+    font-size: 42px; letter-spacing: .02em; text-shadow: var(--outline), 4px 4px 0 #000; }
+  body.reels .rcard .bar { position: absolute; left: 0; bottom: 0; height: 6px; background: var(--cyan);
+    box-shadow: 0 0 10px var(--cyan); transition: width .25s linear; z-index: 3; }
+  /* the timer sits in its own "credit counter" box, like a slot machine */
+  body.reels .rcard .counter { margin-left: -3px; width: 112px; height: 78px; background: #000; border: 3px solid #000;
+    box-shadow: 7px 7px 0 #000; transform: skewX(var(--skew)); display: flex; align-items: center; justify-content: center;
+    background-image: linear-gradient(180deg, #050510, #0d0e2c); }
+  body.reels .rcard .time { font-size: 42px; color: var(--cyan); text-shadow: 0 0 14px rgba(45,226,255,.75); }
+  body.reels .rcard.ending .time { color: #ffb347; text-shadow: 0 0 14px rgba(255,95,109,.9); animation: blink .5s steps(2) infinite; }
+  body.reels .rcard .ico { display: none; }
+  @keyframes dropIn { from { transform: translateY(-40px); opacity: 0; } }
+  @keyframes rcOut { to { transform: translateX(-560px); opacity: 0; } }
+
+  /* ===== style: wows (flat, translucent, like the game's own HUD) ===== */
+  body.wows #hud { gap: 8px; }
+  body.wows #cards { gap: 6px; }
+  body.wows #status { align-self: flex-start; display: flex; align-items: center; gap: 12px; padding: 7px 14px;
+    background: rgba(8, 12, 18, .72); border: 1px solid rgba(255,255,255,.14); border-left: 3px solid var(--magenta);
+    font-family: "RC", sans-serif; }
+  body.wows #status .unskew { transform: none; }
+  body.wows #status .tag span { font-weight: 800; font-size: 17px; letter-spacing: .22em; color: var(--magenta); }
+  body.wows #status .info { display: flex; align-items: center; gap: 10px; }
+  body.wows #status .info > span { font-weight: 600; font-size: 19px; letter-spacing: .08em; color: #eef2f6;
+    font-variant-numeric: tabular-nums; }
+  body.wows .pill { font-size: 14px !important; font-weight: 800 !important; padding: 2px 7px; letter-spacing: .12em; }
+  body.wows .pill.dry { background: #ffd23f; color: #000 !important; }
+  body.wows .pill.paused { background: rgba(255,255,255,.18); }
+
+  body.wows .wcard { position: relative; width: 400px; height: 56px; display: flex; align-items: center; gap: 12px;
+    padding: 0 16px 0 12px; box-sizing: border-box; font-family: "RC", sans-serif;
+    background: linear-gradient(90deg, rgba(8,12,18,.80), rgba(8,12,18,.55));
+    border: 1px solid rgba(255,255,255,.12); border-left: 3px solid var(--magenta);
+    animation: wIn .25s ease-out; overflow: hidden; }
+  body.wows .wcard.out { animation: wOut .25s ease-in forwards; }
+  body.wows .wcard .ico { width: 34px; height: 34px; flex: none; padding: 6px; box-sizing: border-box; border-radius: 50%;
+    background: rgba(255,47,160,.18); border: 1px solid rgba(255,47,160,.55); color: #fff; }
+  body.wows .wcard .name { flex: 1; font-weight: 700; font-size: 23px; letter-spacing: .09em; color: #f3f5f8;
+    text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+  body.wows .wcard .time { font-weight: 600; font-size: 27px; color: #fff; font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+  body.wows .wcard.ending .time { color: #ff5f6d; }
+  body.wows .wcard .bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--cyan); transition: width .25s linear; }
+  body.wows .wcard .counter { display: contents; }
+  @keyframes wIn { from { transform: translateX(-16px); opacity: 0; } }
+  @keyframes wOut { to { transform: translateX(-16px); opacity: 0; } }
   @keyframes blink { 50% { opacity: .55; } }
 
-  /* ---- slot reel ---- */
+  /* ===== CHAOS ROLL slot reel (both styles) ===== */
   #reelWrap { position: absolute; top: 110px; left: 50%; transform: translateX(-50%); display: none;
     flex-direction: column; align-items: center; gap: 12px; }
   #reelWrap.show { display: flex; animation: drop .32s cubic-bezier(.2, 1.4, .4, 1); }
@@ -68,37 +116,24 @@
   .reelTag { padding: 6px 16px 4px; font-size: 22px; letter-spacing: .18em; }
   #reel { width: 700px; height: 150px; }
   #reel::after { height: 7px; }
-  #reel .grid { position: absolute; left: -30%; right: -30%; bottom: 0; height: 110px; pointer-events: none;
-    background-image: linear-gradient(rgba(255,47,160,.75) 2px, transparent 2px),
-                      linear-gradient(90deg, rgba(45,226,255,.6) 2px, transparent 2px);
-    background-size: 56px 22px; transform: perspective(200px) rotateX(60deg); transform-origin: bottom;
-    mask-image: linear-gradient(transparent 0%, #000 100%); -webkit-mask-image: linear-gradient(transparent 0%, #000 100%); }
   #reel .window { position: absolute; inset: 7px 0 0 0; overflow: hidden; }
   #strip { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
   #strip div { height: 143px; display: flex; align-items: center; justify-content: center;
     font-size: 86px; letter-spacing: .02em; text-shadow: var(--outline), 6px 6px 0 #000; }
-  #reel .arrow { position: absolute; top: 50%; width: 0; height: 0; border: 18px solid transparent; z-index: 2;
-    transform: translateY(-50%); filter: drop-shadow(3px 3px 0 #000); }
-  #reel .arrow.l { left: 14px; border-left: 26px solid var(--magenta); }
-  #reel .arrow.r { right: 14px; border-right: 26px solid var(--magenta); }
   #reel.landed { animation: flash .6s ease-out; }
-  #reel.landed #strip div.hit { color: #fff;
-    text-shadow: var(--outline), -4px 0 0 var(--magenta), 4px 0 0 var(--cyan), 6px 6px 0 #000; }
+  #reel.landed #strip div.hit { text-shadow: var(--outline), -4px 0 0 var(--magenta), 4px 0 0 var(--cyan), 6px 6px 0 #000; }
   @keyframes flash { 0% { box-shadow: 7px 7px 0 #000, 0 0 0 0 var(--cyan); }
     30% { box-shadow: 7px 7px 0 #000, 0 0 50px 10px var(--cyan); } 100% { box-shadow: 7px 7px 0 #000; } }
 
-  #toast span { display: inline-block; transform: skewX(calc(-1 * var(--skew)));
-    text-shadow: var(--outline), 4px 4px 0 #000; }
-  /* ---- toast ---- */
-  #toast { position: absolute; top: 40px; left: 50%; display: none; padding: 12px 34px 8px;
-    font-size: 42px; letter-spacing: .08em;
-    background: var(--sunset); border: 3px solid #000; box-shadow: 7px 7px 0 #000;
+  #toast { position: absolute; top: 40px; left: 50%; display: none; padding: 12px 34px 8px; font-size: 42px;
+    letter-spacing: .08em; background: var(--sunset); border: 3px solid #000; box-shadow: 7px 7px 0 #000;
     transform: translateX(-50%) skewX(var(--skew)); }
+  #toast span { display: inline-block; transform: skewX(calc(-1 * var(--skew))); text-shadow: var(--outline), 4px 4px 0 #000; }
 </style>
 </head>
 <body>
 <div id="hud">
-  <div class="panel" id="status"><div class="unskew"><span class="brand">CHAOS</span><span id="statusText" class="muted">CONNECTING…</span></div></div>
+  <div id="status"><div class="tag"><span class="unskew">CHAOS</span></div><div class="info" id="statusText"><span>CONNECTING…</span></div></div>
   <div id="cards"></div>
 </div>
 
@@ -113,11 +148,41 @@
 <div id="toast"></div>
 
 <script>
+const STYLE = new URLSearchParams(location.search).get("style") === "wows" ? "wows" : "reels";
+document.body.classList.add(STYLE);
 const $ = id => document.getElementById(id);
 const cards = $("cards"), statusText = $("statusText");
 const clock = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-const digits = t => [...t].map(ch => `<span class="${ch === ":" ? "c" : "d"}">${ch}</span>`).join("");
+
+const ICON = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICONS = {
+  no_zoom: ICON('<circle cx="6.5" cy="15" r="3.5"/><circle cx="17.5" cy="15" r="3.5"/><path d="M10 15h4M5 11.5 7 5h3l1 6M19 11.5 17 5h-3l-1 6"/>'),
+  no_reverse: ICON('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'),
+  no_consumables: ICON('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>'),
+  no_minimap: ICON('<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>'),
+  no_crosshair: ICON('<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>'),
+  blackouts: ICON('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/>'),
+};
+const FALLBACK = ICON('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>');
+
 let lastState = null, lastStateAt = 0;
+
+function newCard(a) {
+  const el = document.createElement("div");
+  el.id = "fx-" + a.id;
+  if (STYLE === "reels") {
+    el.className = "rcard";
+    el.innerHTML = `<div class="panel win"><div class="grid"></div><div class="arrow l"></div><div class="arrow r"></div>
+      <span class="name unskew"></span><div class="bar"></div></div>
+      <div class="counter"><span class="time unskew"></span></div><span class="ico"></span>`;
+  } else {
+    el.className = "wcard";
+    el.innerHTML = `<span class="ico">${ICONS[a.id] || FALLBACK}</span><span class="name"></span>
+      <span class="counter"><span class="time"></span></span><div class="bar"></div>`;
+  }
+  el.querySelector(".name").textContent = a.name;
+  return el;
+}
 
 function render() {
   const st = lastState;
@@ -126,34 +191,23 @@ function render() {
   const bits = [];
   if (st.dry_run) bits.push('<span class="pill dry">DRY RUN</span>');
   if (!st.focused) bits.push('<span class="pill paused">PAUSED</span>');
-  if (st.timer_remaining != null) bits.push(`NEXT ROLL ${clock(st.timer_remaining - (st.focused ? elapsed : 0))}`);
-  else if (!st.active.length) bits.push("STANDING BY");
-  statusText.innerHTML = bits.join(" ");
+  if (st.timer_remaining != null) bits.push(`<span>NEXT ROLL ${clock(st.timer_remaining - (st.focused ? elapsed : 0))}</span>`);
+  else if (!st.active.length) bits.push("<span>STANDING BY</span>");
+  statusText.innerHTML = bits.join("");
 
   const seen = new Set();
   for (const a of st.active) {
     seen.add("fx-" + a.id);
     let el = $("fx-" + a.id);
-    if (!el || el.classList.contains("out")) {
-      if (el) el.remove();
-      el = document.createElement("div");
-      el.className = "panel card"; el.id = "fx-" + a.id;
-      el.innerHTML = `<div class="unskew"><span class="name"></span><span class="time"></span></div><div class="bar"></div>`;
-      el.querySelector(".name").textContent = a.name;
-      cards.appendChild(el);
-    }
+    if (!el || el.classList.contains("out")) { if (el) el.remove(); el = newCard(a); cards.appendChild(el); }
     const left = a.remaining - elapsed;
-    const t = clock(left);
-    const time = el.querySelector(".time");
-    if (time.dataset.t !== t) { time.innerHTML = digits(t); time.dataset.t = t; }
+    const time = el.querySelector(".time"), t = clock(left);
+    if (time.textContent !== t) time.textContent = t;
     el.classList.toggle("ending", left <= 5);
     el.querySelector(".bar").style.width = `${Math.max(0, left / a.duration) * 100}%`;
   }
   for (const el of [...cards.children]) {
-    if (!seen.has(el.id) && !el.classList.contains("out")) {
-      el.classList.add("out");
-      setTimeout(() => el.remove(), 300);
-    }
+    if (!seen.has(el.id) && !el.classList.contains("out")) { el.classList.add("out"); setTimeout(() => el.remove(), 300); }
   }
 }
 setInterval(render, 200);
@@ -197,7 +251,8 @@ function hideReel(ms = 2500) {
 
 const toast = $("toast");
 function showToast(text, ms = 2000) {
-  toast.innerHTML = ""; toast.appendChild(Object.assign(document.createElement("span"), { textContent: text })); toast.style.display = "block";
+  toast.innerHTML = ""; toast.appendChild(Object.assign(document.createElement("span"), { textContent: text }));
+  toast.style.display = "block";
   clearTimeout(toast._t); toast._t = setTimeout(() => toast.style.display = "none", ms);
 }
 
@@ -212,7 +267,7 @@ es.addEventListener("chaos", e => {
   else if (ev.type === "spin_failed") showToast("NOTHING LEFT TO ROLL");
   else if (ev.type === "kill_switch") { hideReel(0); showToast("CHAOS CLEARED"); }
 });
-es.onerror = () => { statusText.textContent = "RECONNECTING…"; };
+es.onerror = () => { statusText.innerHTML = "<span>RECONNECTING…</span>"; };
 </script>
 </body>
 </html>
