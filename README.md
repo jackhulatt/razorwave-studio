@@ -186,7 +186,7 @@ as admin.
 
 | Browser source | URL | Size |
 |---|---|---|
-| HUD: active effects + countdowns, slot-reel roll, status. Two looks: `/?style=reels` (default) or `/?style=wows` | `http://localhost:8765/` | 1920×1080 |
+| HUD: active effects as mini slot reels with countdowns, CHAOS ROLL reel, status | `http://localhost:8765/` | 1920×1080 |
 | Screen-cover mirror (only with **Game Capture**, which can't see the cover windows) | `http://localhost:8765/masks` | canvas size, above the game |
 | Control panel (buttons; also works as a custom browser dock) | `http://localhost:8765/control` | any |
 
