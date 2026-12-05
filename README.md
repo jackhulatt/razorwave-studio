@@ -148,6 +148,8 @@ uv run ruff check .
 
 ## Chaos engine (`chaos/`, prototype)
 
+**Going live? See [`chaos/STARTUP.md`](chaos/STARTUP.md)** for the short start-up checklist.
+
 Stream challenges for World of Warships: it blocks your own keys or scroll wheel and covers
 parts of the screen, triggered by a random timer or a wheel you spin. **It only restricts.** It
 never sends input to the game, reads game memory or touches the game process.
