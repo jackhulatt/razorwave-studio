@@ -106,9 +106,10 @@ MUTED = "#b9bde8"
 def use_brand_font(root: tk.Tk) -> None:
     """Use Anton (bundled, loaded privately on Windows) for cover text when Tk can see it."""
     global FONT
-    from pathlib import Path
     from tkinter import font as tkfont
-    win32.load_private_font(str(Path(__file__).parent / "web" / "fonts" / "Anton-Regular.ttf"))
+
+    from streamui.static import FONT_PATH
+    win32.load_private_font(str(FONT_PATH))
     if "Anton" in tkfont.families(root):
         FONT = "Anton"
 

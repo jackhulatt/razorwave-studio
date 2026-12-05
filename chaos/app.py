@@ -31,9 +31,10 @@ def console_line(event: dict) -> None:
         "vote_start": lambda: f"vote open: {', '.join(e['options'])}",
         "vote_end": lambda: f"vote closed: {e['result']} ({e['decided_by']}, {e['voters']} voters)",
         "chat_status": lambda: f"chat: {e['status']}",
-        "chat_post": lambda: {"sent": f"chat post sent to {e.get('platform')}",
-                              "reply": f"chat post {e.get('status')}" + (f": {e.get('error')}" if e.get('error') else ""),
-                              }.get(e.get("stage"), f"chat post {e.get('stage')}: {e.get('reason') or e.get('error')}"),
+        "chat_post": lambda: {
+            "sent": f"chat post sent to {e.get('platform')}",
+            "reply": f"chat post {e.get('status')}" + (f": {e.get('error')}" if e.get('error') else ""),
+        }.get(e.get("stage"), f"chat post {e.get('stage')}: {e.get('reason') or e.get('error')}"),
         "mode_change": lambda: f"mode: {e['mode']}",
         "dry_run_toggle": lambda: "dry run: " + ("ON (nothing is blocked)" if e["dry_run"]
                                                  else "OFF (effects are enforced)"),

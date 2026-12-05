@@ -1,0 +1,56 @@
+/* Razorwave stream UI: one look for every stream tool (chaos HUD, ship selector, bingo, AI captain).
+   Synthwave colours from the channel banner + thumbnail-style Anton type. Agreed with Jack, 5-6 Dec 2026.
+   Served at /theme.css by every tool's local server (see streamui/static.py). Pages load it first and
+   add their own layout rules after it. */
+
+@font-face { font-family: "Anton"; src: url("/fonts/Anton-Regular.ttf") format("truetype"); }
+
+:root {
+  --night: #0b0c26;            /* background navy */
+  --panel: #15164a;            /* card top colour */
+  --cyan: #2de2ff;
+  --magenta: #ff2fa0;
+  --amber: #ffb347;
+  --yellow: #ffd23f;           /* warnings, dry run */
+  --muted: #b9bde8;            /* secondary text */
+  --sunset: linear-gradient(90deg, #ff2fa0 0%, #ff5f6d 50%, #ffb347 100%);
+  --skew: -10deg;
+  --outline: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000,
+             2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000;
+  --headline: "Anton", Impact, sans-serif;
+}
+
+/* ===== components ===== */
+.unskew { transform: skewX(calc(-1 * var(--skew))); }
+
+/* skewed dark card with scanlines and a sunset top edge */
+.panel { position: relative; background: linear-gradient(180deg, rgba(21,22,74,.95), rgba(11,12,38,.95));
+  border: 3px solid #000; box-shadow: 7px 7px 0 #000; transform: skewX(var(--skew)); overflow: hidden; }
+.panel::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,.05) 0 1px, transparent 1px 4px); }
+.panel::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 6px; background: var(--sunset); }
+
+/* perspective grid floor (put inside a .panel) */
+.grid { position: absolute; left: -30%; right: -30%; bottom: 0; height: 110px; pointer-events: none;
+  background-image: linear-gradient(rgba(255,47,160,.75) 2px, transparent 2px),
+                    linear-gradient(90deg, rgba(45,226,255,.6) 2px, transparent 2px);
+  background-size: 56px 22px; transform: perspective(200px) rotateX(60deg); transform-origin: bottom;
+  mask-image: linear-gradient(transparent, #000); -webkit-mask-image: linear-gradient(transparent, #000); }
+
+/* reel pointer arrows (put inside a .panel) */
+.arrow { position: absolute; top: 50%; width: 0; height: 0; border: 18px solid transparent; z-index: 2;
+  transform: translateY(-50%); filter: drop-shadow(3px 3px 0 #000); }
+.arrow.l { left: 14px; border-left: 26px solid var(--magenta); }
+.arrow.r { right: 14px; border-right: 26px solid var(--magenta); }
+
+/* sunset label tab (e.g. SHIP ROLL) */
+.rw-tag { background: var(--sunset); border: 3px solid #000; box-shadow: 6px 6px 0 #000; transform: skewX(var(--skew));
+  font-family: var(--headline); color: #000; letter-spacing: .14em; padding: 6px 16px 4px; }
+
+/* white headline with a thick black outline, like the thumbnails */
+.rw-outlined { font-family: var(--headline); color: #fff; text-shadow: var(--outline), 4px 4px 0 #000; }
+
+/* overlay stage: lay out on 1920x1080 and scale to the browser source size (see stage.js) */
+.stage-root { margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: transparent;
+  font-family: var(--headline); color: #fff; }
+#stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
