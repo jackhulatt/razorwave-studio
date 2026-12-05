@@ -52,3 +52,15 @@ def test_content_type_prefers_youtube_label():
 ])
 def test_parse_iso_duration(iso, seconds):
     assert parse_iso_duration(iso) == seconds
+
+
+def test_infer_yt_type(monkeypatch):
+    from analytics import pipeline
+
+    monkeypatch.setattr(pipeline.youtube, "is_short", lambda vid: vid == "s")
+    assert pipeline.infer_yt_type("x", 9000, True) == "LIVE_STREAM"
+    assert pipeline.infer_yt_type("x", 600, False) == "VIDEO_ON_DEMAND"
+    assert pipeline.infer_yt_type("s", 40, False) == "SHORTS"
+    assert pipeline.infer_yt_type("x", 109, False) == "VIDEO_ON_DEMAND"  # e.g. the St Louis guide
+    monkeypatch.setattr(pipeline.youtube, "is_short", lambda vid: None)
+    assert pipeline.infer_yt_type("x", 40, False) is None

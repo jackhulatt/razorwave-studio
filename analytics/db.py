@@ -96,12 +96,13 @@ LEFT JOIN daily USING (video_id)
 LEFT JOIN video_reach r USING (video_id);
 
 -- Rolling 365-day watch hours excluding Shorts (the YPP long-form path, estimated).
+-- Built from per-video data, so videos that have been deleted drop out, as they do for YPP.
 CREATE OR REPLACE VIEW v_ypp_watch_hours AS
 WITH per_day AS (
-    SELECT day, SUM(minutes_watched) / 60 AS hours
-    FROM channel_daily_by_type
-    WHERE yt_content_type IS DISTINCT FROM 'SHORTS'
-    GROUP BY day
+    SELECT d.day, SUM(d.minutes_watched) / 60 AS hours
+    FROM video_daily d JOIN videos v USING (video_id)
+    WHERE v.content_type IS DISTINCT FROM 'short'
+    GROUP BY d.day
 )
 SELECT day, hours,
        SUM(hours) OVER (ORDER BY day RANGE BETWEEN INTERVAL 364 DAY PRECEDING AND CURRENT ROW)
@@ -111,8 +112,10 @@ FROM per_day;
 -- Rolling 90-day Shorts views (the YPP Shorts path).
 CREATE OR REPLACE VIEW v_ypp_shorts_views AS
 WITH per_day AS (
-    SELECT day, SUM(views) AS views
-    FROM channel_daily_by_type WHERE yt_content_type = 'SHORTS' GROUP BY day
+    SELECT d.day, SUM(d.views) AS views
+    FROM video_daily d JOIN videos v USING (video_id)
+    WHERE v.content_type = 'short'
+    GROUP BY d.day
 )
 SELECT day, views,
        SUM(views) OVER (ORDER BY day RANGE BETWEEN INTERVAL 89 DAY PRECEDING AND CURRENT ROW)

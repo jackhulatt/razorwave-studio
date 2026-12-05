@@ -59,6 +59,18 @@ def tag_videos(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def infer_yt_type(video_id: str, duration_s: int, was_live: bool) -> str | None:
+    """YouTube-style content type when the Analytics API won't label a video."""
+    if was_live:
+        return "LIVE_STREAM"
+    if duration_s > 180:  # Shorts are capped at 3 minutes
+        return "VIDEO_ON_DEMAND"
+    short = youtube.is_short(video_id)
+    if short is None:
+        return None  # fall back to the duration heuristic in classify.content_type
+    return "SHORTS" if short else "VIDEO_ON_DEMAND"
+
+
 def refresh_catalogue(con, data_client, analytics_client) -> tuple[dict, pd.DataFrame]:
     """Channel snapshot + every upload, with format and game tags."""
     channel = youtube.fetch_channel(data_client)
@@ -79,6 +91,11 @@ def refresh_catalogue(con, data_client, analytics_client) -> tuple[dict, pd.Data
         zip(types["video_id"], types["yt_content_type"], strict=True))
 
     videos["yt_content_type"] = videos["video_id"].map(type_map)
+    videos["yt_content_type"] = [
+        known if isinstance(known, str) else infer_yt_type(vid, dur, live)
+        for vid, dur, live, known in zip(videos["video_id"], videos["duration_s"],
+                                          videos["was_live"], videos["yt_content_type"], strict=True)
+    ]
     videos = tag_videos(videos)
     upsert(con, "videos", videos)
     log.info("Catalogue: %d videos", len(videos))

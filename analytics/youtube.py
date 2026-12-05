@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import urllib.error
+import urllib.request
 from datetime import UTC, datetime
 
 import pandas as pd
@@ -21,6 +23,31 @@ def parse_iso_duration(value: str | None) -> int:
         return 0
     parts = {k: int(v) if v else 0 for k, v in m.groupdict().items()}
     return parts["days"] * 86400 + parts["hours"] * 3600 + parts["minutes"] * 60 + parts["seconds"]
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def is_short(video_id: str, timeout: float = 10.0) -> bool | None:
+    """True if youtube.com/shorts/<id> serves a Short, False if it redirects to /watch.
+
+    The APIs have no Shorts flag for a single video, but YouTube redirects the /shorts/
+    URL of a normal video to /watch. Returns None when the check can't be made.
+    """
+    opener = urllib.request.build_opener(_NoRedirect)
+    req = urllib.request.Request(f"https://www.youtube.com/shorts/{video_id}", method="HEAD",
+                                 headers={"User-Agent": "Mozilla/5.0"})
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            return resp.status == 200
+    except urllib.error.HTTPError as e:
+        if e.code in (301, 302, 303, 307, 308):
+            return False
+        return None
+    except (urllib.error.URLError, TimeoutError):
+        return None
 
 
 def fetch_channel(data_client) -> dict:
