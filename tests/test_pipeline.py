@@ -70,8 +70,6 @@ class FakeAnalytics:
             rows = [[i / 100, 1 - i / 100, 0.5] for i in range(1, 101)]
         elif dims == ["insightTrafficSourceType"]:
             rows = [["YT_SEARCH", 5, 10.0], ["BROWSE", 3, 6.0]]
-        elif dims == ["video"]:
-            rows = [["v1", 2000, 4.5], ["v2", 900, 3.1]]
         else:
             rows = []
         return _Call({"columnHeaders": headers, "rows": rows})
@@ -91,7 +89,6 @@ def test_backfill_then_daily(tmp_path, monkeypatch):
     fmts = dict(con.execute("SELECT video_id, format FROM videos").fetchall())
     assert fmts == {"v1": "idiots_guide", "v2": "stream"}
     assert con.execute("SELECT COUNT(*) FROM video_retention").fetchone()[0] == 200
-    assert con.execute("SELECT ctr FROM video_reach WHERE video_id='v1'").fetchone()[0] == 4.5
     assert con.execute("SELECT subscriber_count FROM channel_snapshots").fetchone()[0] == 1860
     runs = con.execute("SELECT mode, status FROM pipeline_runs ORDER BY run_at").fetchall()
     assert runs == [("backfill", "ok"), ("daily", "ok")]
@@ -101,3 +98,19 @@ def test_backfill_then_daily(tmp_path, monkeypatch):
     assert daily_video_calls
     assert date.fromisoformat(daily_video_calls[-1]["startDate"]) >= (
         date.fromisoformat(daily_video_calls[-1]["endDate"]) - timedelta(days=6))
+
+
+def test_import_reach_accepts_vidiq_shape(tmp_path):
+    import json
+
+    settings = Settings(data_dir=tmp_path, secrets_dir=tmp_path, schedule_utc_hour=3,
+                        refresh_days=7, display_tz="UTC")
+    f = tmp_path / "reach.json"
+    f.write_text(json.dumps({"videos": [
+        {"videoId": "v1", "thumbnailImpressions": 2000, "thumbnailCtrPercentage": 4.5},
+        {"videoId": "v2", "thumbnailImpressions": 900, "thumbnailCtrPercentage": 3.1},
+    ]}))
+    assert pipeline.import_reach(settings, str(f)) == 2
+    con = connect(settings.db_path)
+    rows = con.execute("SELECT impressions, ctr FROM video_reach WHERE video_id='v1'").fetchall()
+    assert rows == [(2000, 4.5)]

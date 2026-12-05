@@ -96,8 +96,9 @@ To analyse the data elsewhere (or share it with Claude), run
   deleted. Studio's Earn tab is the official figure.
 - **Formats come from title rules** in `analytics/classify.py`. When a new series starts, add a
   rule there and run `python -m analytics reclassify`.
-- **CTR** comes from the `videoThumbnailImpressionsClickRate` metric. If YouTube rejects that
-  query for the channel, the pipeline logs a warning and the CTR column stays empty.
+- **CTR and impressions** aren't available from the Analytics API for this channel. Export them
+  from YouTube Studio (for example through vidIQ) as JSON and load them with
+  `python -m analytics import-reach data/reach.json`.
 - YouTube revises the last few days of numbers, so the daily job re-fetches the last
   `RW_REFRESH_DAYS` (default 7). Retention and traffic are refreshed daily for videos under
   60 days old and for everything on Mondays.

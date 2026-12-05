@@ -146,7 +146,6 @@ def run(settings: Settings, mode: str = "daily") -> None:
             deep = mode == "backfill" or new or recent or weekly_deep
             refresh_video(con, analytics_client, v.video_id, start, end, deep)
 
-        upsert(con, "video_reach", _clean(reports.video_reach(analytics_client, channel_start, end)))
         log_run(con, mode, "ok", f"{len(videos)} videos")
         log.info("%s run complete", mode)
     except Exception as e:
@@ -180,3 +179,26 @@ def export(settings: Settings) -> list[str]:
         con.execute(f"COPY (SELECT * FROM {name}) TO '{out.as_posix()}' (FORMAT parquet)")
     con.close()
     return names
+
+
+def import_reach(settings: Settings, path: str) -> int:
+    """Load thumbnail impressions and CTR exported from YouTube Studio (e.g. via vidIQ).
+
+    The Analytics API doesn't serve these metrics for this channel. Accepts a JSON list of
+    {"videoId"|"video_id", "thumbnailImpressions"|"impressions", "thumbnailCtrPercentage"|"ctr"}
+    objects, or an object with that list under "videos".
+    """
+    import json
+
+    raw = json.loads(open(path, encoding="utf-8").read())
+    rows = raw.get("videos", raw) if isinstance(raw, dict) else raw
+    df = pd.DataFrame([{
+        "video_id": r.get("video_id") or r.get("videoId"),
+        "impressions": r.get("impressions", r.get("thumbnailImpressions")),
+        "ctr": r.get("ctr", r.get("thumbnailCtrPercentage")),
+    } for r in rows])
+    df = df.dropna(subset=["video_id"])
+    con = connect(settings.db_path)
+    n = upsert(con, "video_reach", df)
+    con.close()
+    return n

@@ -93,10 +93,3 @@ def video_traffic(client, video_id: str, start: date, end: date) -> pd.DataFrame
     return try_query(client, start=start, end=end, dimensions=["insightTrafficSourceType"],
                      metrics=["views", "estimatedMinutesWatched"],
                      filters=f"video=={video_id}", sort="-views")
-
-
-def video_reach(client, start: date, end: date) -> pd.DataFrame | None:
-    """Thumbnail impressions and click-through rate per video (lifetime)."""
-    return try_query(client, start=start, end=end, dimensions=["video"],
-                     metrics=["videoThumbnailImpressions", "videoThumbnailImpressionsClickRate"],
-                     sort="-videoThumbnailImpressions", max_results=200)

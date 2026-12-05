@@ -5,6 +5,7 @@
   daily       Refresh the recent window (what the scheduler runs)
   schedule    Run `daily` every day at RW_SCHEDULE_UTC_HOUR (for Docker)
   reclassify  Re-apply format/game title rules without calling the API
+  import-reach FILE  Load thumbnail impressions/CTR exported from Studio (JSON)
   export      Write all tables to data/exports/*.parquet
   demo        Build a database of synthetic data for trying the dashboard
   status      Show what's in the database
@@ -59,7 +60,8 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="analytics", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["auth", "backfill", "daily", "schedule", "reclassify",
-                                            "export", "demo", "status"])
+                                            "export", "demo", "status", "import-reach"])
+    parser.add_argument("file", nargs="?", help="input file for import-reach")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = get_settings()
@@ -76,6 +78,11 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "reclassify":
         from .pipeline import reclassify
         print(f"Reclassified {reclassify(settings)} videos")
+    elif args.command == "import-reach":
+        if not args.file:
+            parser.error("import-reach needs a FILE")
+        from .pipeline import import_reach
+        print(f"Imported reach for {import_reach(settings, args.file)} videos")
     elif args.command == "export":
         from .pipeline import export
         print("Exported:", ", ".join(export(settings)))
