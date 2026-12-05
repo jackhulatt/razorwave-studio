@@ -196,6 +196,12 @@ NO FREE CAM, LETTERBOX, NO TARGET LOCK) last longer and come up more often. The 
 every 2–4 min, max 2 at once); the control page has **light** (every 4–6 min, 1 at a time) and **chaotic**
 (every 1–2 min, durations ×0.75) presets.
 
+**Sound.** The HUD plays synthesised sound effects (no audio files): reel ticks that slow with the reel and a hit
+when it lands, a chime when a vote opens and ticks for its last 3 seconds, a sweep when an effect ends, a
+power-down for the kill switch and a burst of static on each gag screen. Two styles, **synth** and **arcade**
+(or off), plus volume, on the control page, with test buttons. In OBS tick *Control audio via OBS* on the browser
+source and set it to *Monitor and Output* (Advanced Audio Properties) to hear it yourself.
+
 Covers are drawn in the overlay's style (navy panel, sunset edge, faint grid) with one dry line each ("vibes only." on
 the minimap, crosshair, scoreboard and HUD covers). Edit `caption` in the profile.
 

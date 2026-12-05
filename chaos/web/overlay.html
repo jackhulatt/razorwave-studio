@@ -155,6 +155,7 @@
 <div id="toast"></div>
 </div>
 
+<script src="/sounds.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 function fitStage() {
@@ -189,7 +190,7 @@ function newCard(a) {
 
 function render() {
   const st = lastState;
-  if (!st) return;
+  if (!st || !st.active) return;
   const elapsed = (performance.now() - lastStateAt) / 1000;
   const bits = [];
   if (st.dry_run) bits.push('<span class="pill dry">DRY RUN</span>');
@@ -275,14 +276,19 @@ function spin(ev) {
   strip.querySelectorAll("span").forEach(el => fit(el, 560, 86, 40));
   reel.classList.remove("landed");
   const t0 = performance.now(), dur = Math.max(.6, secs) * 1000, dist = final * ITEM;
-  let prev = 0;
+  let prev = 0, lastItem = 0, lastTick = 0;
   (function frame(now) {
     const p = Math.min(1, (now - t0) / dur), y = dist * (1 - Math.pow(1 - p, 4));
     const speed = y - prev; prev = y;
+    const item = Math.floor(y / ITEM + 0.5);
+    if (item !== lastItem) {
+      lastItem = item;
+      if (p < 1 && now - lastTick > 48) { lastTick = now; ChaosSound.play("tick", item); }   // max ~20 ticks/s
+    }
     strip.style.transform = `translateY(${-y}px)`;
     strip.style.filter = `blur(${Math.min(6, speed / 18).toFixed(1)}px)`;
     if (p < 1) raf = requestAnimationFrame(frame);
-    else { strip.style.filter = "none"; reel.classList.add("landed"); spinning = false; }
+    else { strip.style.filter = "none"; reel.classList.add("landed"); spinning = false; ChaosSound.play("land"); }
   })(t0);
 }
 function hideReel(ms = 2500) {
@@ -303,7 +309,20 @@ function showToast(text, ms = 2000) {
 
 // ---- feed ---------------------------------------------------------------------------------
 const es = new EventSource("/events");
-es.addEventListener("state", e => { lastState = JSON.parse(e.data); lastStateAt = performance.now(); render(); });
+let lastGag = null, lastVoteSecond = null;
+function stateSounds(st) {
+  const snd = st.settings && st.settings.sound;
+  if (snd) { ChaosSound.setTheme(snd.theme); ChaosSound.setVolume(snd.volume); }
+  const gag = (st.mask_styles || {}).fullscreen;                  // TECHNICAL DIFFICULTIES screens
+  if (gag && gag !== "solid" && gag !== lastGag) ChaosSound.play("static");
+  lastGag = gag || null;
+  if (st.vote) {                                                 // soft ticks for the last 3 seconds
+    const s = Math.ceil(st.vote.remaining);
+    if (s <= 3 && s > 0 && s !== lastVoteSecond) ChaosSound.play("voteTick");
+    lastVoteSecond = s;
+  } else lastVoteSecond = null;
+}
+es.addEventListener("state", e => { lastState = JSON.parse(e.data); lastStateAt = performance.now(); stateSounds(lastState); render(); });
 es.addEventListener("chaos", e => {
   const ev = JSON.parse(e.data);
   if (ev.type === "spin_start") spin(ev);
@@ -318,7 +337,9 @@ es.addEventListener("chaos", e => {
   }
   else if (ev.type === "spin_cancelled") hideReel(0);
   else if (ev.type === "spin_failed") showToast("NOTHING LEFT TO ROLL");
-  else if (ev.type === "kill_switch") { hideReel(0); showToast("CHAOS CLEARED"); }
+  else if (ev.type === "kill_switch") { hideReel(0); showToast("CHAOS CLEARED"); ChaosSound.play("kill"); }
+  else if (ev.type === "vote_start") ChaosSound.play("voteOpen");
+  else if (ev.type === "effect_end" && ev.reason === "expired") ChaosSound.play("effectEnd");
   else if (ev.type === "mode_change") showToast(ev.mode === "chat" ? "CHAT MODE" : "RANDOM MODE");
 });
 es.onerror = () => { statusText.innerHTML = "<span>RECONNECTING…</span>"; };

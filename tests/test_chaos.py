@@ -1012,3 +1012,14 @@ def test_every_cover_has_a_caption(profile):
     for e in profile.effects.values():
         if e.kind == "mask":
             assert e.caption and e.caption == e.caption.strip()
+
+
+def test_sound_settings(ctrl):
+    from chaos import settings as sm
+    assert ctrl.step()["settings"]["sound"] == {"theme": "synth", "volume": 0.6}
+    ctrl.update_settings({"sound": {"theme": "arcade", "volume": 0.3}})
+    assert ctrl.step()["settings"]["sound"] == {"theme": "arcade", "volume": 0.3}
+    with pytest.raises(sm.SettingsError):
+        ctrl.update_settings({"sound": {"theme": "dubstep"}})
+    with pytest.raises(sm.SettingsError):
+        ctrl.update_settings({"sound": {"volume": 2}})

@@ -74,6 +74,31 @@
 <div class="note">Manual fires ignore the limit and cooldowns (for testing). Clicking here focuses the browser: switch back to the game to feel it.</div>
 <div class="grid" id="effects"></div>
 
+<h1>SOUND</h1>
+<div class="settings">
+  <div class="row">
+    <span class="note" style="margin:0 6px 0 0">STYLE</span>
+    <button class="small snd" data-theme="synth">SYNTH</button>
+    <button class="small snd" data-theme="arcade">ARCADE</button>
+    <button class="small snd" data-theme="off">OFF</button>
+    <span class="note" style="margin:0 6px 0 18px">VOLUME</span>
+    <input type="range" id="vol" min="0" max="1" step="0.05" style="width:180px;accent-color:#ff2fa0">
+    <span class="note" id="volPct" style="margin:0"></span>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <span class="note" style="margin:0 6px 0 0">TRY HERE</span>
+    <button class="small" data-test="spin">REEL SPIN</button>
+    <button class="small" data-test="voteOpen">VOTE OPENS</button>
+    <button class="small" data-test="voteTicks">VOTE ENDING</button>
+    <button class="small" data-test="effectEnd">EFFECT ENDS</button>
+    <button class="small" data-test="kill">KILL SWITCH</button>
+    <button class="small" data-test="static">GAG SCREEN</button>
+  </div>
+  <div class="note" style="margin-top:8px">These play in this browser so you can compare styles. On stream the sounds come from the
+    OBS browser source: tick <b>Control audio via OBS</b> in its properties, then in Advanced Audio Properties set it to
+    <b>Monitor and Output</b> to hear them in your headset too.</div>
+</div>
+
 <h1>SETTINGS</h1>
 <div class="settings">
   <div class="row" style="margin-bottom:12px">
@@ -106,6 +131,7 @@
 
 <div id="info"></div>
 
+<script src="/sounds.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const post = (cmd) => fetch("/api/" + cmd, { method: "POST", headers: { "X-Chaos": "1" } });
@@ -172,6 +198,32 @@ $("saveBtn").onclick = async () => {
 document.querySelectorAll(".preset").forEach(b => b.onclick = () => {
   post("preset/" + b.dataset.preset); dirty = false; $("saveMsg").textContent = `pace: ${b.dataset.preset}`;
 });
+// ---- sound ---------------------------------------------------------------------------------------
+const saveSound = (sound) => fetch("/api/settings", { method: "POST",
+  headers: { "X-Chaos": "1", "Content-Type": "application/json" }, body: JSON.stringify({ sound }) });
+document.querySelectorAll(".snd").forEach(b => b.onclick = () => {
+  saveSound({ theme: b.dataset.theme }); ChaosSound.setTheme(b.dataset.theme); ChaosSound.play("land");
+});
+$("vol").oninput = () => { ChaosSound.setVolume(Number($("vol").value)); $("volPct").textContent = Math.round($("vol").value * 100) + "%"; };
+$("vol").onchange = () => saveSound({ volume: Number($("vol").value) });
+function demoSpin() {                                   // the reel's ticks slow down like the real thing, then land
+  let t = 0, step = 0, gap = 40;
+  while (t < 3000) { const s = step++; setTimeout(() => ChaosSound.play("tick", s), t); t += gap; gap *= 1.09; }
+  setTimeout(() => ChaosSound.play("land"), t);
+}
+document.querySelectorAll("[data-test]").forEach(b => b.onclick = () => {
+  const n = b.dataset.test;
+  if (n === "spin") demoSpin();
+  else if (n === "voteTicks") [0, 1000, 2000].forEach(d => setTimeout(() => ChaosSound.play("voteTick"), d));
+  else ChaosSound.play(n);
+});
+function showSound(s) {
+  if (!s || !s.sound) return;
+  document.querySelectorAll(".snd").forEach(b => b.classList.toggle("on", b.dataset.theme === s.sound.theme));
+  if (document.activeElement !== $("vol")) { $("vol").value = s.sound.volume; $("volPct").textContent = Math.round(s.sound.volume * 100) + "%"; }
+  ChaosSound.setTheme(s.sound.theme); ChaosSound.setVolume(s.sound.volume);
+}
+
 $("revertBtn").onclick = () => { dirty = false; if (lastState) fillForm(lastState.settings); };
 $("defaultsBtn").onclick = () => { post("settings-reset"); dirty = false; $("saveMsg").textContent = "back to the profile defaults"; };
 
@@ -188,6 +240,7 @@ es.addEventListener("chaos", e => {
 });
 es.addEventListener("state", e => {
   const st = JSON.parse(e.data);
+  if (!st.active) return;                                // app still starting up
   lastState = st;
   if (!built && st.effects) {
     for (const fx of st.effects) {
@@ -197,6 +250,7 @@ es.addEventListener("state", e => {
     built = true;
   }
   if (st.settings && (!settings || !dirty && JSON.stringify(st.settings) !== JSON.stringify(settings))) fillForm(st.settings);
+  showSound(st.settings);
 
   const rs = st.run_state || "running";
   $("state").textContent = { running: "RUNNING", paused: "PAUSED", stopped: "READY" }[rs];

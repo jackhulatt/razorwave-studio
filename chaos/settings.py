@@ -26,7 +26,9 @@ LIMITS = {
     "spin_seconds": (1, 10), "max_concurrent": (1, 6), "cooldown": (0, 600),
     "chat.vote_seconds": (5, 120), "chat.min_voters": (1, 50),
     "effect.duration": (3, 300), "effect.weight": (0, 5), "duration_scale": (0.25, 2),
+    "sound.volume": (0, 1),
 }
+SOUND_THEMES = ("synth", "arcade", "off")
 
 # Pace presets for the control page. They set the general fields and a duration multiplier, and keep
 # any per-effect changes. "steady" matches the WoWS profile's defaults.
@@ -79,6 +81,15 @@ def validate(raw: dict, profile: Profile) -> dict:
             out["chat"]["vote_seconds"] = _num(c["vote_seconds"], "chat.vote_seconds")
         if "min_voters" in c:
             out["chat"]["min_voters"] = _num(c["min_voters"], "chat.min_voters", integer=True)
+    if "sound" in raw:
+        snd = raw["sound"] or {}
+        out["sound"] = {}
+        if "theme" in snd:
+            if snd["theme"] not in SOUND_THEMES:
+                raise SettingsError(f"sound.theme must be one of {', '.join(SOUND_THEMES)}")
+            out["sound"]["theme"] = snd["theme"]
+        if "volume" in snd:
+            out["sound"]["volume"] = _num(snd["volume"], "sound.volume")
     if "effects" in raw:
         out["effects"] = {}
         for eid, e in (raw["effects"] or {}).items():
@@ -149,6 +160,8 @@ def describe(profile: Profile, base: Profile, settings: dict) -> dict:
         "cooldown": settings.get("cooldown", cooldowns.pop() if len(cooldowns) == 1 else None),
         "chat": {"vote_seconds": profile.chat.vote_seconds, "min_voters": profile.chat.min_voters},
         "duration_scale": settings.get("duration_scale", 1.0),
+        "sound": {"theme": settings.get("sound", {}).get("theme", "synth"),
+                  "volume": settings.get("sound", {}).get("volume", 0.6)},
         "preset": active_preset(profile, settings),
         "presets": list(PRESETS),
         "effects": [

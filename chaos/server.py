@@ -83,6 +83,8 @@ def make_handler(hub: OverlayHub, command: Callable[[str], None],
             path = self.path.split("?", 1)[0]
             if path in PAGES:
                 self._send(200, (WEB_DIR / PAGES[path]).read_bytes(), "text/html; charset=utf-8")
+            elif path == "/sounds.js":
+                self._send(200, (WEB_DIR / "sounds.js").read_bytes(), "text/javascript; charset=utf-8")
             elif path == "/state":
                 self._send(200, json.dumps(hub.state()).encode(), "application/json")
             elif path.startswith("/fonts/"):
