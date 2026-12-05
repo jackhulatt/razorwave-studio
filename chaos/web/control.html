@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chaos control</title>
+<style>
+  body { margin: 0; padding: 14px; background: #0a1018; color: #e8f1f8; font: 14px "Segoe UI", system-ui, sans-serif; }
+  h1 { font: 700 14px "Consolas", monospace; letter-spacing: .14em; color: #00e5ff; margin: 0 0 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; }
+  button { background: #142232; color: #e8f1f8; border: 1px solid rgba(0,229,255,.35); border-radius: 6px;
+    padding: 10px 8px; font: 600 13px "Segoe UI", sans-serif; cursor: pointer; }
+  button:hover { border-color: #00e5ff; }
+  button.kill { background: #ff3355; border-color: #ff3355; font-weight: 800; }
+  button.on { background: #00e5ff; color: #04121a; }
+  #state { font: 12px "Consolas", monospace; color: #8aa0b2; white-space: pre-wrap; }
+  .note { color: #8aa0b2; font-size: 12px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<h1>CHAOS CONTROL</h1>
+<div class="note">Clicking here focuses the browser, which pauses enforcement. Click, then switch back to the game.</div>
+<div class="grid">
+  <button class="kill" data-cmd="kill">KILL (Ctrl+Alt+F12)</button>
+  <button data-cmd="spin">Spin wheel</button>
+  <button data-cmd="timer" id="timerBtn">Random timer</button>
+  <button data-cmd="dry-run" id="dryBtn">Dry run</button>
+</div>
+<h1>FIRE AN EFFECT</h1>
+<div class="grid" id="effects"></div>
+<div id="state"></div>
+<script>
+const post = cmd => fetch("/api/" + cmd, { method: "POST", headers: { "X-Chaos": "1" } });
+document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => post(b.dataset.cmd));
+let built = false;
+const es = new EventSource("/events");
+es.addEventListener("state", e => {
+  const st = JSON.parse(e.data);
+  if (!built && st.effects) {
+    for (const fx of st.effects) {
+      const b = document.createElement("button"); b.textContent = fx.name;
+      b.onclick = () => post("effect/" + fx.id); document.getElementById("effects").appendChild(b);
+    }
+    built = true;
+  }
+  document.getElementById("timerBtn").classList.toggle("on", st.timer_remaining != null);
+  document.getElementById("dryBtn").classList.toggle("on", st.dry_run);
+  document.getElementById("state").textContent =
+    `focused: ${st.focused} (${st.foreground || "?"})\nactive: ${st.active.map(a => a.name + " " + Math.ceil(a.remaining) + "s").join(", ") || "none"}\nlog: ${st.log}`;
+});
+</script>
+</body>
+</html>

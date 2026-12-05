@@ -37,6 +37,7 @@ flowchart LR
 | `analytics/pipeline.py` | `backfill` and `daily` jobs, reclassify, Parquet export |
 | `analytics/demo.py` | Synthetic data so the dashboard runs without API access |
 | `wows/` | World of Warships data from the Wargaming API: ships, stat cards, account snapshots, stream-session diffs |
+| `chaos/` | Chaos engine (prototype): restriction effects for streams, solo triggers, OBS overlay, event log |
 | `dashboard/app.py` | Streamlit dashboard |
 | `tests/` | Unit tests plus an end-to-end run against fake Google clients |
 
@@ -144,3 +145,57 @@ uv sync --group dev
 uv run pytest
 uv run ruff check .
 ```
+
+## Chaos engine (`chaos/`, prototype)
+
+Stream challenges for World of Warships: it blocks your own keys or scroll wheel and covers
+parts of the screen, triggered by a random timer or a wheel you spin. **It only restricts.** It
+never sends input to the game, reads game memory or touches the game process.
+
+```powershell
+# Windows, in an *administrator* terminal, from the repo folder
+uv sync
+uv run python -m chaos list                  # effects, hotkeys, resolved screen regions
+uv run python -m chaos calibrate minimap     # drag a box over the minimap; Enter saves
+uv run python -m chaos calibrate crosshair
+uv run python -m chaos run --dry-run         # everything except blocking; covers show as red outlines
+uv run python -m chaos run                   # the real thing
+```
+
+| Hotkey | Does |
+|---|---|
+| **Ctrl+Alt+F12** | **Kill switch**: clears every effect instantly. It can't be blocked |
+| Ctrl+Alt+F9 | Spin the wheel (e.g. at battle start) |
+| Ctrl+Alt+F10 | Random timer on/off |
+| Ctrl+Alt+F11 | Dry run on/off |
+
+Effects in the WoWS profile (`chaos/profiles/wows.toml`; durations, weights and keys are all editable):
+no zoom (Shift + scroll wheel), no reverse (S), no consumables (R/T/Y), no minimap, no crosshair
+(screen covers) and blackouts (random 3-second full-screen blackouts).
+
+**Safety.** Every effect auto-expires (hard cap 300 s). Nothing is enforced unless a WoWS window
+is focused, so alt-tabbing gives you your PC back, and the covers hide too. If the app freezes,
+blocking lapses within a second (watchdog). If it crashes, Windows removes the hooks. A key
+you're already holding when an effect starts is still released normally, so no stuck keys.
+
+**Game setup.** Run WoWS in **borderless windowed** mode on the primary monitor (exclusive
+fullscreen draws over the covers). The app runs elevated so it can block keys even if WoWS runs
+as admin.
+
+**OBS** (the server is localhost-only):
+
+| Browser source | URL | Size |
+|---|---|---|
+| HUD: active effects, countdowns, wheel | `http://localhost:8765/` | 1920×1080 |
+| Screen-cover mirror (only with **Game Capture**, which can't see the cover windows) | `http://localhost:8765/masks` | canvas size, above the game |
+| Control panel (buttons; also works as a custom browser dock) | `http://localhost:8765/control` | any |
+
+**Event log.** `data/chaos/logs/events-YYYYMMDD-HHMMSS.jsonl` gets one line per event: `ts`
+(wall clock with UTC offset) and `t` (seconds since the session started), plus the event:
+`session_start`, `effect_start` / `effect_end` (with source and reason), `spin_start` /
+`spin_result`, `trigger`, `kill_switch`, `focus_change`, `timer_toggle`, `dry_run_toggle`,
+`session_end`. Brief 07 turns this into Resolve markers.
+
+Not in the prototype yet: Streamer.bot chat votes, the death-penalty wheel, OBS recording
+timecodes in the log, and the plugin interface (the engine already has `add_listener` and
+`register_effect` hooks for brief 03 and brief 04).

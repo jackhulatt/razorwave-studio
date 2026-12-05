@@ -1,0 +1,173 @@
+"""Effect engine: which effects are active, for how long, and what that means right now.
+
+Pure Python with an injectable clock and RNG, so timing, expiry, stacking, cooldowns and the
+kill switch are unit-tested without touching real input hooks or windows.
+
+Every change is broadcast as an event dict to listeners (the JSONL log and the OBS overlay).
+Future plugins (bingo, AI captain) can add listeners, call ``activate`` and register effects.
+"""
+
+from __future__ import annotations
+
+import random
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from .config import EffectDef, Profile
+
+Listener = Callable[[dict], None]
+
+
+@dataclass
+class ActiveEffect:
+    effect: EffectDef
+    source: str
+    started: float
+    ends: float
+    pulses: list[tuple[float, float]] = field(default_factory=list)
+
+    def remaining(self, now: float) -> float:
+        return max(0.0, self.ends - now)
+
+    def mask_visible(self, now: float) -> bool:
+        if self.effect.kind == "mask":
+            return True
+        if self.effect.kind == "pulse":
+            return any(a <= now < b for a, b in self.pulses)
+        return False
+
+
+class Engine:
+    def __init__(self, profile: Profile, clock: Callable[[], float] = time.monotonic,
+                 rng: random.Random | None = None):
+        self.profile = profile
+        self.effects: dict[str, EffectDef] = dict(profile.effects)
+        self.clock = clock
+        self.rng = rng or random.Random()
+        self.active: dict[str, ActiveEffect] = {}
+        self.cooldown_until: dict[str, float] = {}
+        self.dry_run = False
+        self.focused = False
+        self.listeners: list[Listener] = []
+
+    # -- events --------------------------------------------------------------------------------
+    def add_listener(self, fn: Listener) -> None:
+        self.listeners.append(fn)
+
+    def emit(self, type_: str, **data) -> None:
+        event = {"type": type_, **data}
+        for fn in list(self.listeners):
+            try:
+                fn(event)
+            except Exception:  # a broken listener must never break enforcement or the kill switch
+                pass
+
+    # -- extension point -----------------------------------------------------------------------
+    def register_effect(self, effect: EffectDef) -> None:
+        self.effects[effect.id] = effect
+
+    # -- selection -----------------------------------------------------------------------------
+    def eligible(self, now: float | None = None) -> list[EffectDef]:
+        now = self.clock() if now is None else now
+        if len(self.active) >= self.profile.max_concurrent:
+            return []
+        return [e for e in self.effects.values()
+                if e.id not in self.active and self.cooldown_until.get(e.id, 0.0) <= now and e.weight > 0]
+
+    def pick(self, now: float | None = None) -> EffectDef | None:
+        pool = self.eligible(now)
+        if not pool:
+            return None
+        return self.rng.choices(pool, weights=[e.weight for e in pool], k=1)[0]
+
+    # -- lifecycle -----------------------------------------------------------------------------
+    def activate(self, effect_id: str, source: str, duration: float | None = None) -> ActiveEffect | None:
+        now = self.clock()
+        effect = self.effects.get(effect_id)
+        if effect is None:
+            self.emit("effect_skipped", effect=effect_id, source=source, reason="unknown effect")
+            return None
+        reason = None
+        if effect_id in self.active:
+            reason = "already active"
+        elif len(self.active) >= self.profile.max_concurrent:
+            reason = "too many active effects"
+        elif self.cooldown_until.get(effect_id, 0.0) > now:
+            reason = "cooling down"
+        if reason:
+            self.emit("effect_skipped", effect=effect_id, source=source, reason=reason)
+            return None
+
+        dur = min(duration if duration is not None else effect.duration, self.profile.max_duration)
+        active = ActiveEffect(effect, source, now, now + dur)
+        if effect.kind == "pulse":
+            active.pulses = self._pulse_schedule(effect, now, now + dur)
+        self.active[effect_id] = active
+        self.emit("effect_start", effect=effect_id, name=effect.name, kind=effect.kind, source=source,
+                  duration=round(dur, 2), dry_run=self.dry_run)
+        return active
+
+    def _pulse_schedule(self, effect: EffectDef, start: float, end: float) -> list[tuple[float, float]]:
+        pulses = []
+        t = start + self.rng.uniform(1.0, effect.gap_min)          # first one comes quickly
+        while t < end:
+            pulses.append((t, min(t + effect.pulse_seconds, end)))
+            t += effect.pulse_seconds + self.rng.uniform(effect.gap_min, effect.gap_max)
+        return pulses
+
+    def end(self, effect_id: str, reason: str) -> bool:
+        active = self.active.pop(effect_id, None)
+        if active is None:
+            return False
+        now = self.clock()
+        self.cooldown_until[effect_id] = now + active.effect.cooldown
+        self.emit("effect_end", effect=effect_id, name=active.effect.name, reason=reason,
+                  lasted=round(now - active.started, 2))
+        return True
+
+    def kill(self, source: str = "kill_hotkey") -> list[str]:
+        ended = list(self.active)
+        for eid in ended:
+            self.end(eid, "kill")
+        self.emit("kill_switch", source=source, cleared=ended)
+        return ended
+
+    def tick(self) -> None:
+        now = self.clock()
+        for eid, active in list(self.active.items()):
+            if now >= active.ends:
+                self.end(eid, "expired")
+
+    # -- what to enforce right now -------------------------------------------------------------
+    @property
+    def enforcing(self) -> bool:
+        return self.focused and not self.dry_run
+
+    def block_sets(self) -> tuple[frozenset[int], frozenset[str]]:
+        keys: set[int] = set()
+        mouse: set[str] = set()
+        for a in self.active.values():
+            if a.effect.kind == "block":
+                keys |= a.effect.keys
+                mouse |= a.effect.mouse
+        return frozenset(keys), frozenset(mouse)
+
+    def visible_masks(self, now: float | None = None) -> list[str]:
+        now = self.clock() if now is None else now
+        return sorted({a.effect.region for a in self.active.values()
+                       if a.effect.region and a.mask_visible(now)})
+
+    def snapshot(self) -> dict:
+        now = self.clock()
+        return {
+            "focused": self.focused,
+            "dry_run": self.dry_run,
+            "active": [
+                {"id": eid, "name": a.effect.name, "description": a.effect.description,
+                 "kind": a.effect.kind, "source": a.source,
+                 "remaining": round(a.remaining(now), 2), "duration": round(a.ends - a.started, 2)}
+                for eid, a in sorted(self.active.items(), key=lambda kv: kv[1].ends)
+            ],
+            "masks": self.visible_masks(now),
+        }

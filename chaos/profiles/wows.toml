@@ -1,0 +1,89 @@
+# World of Warships profile for the chaos engine.
+#
+# Effects only ever RESTRICT: they swallow your own key presses / scroll wheel, or put a black
+# window over part of the screen. Nothing is ever sent to the game.
+#
+# Screen regions are fractions of the primary monitor (x, y, width, height) so they roughly fit
+# any resolution. Run `python -m chaos calibrate <region>` to draw the exact box; calibrated
+# pixel boxes are stored in data/chaos/regions.json and override these defaults.
+
+[game]
+name = "World of Warships"
+# Effects are only enforced (and the random timer only fires) while one of these is focused.
+processes = ["WorldOfWarships64.exe", "WorldOfWarships32.exe", "WorldOfWarships.exe"]
+
+[hotkeys]
+kill = "ctrl+alt+f12"        # clears everything instantly; can never be blocked
+spin = "ctrl+alt+f9"         # spin the wheel (e.g. at battle start)
+timer = "ctrl+alt+f10"       # random timer on/off
+dry_run = "ctrl+alt+f11"     # dry run on/off
+
+[engine]
+max_concurrent = 2           # effects active at the same time
+max_duration = 300           # hard cap in seconds for any effect, whatever the config says
+default_cooldown = 60        # seconds before the same effect can come up again
+
+[timer]
+enabled = true
+min_interval = 90            # seconds between random effects (picked uniformly in [min, max])
+max_interval = 240
+
+[wheel]
+spin_seconds = 4             # how long the overlay wheel spins before the result lands
+
+[regions]
+minimap = [0.79, 0.64, 0.21, 0.36]
+crosshair = [0.44, 0.42, 0.12, 0.16]
+fullscreen = [0.0, 0.0, 1.0, 1.0]
+
+# ---- effects ------------------------------------------------------------------------------
+# kind = "block": keys (names like "s", "shift", "r", "f5") and/or mouse ("wheel")
+# kind = "mask": a black cover over a region for the whole effect
+# kind = "pulse": a black cover that flashes on for pulse_seconds at random gaps
+
+[effects.no_zoom]
+name = "NO ZOOM"
+description = "Binoculars and scroll zoom are locked"
+kind = "block"
+keys = ["shift"]
+mouse = ["wheel"]
+duration = 60
+
+[effects.no_reverse]
+name = "NO REVERSE"
+description = "Forward is the only direction"
+kind = "block"
+keys = ["s"]
+duration = 60
+
+[effects.no_consumables]
+name = "NO CONSUMABLES"
+description = "Consumable keys R, T and Y are locked"
+kind = "block"
+keys = ["r", "t", "y"]       # add "u", "i" for ships with more consumable slots
+duration = 90
+
+[effects.no_minimap]
+name = "NO MINIMAP"
+description = "The minimap is covered"
+kind = "mask"
+region = "minimap"
+duration = 90
+
+[effects.no_crosshair]
+name = "NO CROSSHAIR"
+description = "Aim by vibes"
+kind = "mask"
+region = "crosshair"
+duration = 45
+
+[effects.blackouts]
+name = "BLACKOUTS"
+description = "Random 3-second blackouts"
+kind = "pulse"
+region = "fullscreen"
+duration = 60
+pulse_seconds = 3
+gap_min = 6
+gap_max = 15
+weight = 0.7                 # a bit rarer than the others

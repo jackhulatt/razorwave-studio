@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chaos screen covers</title>
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; width: 100vw; height: 100vh; }
+  .mask { position: absolute; background: #000; }
+</style>
+</head>
+<body>
+<!-- Mirrors the real screen covers for viewers. Add it as a browser source the size of the canvas,
+     above Game Capture (Game Capture can't see the on-screen cover windows).
+     If you use Display/Window Capture you already see the real covers: leave this page out. -->
+<script>
+const els = {};
+function apply(st) {
+  const sw = st.screen?.[0] || 1920, sh = st.screen?.[1] || 1080;
+  const kx = window.innerWidth / sw, ky = window.innerHeight / sh;
+  const show = new Set(st.focused && !st.dry_run ? st.masks : []);
+  for (const [name, [x, y, w, h]] of Object.entries(st.regions || {})) {
+    let el = els[name];
+    if (!el) { el = els[name] = document.createElement("div"); el.className = "mask"; document.body.appendChild(el); }
+    Object.assign(el.style, { left: x * kx + "px", top: y * ky + "px", width: w * kx + "px", height: h * ky + "px",
+      display: show.has(name) ? "block" : "none" });
+  }
+}
+const es = new EventSource("/events");
+es.addEventListener("state", e => apply(JSON.parse(e.data)));
+</script>
+</body>
+</html>
