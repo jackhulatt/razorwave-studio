@@ -16,8 +16,11 @@
     --outline: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000,
                2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000;
   }
-  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent;
+  /* Laid out on a 1920x1080 stage, scaled to whatever size the browser source is (e.g. 2560x1440),
+     so it's drawn natively at that resolution instead of being stretched by OBS. */
+  html, body { margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: transparent;
     font-family: "Anton", Impact, sans-serif; color: #fff; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
   .unskew { transform: skewX(calc(-1 * var(--skew))); }
   #hud { position: absolute; top: 34px; left: 44px; display: flex; flex-direction: column; gap: 14px; }
   #cards { display: flex; flex-direction: column; gap: 12px; }
@@ -109,7 +112,7 @@
   #reel { width: 700px; height: 150px; }
   #reel::after { height: 7px; }
   #reel .window { position: absolute; inset: 7px 0 0 0; overflow: hidden; }
-  #strip { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+  #strip { position: absolute; left: 0; right: 0; top: 0; }
   #strip div { height: 143px; display: flex; align-items: center; justify-content: center; white-space: nowrap;
     font-size: 86px; letter-spacing: .02em; text-shadow: var(--outline), 6px 6px 0 #000; }
   #reel.landed { animation: flash .6s ease-out; }
@@ -124,6 +127,7 @@
 </style>
 </head>
 <body>
+<div id="stage">
 <div id="hud">
   <div id="status"><div class="tag"><span class="unskew">CHAOS</span></div><div class="info" id="statusText"><span>CONNECTING…</span></div></div>
   <div id="cards"></div>
@@ -141,9 +145,16 @@
   <div class="panel" id="voteHint"><div class="unskew" id="voteHintText">TYPE 1, 2 OR 3 IN CHAT</div></div>
 </div>
 <div id="toast"></div>
+</div>
 
 <script>
 const $ = id => document.getElementById(id);
+function fitStage() {
+  const k = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+  $("stage").style.transform = `scale(${k})`;
+}
+fitStage();
+addEventListener("resize", fitStage);
 const cards = $("cards"), statusText = $("statusText");
 const clock = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
