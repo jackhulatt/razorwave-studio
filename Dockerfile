@@ -5,6 +5,7 @@ WORKDIR /app
 
 COPY pyproject.toml README.md ./
 COPY analytics ./analytics
+COPY wows ./wows
 COPY dashboard ./dashboard
 RUN pip install .
 

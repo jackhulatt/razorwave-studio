@@ -36,6 +36,7 @@ flowchart LR
 | `analytics/db.py` | DuckDB schema, upserts and the analysis views |
 | `analytics/pipeline.py` | `backfill` and `daily` jobs, reclassify, Parquet export |
 | `analytics/demo.py` | Synthetic data so the dashboard runs without API access |
+| `wows/` | World of Warships data from the Wargaming API: ships, stat cards, account snapshots, stream-session diffs |
 | `dashboard/app.py` | Streamlit dashboard |
 | `tests/` | Unit tests plus an end-to-end run against fake Google clients |
 
@@ -88,6 +89,38 @@ ssh -L 8501:localhost:8501 you@vps   # then browse to http://localhost:8501
 
 To analyse the data elsewhere (or share it with Claude), run
 `docker compose run --rm pipeline python -m analytics export` and copy `data/exports/*.parquet`.
+
+## World of Warships data (`wows/`)
+
+Pulls the Wargaming public API (EU by default) into the same `data/razorwave.duckdb`, in `wg_` tables.
+Needs `WG_APPLICATION_ID` (or `WG_API_KEY`) in `.env`; `WG_REGION` and `WG_NICKNAME` are optional.
+
+```bash
+uv run python -m wows sync-encyclopedia          # ship list + stock stats (~11 requests; rerun after patches)
+uv run python -m wows ship Thor                  # stat card for guide research (+ your own record in it)
+uv run python -m wows session-start "no zoom"    # before a stream
+uv run python -m wows session-end                # after: per-ship diff vs your lifetime average
+uv run python -m wows session-diff [ID]          # re-print a session
+uv run python -m wows snapshot-account           # manual snapshot (the scheduler takes one daily)
+```
+
+| Table | Contents |
+|---|---|
+| `wg_ships` | Every ship: tier, nation, class, premium/special flags, price, description |
+| `wg_ship_profiles` | Default (stock) profile: HP, mobility, concealment, guns, torpedoes, secondaries, AA; `raw_json` keeps every field |
+| `wg_account` | Account ID for `WG_NICKNAME`, looked up once |
+| `wg_snapshots` | One row per snapshot (daily / session-start / session-end / manual) with Wargaming's `stats_updated_at` |
+| `wg_account_ship_stats_snapshots` | Per-ship running totals at each snapshot: battles, wins, damage, kills, XP, survival, hits… |
+| `wg_sessions` | Stream sessions: start and end snapshot |
+
+Things to know:
+
+- **Random battles only.** Stats come from the `pvp` block of `ships/stats`; co-op, ranked and operations aren't counted.
+- **The API gives running totals, not battles.** A session diff is end minus start. Wargaming can take a few
+  minutes to catch up after a battle: if the diff looks short, run `session-end` again (it replaces the end snapshot).
+- **Stock profiles.** Ship stats are the default configuration; upgrades, captain skills and signals change them
+  in game. Per-ship consumables aren't in the public API.
+- `analytics schedule` takes a Wargaming snapshot after the daily YouTube refresh (skipped if no key is set).
 
 ## Notes and caveats
 

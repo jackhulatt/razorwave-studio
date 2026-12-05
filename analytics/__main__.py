@@ -3,7 +3,7 @@
   auth        One-time Google sign-in; writes secrets/token.json
   backfill    Pull full channel history (first run)
   daily       Refresh the recent window (what the scheduler runs)
-  schedule    Run `daily` every day at RW_SCHEDULE_UTC_HOUR (for Docker)
+  schedule    Run `daily` (+ the Wargaming snapshot) every day at RW_SCHEDULE_UTC_HOUR
   reclassify  Re-apply format/game title rules without calling the API
   import-reach FILE  Load thumbnail impressions/CTR exported from Studio (JSON)
   export      Write all tables to data/exports/*.parquet
@@ -37,6 +37,12 @@ def _schedule(settings) -> None:
             run(settings, "daily")
         except Exception:  # keep the container alive; the error is logged in pipeline_runs
             log.exception("Daily run failed")
+        try:
+            from wows.jobs import daily_snapshot
+
+            daily_snapshot()  # Wargaming per-ship stats; skipped if no WG key is set
+        except Exception:
+            log.exception("Wargaming snapshot failed")
 
 
 def _status(settings) -> None:
