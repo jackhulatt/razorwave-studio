@@ -767,3 +767,38 @@ def test_nothing_is_posted_in_dry_run(ctrl, clock):
     clock.advance(4.1)
     ctrl.step()
     assert posted == [] and ctrl.engine.active
+
+
+# ---- manual fires (control page) ----------------------------------------------------------------
+
+def test_manual_fire_ignores_limit_and_cooldown(ctrl, clock):
+    eng = ctrl.engine
+    eng.activate("no_zoom", "t")
+    eng.activate("no_hud", "t")                          # at max_concurrent
+    ctrl.command("kill")                                  # puts both on cooldown
+    ctrl.step()
+    ctrl.command("effect/no_zoom")                        # cooling down, but manual
+    ctrl.command("effect/no_minimap")
+    ctrl.command("effect/letterbox")                      # a third one: over the limit, but manual
+    ctrl.step()
+    assert {"no_zoom", "no_minimap", "letterbox"} <= eng.active.keys()
+    assert "effect_skipped" not in types(eng)
+
+
+def test_manual_fire_restarts_and_replaces_conflicts(ctrl, clock):
+    eng = ctrl.engine
+    ctrl.command("effect/right_turns_only")
+    ctrl.step()
+    clock.advance(30)
+    ctrl.command("effect/right_turns_only")               # restart: full duration again
+    ctrl.command("effect/left_turns_only")                # replaces right turns
+    ctrl.step()
+    assert "left_turns_only" in eng.active and "right_turns_only" not in eng.active
+    reasons = [e["reason"] for e in eng.events if e["type"] == "effect_end"]
+    assert reasons == ["restarted", "replaced by left_turns_only"]
+
+
+def test_rolls_still_respect_limits(engine):
+    engine.activate("no_zoom", "t")
+    engine.activate("no_hud", "t")
+    assert engine.activate("letterbox", "timer") is None

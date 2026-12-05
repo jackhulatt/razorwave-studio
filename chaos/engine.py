@@ -100,16 +100,26 @@ class Engine:
         return out
 
     # -- lifecycle -----------------------------------------------------------------------------
-    def activate(self, effect_id: str, source: str, duration: float | None = None) -> ActiveEffect | None:
+    def activate(self, effect_id: str, source: str, duration: float | None = None,
+                 force: bool = False) -> ActiveEffect | None:
+        """Start an effect. ``force`` (manual fires from the control page) ignores the concurrency
+        limit and cooldowns, restarts the effect if it's already running and replaces conflicting
+        ones. Rolls never force."""
         now = self.clock()
         effect = self.effects.get(effect_id)
         if effect is None:
             self.emit("effect_skipped", effect=effect_id, source=source, reason="unknown effect")
             return None
+        if force:
+            if effect_id in self.active:
+                self.end(effect_id, "restarted")
+            for other in sorted(effect.excludes & self.active.keys()):
+                self.end(other, f"replaced by {effect_id}")
+            self.cooldown_until.pop(effect_id, None)
         reason = None
         if effect_id in self.active:
             reason = "already active"
-        elif len(self.active) >= self.profile.max_concurrent:
+        elif len(self.active) >= self.profile.max_concurrent and not force:
             reason = "too many active effects"
         elif self.cooldown_until.get(effect_id, 0.0) > now:
             reason = "cooling down"

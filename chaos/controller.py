@@ -126,7 +126,7 @@ class Controller:
             self.mode = "chat" if self.mode == "random" else "random"
             eng.emit("mode_change", mode=self.mode)
         elif cmd.startswith("effect/"):
-            eng.activate(cmd.split("/", 1)[1], "manual")
+            eng.activate(cmd.split("/", 1)[1], "manual", force=True)   # testing: no limit, no cooldown
         elif cmd.startswith("chat-status/"):
             self.chat_status = cmd.split("/", 1)[1]
             eng.emit("chat_status", status=self.chat_status)

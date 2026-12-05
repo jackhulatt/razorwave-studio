@@ -18,6 +18,28 @@ from .triggers import RandomTimer, Wheel
 TICK_MS = 50
 
 
+def console_line(event: dict) -> None:
+    """One readable line in the terminal for the events that matter while testing."""
+    t, e = event["type"], event
+    text = {
+        "effect_start": lambda: f"+ {e['name']} for {e['duration']:.0f}s (via {e['source']})"
+                                + ("  [DRY RUN: not enforced]" if e.get("dry_run") else ""),
+        "effect_end": lambda: f"- {e['name']} ended ({e['reason']})",
+        "effect_skipped": lambda: f"! {e['effect']} refused: {e['reason']}",
+        "kill_switch": lambda: f"KILL SWITCH: cleared {', '.join(e['cleared']) or 'nothing'}",
+        "spin_failed": lambda: f"! roll failed: {e['reason']}",
+        "vote_start": lambda: f"vote open: {', '.join(e['options'])}",
+        "vote_end": lambda: f"vote closed: {e['result']} ({e['decided_by']}, {e['voters']} voters)",
+        "chat_status": lambda: f"chat: {e['status']}",
+        "mode_change": lambda: f"mode: {e['mode']}",
+        "dry_run_toggle": lambda: "dry run: " + ("ON (nothing is blocked)" if e["dry_run"]
+                                                 else "OFF (effects are enforced)"),
+        "timer_toggle": lambda: f"random timer: {'on' if e['enabled'] else 'off'}",
+    }.get(t)
+    if text:
+        print("  " + text(), flush=True)
+
+
 def run(profile_name: str = "wows", dry_run: bool = False, timer: bool | None = None,
         port: int = 8765, allow_non_admin: bool = False) -> int:
     if sys.platform != "win32":
@@ -39,6 +61,7 @@ def run(profile_name: str = "wows", dry_run: bool = False, timer: bool | None = 
     engine.add_listener(log)
     hub = OverlayHub()
     engine.add_listener(hub.publish_event)
+    engine.add_listener(console_line)
 
     rtimer = RandomTimer(engine, profile.timer_min, profile.timer_max,
                          enabled=profile.timer_enabled if timer is None else timer)
@@ -85,7 +108,10 @@ def run(profile_name: str = "wows", dry_run: bool = False, timer: bool | None = 
     engine.emit("session_start", profile=profile.name, dry_run=dry_run, timer=rtimer.enabled, mode=ctrl.mode,
                 screen=list(screen), regions={r: list(regions[r]) for r in used}, admin=win32.is_admin())
     hk = profile.hotkeys
-    print(f"Chaos engine running ({profile.name}){'  [DRY RUN]' if dry_run else ''}")
+    print(f"Chaos engine running ({profile.name})")
+    if dry_run:
+        print("  *** DRY RUN: effects show as red outlines and NOTHING is blocked."
+              " Ctrl+Alt+F11 to switch. ***")
     print(f"  kill switch: {hk['kill'].text}   spin: {hk.get('spin').text if 'spin' in hk else '-'}"
           f"   timer: {hk['timer'].text if 'timer' in hk else '-'}"
           f"   dry run: {hk['dry_run'].text if 'dry_run' in hk else '-'}"

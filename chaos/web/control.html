@@ -16,11 +16,16 @@
   button.kill { background: linear-gradient(90deg, #ff2fa0, #ff5f6d, #ffb347); }
   button.on { background: #2de2ff; color: #000; }
   #state { font: 12px "Consolas", monospace; color: #b9bde8; white-space: pre-wrap; }
+  #banner { display: none; background: #ffd23f; color: #000; font: 16px "Anton", Impact, sans-serif; letter-spacing: .05em;
+    padding: 8px 12px; border: 2px solid #000; margin-bottom: 12px; }
+  #msg { min-height: 20px; margin: 0 0 12px; font: 13px Consolas, monospace; color: #ffb347; }
   .note { color: #b9bde8; font-size: 12px; margin-bottom: 12px; }
 </style>
 </head>
 <body>
 <h1>CHAOS CONTROL</h1>
+<div id="banner">DRY RUN: effects only show as outlines, nothing is blocked. Turn off with the Dry run button or Ctrl+Alt+F11.</div>
+<div id="msg"></div>
 <div class="note">Clicking here focuses the browser, which pauses enforcement. Click, then switch back to the game.</div>
 <div class="grid">
   <button class="kill" data-cmd="kill">KILL (Ctrl+Alt+F12)</button>
@@ -36,7 +41,15 @@
 const post = cmd => fetch("/api/" + cmd, { method: "POST", headers: { "X-Chaos": "1" } });
 document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => post(b.dataset.cmd));
 let built = false;
+const msg = document.getElementById("msg");
+function say(text) { msg.textContent = text; clearTimeout(msg._t); msg._t = setTimeout(() => msg.textContent = "", 6000); }
 const es = new EventSource("/events");
+es.addEventListener("chaos", e => {
+  const ev = JSON.parse(e.data);
+  if (ev.type === "effect_skipped") say(`${ev.effect} refused: ${ev.reason}`);
+  if (ev.type === "spin_failed") say(`roll failed: ${ev.reason}`);
+  if (ev.type === "effect_start" && ev.source === "manual") say(`${ev.name} started for ${Math.round(ev.duration)}s${ev.dry_run ? " (dry run: not enforced)" : ""}`);
+});
 es.addEventListener("state", e => {
   const st = JSON.parse(e.data);
   if (!built && st.effects) {
@@ -48,6 +61,7 @@ es.addEventListener("state", e => {
   }
   document.getElementById("timerBtn").classList.toggle("on", st.timer_remaining != null);
   document.getElementById("dryBtn").classList.toggle("on", st.dry_run);
+  document.getElementById("banner").style.display = st.dry_run ? "block" : "none";
   const mb = document.getElementById("modeBtn");
   mb.textContent = "Mode: " + st.mode; mb.classList.toggle("on", st.mode === "chat");
   document.getElementById("state").textContent =
