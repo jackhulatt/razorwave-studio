@@ -139,7 +139,8 @@ def run(profile_name: str = "wows", dry_run: bool = False, timer: bool | None = 
             return
         try:
             state = ctrl.step()
-            masks.apply(ctrl.mask_labels(), outline=engine.dry_run, focused=engine.focused)
+            masks.apply(ctrl.mask_labels(), outline=engine.dry_run,
+                        focused=engine.focused or profile.covers_when_unfocused)
             hub.set_state(state)
         except Exception as exc:          # keep running; the watchdog stops blocking if we stall
             print(f"tick error: {exc!r}")

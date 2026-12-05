@@ -77,6 +77,8 @@ class Profile:
     timer_min: float = 90.0
     timer_max: float = 240.0
     spin_seconds: float = 4.0
+    rolls_when_unfocused: bool = False
+    covers_when_unfocused: bool = False
     chat: ChatSettings = field(default_factory=ChatSettings)
     source: str = ""
     extra: dict = field(default_factory=dict)
@@ -190,6 +192,8 @@ def parse_profile(data: dict, source: str = "") -> Profile:
         max_duration=max_duration,
         timer_enabled=bool(timer.get("enabled", True)), timer_min=tmin, timer_max=tmax,
         spin_seconds=_num(wheel, "spin_seconds", 4, "wheel", 0),
+        rolls_when_unfocused=bool(game.get("rolls_when_unfocused", False)),
+        covers_when_unfocused=bool(game.get("covers_when_unfocused", False)),
         chat=chat,
         source=source,
     )

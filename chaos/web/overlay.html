@@ -185,7 +185,7 @@ function render() {
   const elapsed = (performance.now() - lastStateAt) / 1000;
   const bits = [];
   if (st.dry_run) bits.push('<span class="pill dry">DRY RUN</span>');
-  if (!st.focused) bits.push('<span class="pill paused">PAUSED</span>');
+  if (!st.focused) bits.push('<span class="pill paused">TABBED OUT</span>');
   if (st.mode === "chat") bits.push((st.chat_status || "").startsWith("connected") ? '<span class="pill chat">CHAT VOTES</span>'
                                                                   : '<span class="pill offline">CHAT OFFLINE</span>');
   if (st.timer_remaining != null) bits.push(`<span>NEXT ROLL ${clock(st.timer_remaining - (st.focused ? elapsed : 0))}</span>`);

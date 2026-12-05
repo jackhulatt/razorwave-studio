@@ -211,7 +211,11 @@ def test_snapshot_shape(engine, clock):
 
 # ---- triggers -------------------------------------------------------------------------------
 
-def test_timer_fires_only_when_focused(engine, clock):
+def test_timer_fires_only_when_focused(profile, clock):
+    from dataclasses import replace as _replace
+    engine = Engine(_replace(profile, rolls_when_unfocused=False), clock=clock, rng=random.Random(42))
+    engine.events = []
+    engine.add_listener(engine.events.append)
     timer = RandomTimer(engine, 90, 240)
     assert 90 <= timer.remaining() <= 240
     clock.advance(241)
@@ -802,3 +806,25 @@ def test_rolls_still_respect_limits(engine):
     engine.activate("no_zoom", "t")
     engine.activate("no_hud", "t")
     assert engine.activate("letterbox", "timer") is None
+
+
+def test_timer_keeps_rolling_when_tabbed_out_if_enabled(profile, clock):
+    from dataclasses import replace as _replace
+    assert profile.rolls_when_unfocused and profile.covers_when_unfocused     # the WoWS profile's choice
+    eng = Engine(profile, clock=clock, rng=random.Random(2))
+    timer = RandomTimer(eng, 90, 240)
+    clock.advance(241)
+    timer.tick()                                  # not focused, still fires
+    assert len(eng.active) == 1
+    strict = Engine(_replace(profile, rolls_when_unfocused=False), clock=clock, rng=random.Random(2))
+    timer = RandomTimer(strict, 90, 240)
+    clock.advance(241)
+    timer.tick()
+    assert strict.active == {}
+
+
+def test_keys_are_never_blocked_while_tabbed_out(ctrl, clock):
+    ctrl.command("effect/no_brakes")
+    state = ctrl.step()                           # explorer.exe focused
+    assert state["active"] and state["covers_when_unfocused"]
+    assert ctrl.filt_.on_key(VK_S, True) is False

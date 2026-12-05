@@ -15,6 +15,9 @@
 name = "World of Warships"
 # Effects are only enforced (and the random timer only fires) while one of these is focused.
 processes = ["WorldOfWarships64.exe", "WorldOfWarships32.exe", "WorldOfWarships.exe"]
+# Key blocking only ever applies while the game is focused, so you can always type elsewhere.
+rolls_when_unfocused = true   # the timer, rolls, votes and chat posts keep going while you're tabbed out
+covers_when_unfocused = true  # screen covers stay up while you're tabbed out (they're click-through)
 
 [hotkeys]
 kill = "ctrl+alt+f12"        # clears everything instantly; can never be blocked

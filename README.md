@@ -197,8 +197,10 @@ read-only (votes still work) and the control page says so. Nothing is posted in 
 the control page. Turn posting off with `post_messages = false` in the profile. The app reconnects on its own, so start order doesn't matter; the HUD shows
 CHAT OFFLINE in chat mode while it can't reach Streamer.bot. All votes go into the event log.
 
-**Safety.** Every effect auto-expires (hard cap 300 s). Nothing is enforced unless a WoWS window
-is focused, so alt-tabbing gives you your PC back, and the covers hide too. If the app freezes,
+**Safety.** Every effect auto-expires (hard cap 300 s). Keys are only ever blocked while a WoWS window is
+focused, so alt-tabbing always gives you your keyboard and mouse back. By default the timer, rolls, votes and
+screen covers keep going while you're tabbed out (`rolls_when_unfocused` / `covers_when_unfocused` in the profile;
+the covers are click-through). The HUD shows TABBED OUT meanwhile. If the app freezes,
 blocking lapses within a second (watchdog). If it crashes, Windows removes the hooks. A key
 you're already holding when an effect starts is still released normally, so no stuck keys.
 

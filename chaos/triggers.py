@@ -48,8 +48,8 @@ class RandomTimer:
     def tick(self) -> None:
         if not self.enabled or self.engine.clock() < self.next_at:
             return
-        if not self.engine.focused:        # wait for the game; fire as soon as it's back
-            return
+        if not self.engine.focused and not self.engine.profile.rolls_when_unfocused:
+            return                         # wait for the game; fire as soon as it's back
         if self.fire is not None:
             self.schedule() if self.fire() else self.schedule(RETRY_SECONDS)
             return

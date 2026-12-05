@@ -195,6 +195,7 @@ class Controller:
                     "remaining": round(max(0.0, v.ends_at - self.engine.clock()), 1)}
         snap.update({
             "mode": self.mode,
+            "covers_when_unfocused": self.engine.profile.covers_when_unfocused,
             "chat_status": self.chat_status,
             "vote": vote,
             "timer_remaining": None if self.timer.remaining() is None else round(self.timer.remaining(), 1),
