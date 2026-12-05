@@ -154,6 +154,8 @@ Stream challenges for World of Warships: it blocks your own keys or scroll wheel
 parts of the screen, triggered by a random timer or a wheel you spin. **It only restricts.** It
 never sends input to the game, reads game memory or touches the game process.
 
+Quickest start: double-click `start_chaos.bat` (asks for admin, then runs `chaos run`).
+
 ```powershell
 # Windows, in an *administrator* terminal, from the repo folder
 uv sync

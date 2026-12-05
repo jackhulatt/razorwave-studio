@@ -3,11 +3,10 @@
 ## Before going live
 1. **Streamer.bot**: open it. The WebSocket server (127.0.0.1:8080, auth on) and the Twitch/YouTube bot accounts must be connected.
 2. **WoWS**: borderless windowed mode.
-3. **Admin terminal** in the repo folder:
-   ```powershell
-   uv run python -m chaos run
-   ```
-   Leave the console window open: it narrates rolls, votes and chat posts.
+3. **Start the engine:** double-click **`start_chaos.bat`** in the repo folder and accept the admin prompt. A desktop shortcut works too (right-click → Send to → Desktop).
+   - It runs `uv run python -m chaos run` as administrator.
+   - Options pass through, for example `start_chaos.bat --dry-run`.
+   - Leave the console window open: it narrates rolls, votes and chat posts.
 4. **Control panel**: open http://localhost:8765/control. Check that chat says **connected** and dry run is **off**.
 5. **OBS**: right-click both browser sources and choose **Refresh**:
    - HUD: `http://localhost:8765/`
