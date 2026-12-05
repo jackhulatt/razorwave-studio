@@ -78,12 +78,6 @@ def channel_daily_by_type(client, start: date, end: date) -> pd.DataFrame | None
                      metrics=["views", "estimatedMinutesWatched"], sort="day")
 
 
-def video_content_types(client, start: date, end: date) -> pd.DataFrame | None:
-    """YouTube's own label per video (SHORTS, VIDEO_ON_DEMAND, LIVE_STREAM...)."""
-    return try_query(client, start=start, end=end, dimensions=["video", "creatorContentType"],
-                     metrics=["views"], sort="-views", max_results=200)
-
-
 def video_daily(client, video_id: str, start: date, end: date) -> pd.DataFrame:
     return query(client, start=start, end=end, dimensions=["day"], metrics=VIDEO_DAILY_METRICS,
                  filters=f"video=={video_id}", sort="day")

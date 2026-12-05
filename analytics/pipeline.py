@@ -85,16 +85,12 @@ def refresh_catalogue(con, data_client, analytics_client) -> tuple[dict, pd.Data
     if videos.empty:
         return channel, videos
 
-    start = pd.Timestamp(channel["published_at"]).date()
-    types = _clean(reports.video_content_types(analytics_client, start, _yesterday()))
-    type_map = {} if types is None else dict(
-        zip(types["video_id"], types["yt_content_type"], strict=True))
-
-    videos["yt_content_type"] = videos["video_id"].map(type_map)
+    # The Analytics API rejects video x creatorContentType for channel reports, so we label
+    # content types ourselves (live flag, duration, and the /shorts/ URL check).
     videos["yt_content_type"] = [
-        known if isinstance(known, str) else infer_yt_type(vid, dur, live)
-        for vid, dur, live, known in zip(videos["video_id"], videos["duration_s"],
-                                          videos["was_live"], videos["yt_content_type"], strict=True)
+        infer_yt_type(vid, dur, live)
+        for vid, dur, live in zip(videos["video_id"], videos["duration_s"], videos["was_live"],
+                                  strict=True)
     ]
     videos = tag_videos(videos)
     upsert(con, "videos", videos)

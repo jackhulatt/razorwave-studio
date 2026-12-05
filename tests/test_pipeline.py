@@ -66,8 +66,6 @@ class FakeAnalytics:
             rows = [[d.isoformat()] + [1] * len(metrics) for d in days]
         elif dims == ["day", "creatorContentType"]:
             rows = [[end.isoformat(), "VIDEO_ON_DEMAND", 10, 120.0]]
-        elif dims == ["video", "creatorContentType"]:
-            rows = [["v1", "VIDEO_ON_DEMAND", 100], ["v2", "LIVE_STREAM", 50]]
         elif dims == ["elapsedVideoTimeRatio"]:
             rows = [[i / 100, 1 - i / 100, 0.5] for i in range(1, 101)]
         elif dims == ["insightTrafficSourceType"]:
@@ -84,6 +82,7 @@ def test_backfill_then_daily(tmp_path, monkeypatch):
                         refresh_days=7, display_tz="UTC")
     fake = FakeAnalytics()
     monkeypatch.setattr(pipeline, "build_clients", lambda s: (FakeData(), fake))
+    monkeypatch.setattr(pipeline.youtube, "is_short", lambda vid: False)
 
     pipeline.run(settings, "backfill")
     pipeline.run(settings, "daily")
