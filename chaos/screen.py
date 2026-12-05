@@ -40,14 +40,15 @@ class MaskWindow:
         self.visible = False
         self.shown_at = 0.0
 
-    def set(self, visible: bool, outline: bool = False, style: str = "solid", label: str = "") -> None:
+    def set(self, visible: bool, outline: bool = False, style: str = "solid", label: str = "",
+            caption: str = "") -> None:
         now = time.monotonic()
         if not visible:
             if self.visible:
                 win32.hide(self.hwnd)
                 self.visible = False
             return
-        want = (outline, style, label)
+        want = (outline, style, label, caption)
         if want != self.drawn:
             self.canvas.delete("all")
             _, _, w, h = self.box
@@ -57,7 +58,7 @@ class MaskWindow:
                 self.canvas.create_text(10, 10, anchor="nw", fill="#ff3355",
                                         font=("Consolas", -16, "bold"), text=f"DRY RUN · {label} · {style}")
             else:
-                DRAW.get(style, draw_black)(self.canvas, w, h)
+                DRAW.get(style, draw_panel)(self.canvas, w, h, label=label, caption=caption)
             self.drawn = want
         if not self.visible or now - self.shown_at >= 1.0:   # re-assert topmost once a second
             x, y, w, h = self.box
@@ -75,12 +76,12 @@ class MaskManager:
     def __init__(self, root: tk.Tk, regions: dict[str, Box]):
         self.windows = {name: MaskWindow(root, name, box) for name, box in regions.items()}
 
-    def apply(self, visible: dict[str, tuple[str, str]], outline: bool, focused: bool) -> None:
-        """visible: region → (effect name, style). Everything hides when the game isn't focused."""
+    def apply(self, visible: dict[str, tuple[str, str, str]], outline: bool, focused: bool) -> None:
+        """visible: region → (effect name, style, caption). ``focused`` False hides everything."""
         for name, win in self.windows.items():
             if focused and name in visible:
-                label, style = visible[name]
-                win.set(True, outline, style, label)
+                label, style, caption = visible[name]
+                win.set(True, outline, style, label, caption)
             else:
                 win.set(False)
 
@@ -96,7 +97,37 @@ class MaskManager:
 # ---- cover drawings ---------------------------------------------------------------------------
 # Keep these in step with web/masks.html, which draws the same thing for viewers.
 
-FONT = "Impact"
+FONT = "Impact"                  # replaced by the bundled Anton once Tk has loaded it (see use_brand_font)
+NAVY_TOP, NAVY_BOTTOM = (0x15, 0x16, 0x4a), (0x0b, 0x0c, 0x26)
+SUNSET = [(0xff, 0x2f, 0xa0), (0xff, 0x5f, 0x6d), (0xff, 0xb3, 0x47)]
+MUTED = "#b9bde8"
+
+
+def use_brand_font(root: tk.Tk) -> None:
+    """Use Anton (bundled, loaded privately on Windows) for cover text when Tk can see it."""
+    global FONT
+    from pathlib import Path
+    from tkinter import font as tkfont
+    win32.load_private_font(str(Path(__file__).parent / "web" / "fonts" / "Anton-Regular.ttf"))
+    if "Anton" in tkfont.families(root):
+        FONT = "Anton"
+
+
+def _hex(rgb) -> str:
+    r, g, b = (int(v) for v in rgb)
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def _mix(a, b, t: float):
+    return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
+
+
+def _fit(text: str, max_w: float, size: int, family: str | None = None, min_size: int = 10) -> int:
+    from tkinter import font as tkfont
+    family = family or FONT
+    while size > min_size and tkfont.Font(family=family, size=-size).measure(text) > max_w:
+        size -= 2
+    return size
 
 
 def _outlined(c: tk.Canvas, x: float, y: float, text: str, size: int, fill: str = "white", **kw) -> None:
@@ -105,22 +136,74 @@ def _outlined(c: tk.Canvas, x: float, y: float, text: str, size: int, fill: str 
     c.create_text(x, y, text=text, fill=fill, font=(FONT, -size), **kw)
 
 
-def draw_black(c: tk.Canvas, w: int, h: int) -> None:
+def _sunset_strip(c: tk.Canvas, x0: float, y0: float, x1: float, h: float) -> None:
+    steps = 48
+    for i in range(steps):
+        t = i / (steps - 1)
+        col = _mix(SUNSET[0], SUNSET[1], t * 2) if t < .5 else _mix(SUNSET[1], SUNSET[2], (t - .5) * 2)
+        c.create_rectangle(x0 + (x1 - x0) * i / steps, y0, x0 + (x1 - x0) * (i + 1) / steps + 1, y0 + h,
+                           fill=_hex(col), outline="")
+
+
+def _grid(c: tk.Canvas, w: float, h: float, top: float) -> None:
+    """Faint synthwave floor grid (the channel banner's wireframe) from ``top`` to the bottom."""
+    vx = w / 2
+    for i in range(-12, 13):                                   # lines converging on the horizon
+        c.create_line(vx + i * w * 0.02, top, vx + i * w * 0.16, h, fill="#2a2366", width=1)
+    y, gap = top, max(3.0, (h - top) * 0.04)
+    while y < h:                                               # rungs, further apart nearer the viewer
+        c.create_line(0, y, w, y, fill="#3a1f5c", width=1)
+        y += gap
+        gap *= 1.35
+
+
+def draw_black(c: tk.Canvas, w: int, h: int, **_) -> None:
     c.configure(bg="black")
 
 
-def draw_tunnel(c: tk.Canvas, w: int, h: int) -> None:
+def draw_panel(c: tk.Canvas, w: int, h: int, label: str = "", caption: str = "", **_) -> None:
+    """A cover in the overlay's style: navy, scanlines, sunset edge, faint grid, one dry line."""
+    bands = 32
+    for i in range(bands):
+        c.create_rectangle(0, h * i / bands, w, h * (i + 1) / bands + 1,
+                           fill=_hex(_mix(NAVY_TOP, NAVY_BOTTOM, i / (bands - 1))), outline="")
+    _grid(c, w, h, h * 0.70)
+    for y in range(0, h, 4):                                   # scanlines
+        c.create_line(0, y, w, y, fill="#1a1b50")
+    strip = max(4, int(min(w, h) * 0.035))
+    _sunset_strip(c, 0, 0, w, strip)
+    c.create_rectangle(1, 1, w - 2, h - 2, outline="black", width=3)
+    if label:
+        size = max(11, min(int(h * 0.09), 22))
+        c.create_text(max(10, w * 0.04), strip + size * 0.9, anchor="w", text=label, fill=MUTED,
+                      font=(FONT, -size))
+    if caption:
+        biggest = int(min(h * 0.22, w * 0.11, c.winfo_screenheight() * 0.05))   # subtle on big covers
+        size = _fit(caption, w * 0.84, biggest, min_size=12)
+        c.create_text(w / 2 + 3, h * 0.52 + 3, text=caption, fill="black", font=(FONT, -size))
+        c.create_text(w / 2, h * 0.52, text=caption, fill="white", font=(FONT, -size))
+
+
+def draw_tunnel(c: tk.Canvas, w: int, h: int, caption: str = "", **_) -> None:
     c.configure(bg="black")
     rx, ry = w * 0.24, h * 0.30
     c.create_oval(w / 2 - rx, h / 2 - ry, w / 2 + rx, h / 2 + ry, fill=KEY, outline=KEY)
+    if caption:
+        c.create_text(w / 2, h * 0.9, text=caption, fill=MUTED, font=(FONT, -max(14, int(h * 0.028))))
 
 
-def draw_letterbox(c: tk.Canvas, w: int, h: int) -> None:
+def draw_letterbox(c: tk.Canvas, w: int, h: int, caption: str = "", **_) -> None:
     c.configure(bg="black")
     c.create_rectangle(0, h * 0.24, w, h * 0.76, fill=KEY, outline=KEY)
+    top, _, bottom = caption.partition("|")
+    if top:
+        spaced = "   ".join(top)
+        c.create_text(w / 2, h * 0.12, text=spaced, fill=MUTED, font=(FONT, -max(12, int(h * 0.018))))
+    if bottom:
+        c.create_text(w / 2, h * 0.88, text=bottom, fill=MUTED, font=(FONT, -max(14, int(h * 0.026))))
 
 
-def draw_standby(c: tk.Canvas, w: int, h: int) -> None:
+def draw_standby(c: tk.Canvas, w: int, h: int, **_) -> None:
     """Old TV test card: colour bars + PLEASE STAND BY."""
     c.configure(bg="#101010")
     bars = ["#c0c0c0", "#c0c000", "#00c0c0", "#00c000", "#c000c0", "#c00000", "#0000c0"]
@@ -136,7 +219,7 @@ def draw_standby(c: tk.Canvas, w: int, h: int) -> None:
                   font=("Consolas", -max(14, int(h * 0.024))))
 
 
-def draw_buffering(c: tk.Canvas, w: int, h: int) -> None:
+def draw_buffering(c: tk.Canvas, w: int, h: int, **_) -> None:
     """A spinner that never finishes, stuck at 99%."""
     c.configure(bg="#0b0c26")
     cx, cy, r = w / 2, h * 0.40, h * 0.09
@@ -157,7 +240,7 @@ def draw_buffering(c: tk.Canvas, w: int, h: int) -> None:
                   font=("Consolas", -max(14, int(h * 0.024))))
 
 
-def draw_blink(c: tk.Canvas, w: int, h: int) -> None:
+def draw_blink(c: tk.Canvas, w: int, h: int, **_) -> None:
     """Two closed cartoon eyes. The captain blinked."""
     c.configure(bg="black")
     for cx in (w * 0.38, w * 0.62):
@@ -171,7 +254,7 @@ def draw_blink(c: tk.Canvas, w: int, h: int) -> None:
     _outlined(c, w / 2, h * 0.70, "*blink*", int(h * 0.06))
 
 
-def draw_splash(c: tk.Canvas, w: int, h: int) -> None:
+def draw_splash(c: tk.Canvas, w: int, h: int, **_) -> None:
     """A wave straight over the camera."""
     blues = ["#0a3d62", "#0c4f7a", "#1565a0", "#1e7fc4", "#3a9ad9", "#5fb3ea"]
     for i, col in enumerate(blues):
@@ -184,7 +267,7 @@ def draw_splash(c: tk.Canvas, w: int, h: int) -> None:
     _outlined(c, w / 2, h * 0.48, "SPLASH!", int(h * 0.16))
 
 
-DRAW = {"solid": draw_black, "black": draw_black, "tunnel": draw_tunnel, "letterbox": draw_letterbox,
+DRAW = {"solid": draw_panel, "black": draw_black, "tunnel": draw_tunnel, "letterbox": draw_letterbox,
         "standby": draw_standby, "buffering": draw_buffering, "blink": draw_blink, "splash": draw_splash}
 
 

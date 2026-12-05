@@ -190,6 +190,15 @@ Effects in the WoWS profile (`chaos/profiles/wows.toml`; durations, weights, key
 | Screen | NO MINIMAP (cover + M, +/- blocked), NO CROSSHAIR, TUNNEL VISION, LETTERBOX, HALF BLIND (random side), NO SCOREBOARD, NO HUD |
 | Gags | TECHNICAL DIFFICULTIES: 3-second gag screens at random (test card "PLEASE STAND BY", endless buffering at 99%, *blink*, SPLASH!) |
 
+Timings are tuned to be funny without wrecking the team: anything that can cost the battle (HOLD FIRE 10 s,
+NO CONSUMABLES 45 s, NO BRAKES, turn locks, blindness effects ~30 s) is short and rarer; mild ones (NO SCOREBOARD,
+NO FREE CAM, LETTERBOX, NO TARGET LOCK) last longer and come up more often. The default pace is **steady** (a roll
+every 2–4 min, max 2 at once); the control page has **light** (every 4–6 min, 1 at a time) and **chaotic**
+(every 1–2 min, durations ×0.75) presets.
+
+Covers are drawn in the overlay's style (navy panel, sunset edge, faint grid) with one dry line each, e.g. the
+minimap reads "map. not. included." and the HUD cover "gauges are a state of mind." Edit `caption` in the profile.
+
 Left/right turns can't be active together, nor NO BRAKES with CRUISE CONTROL. Calibrate `scoreboard` and `hud`
 as well as `minimap` and `crosshair`, since their default boxes are guesses.
 

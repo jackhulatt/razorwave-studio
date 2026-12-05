@@ -39,6 +39,7 @@ def console_line(event: dict) -> None:
                                   "stopped": "STOPPED (ready: press Start)"}[e["state"]],
         "reset": lambda: "reset: effects and cooldowns cleared, timer restarted",
         "settings_changed": lambda: "settings saved",
+        "preset": lambda: f"pace preset: {e['name']}",
         "settings_error": lambda: f"! {e['error']}",
     }.get(t)
     if text:
@@ -96,6 +97,8 @@ def run(profile_name: str = "wows", dry_run: bool = False, timer: bool | None = 
 
     root = tk.Tk()
     root.withdraw()
+    from .screen import use_brand_font
+    use_brand_font(root)
     used = {r for e in profile.effects.values() for r in e.regions}
     masks = MaskManager(root, {r: regions[r] for r in used})
 

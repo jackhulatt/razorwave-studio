@@ -34,6 +34,7 @@ class EffectDef:
     kind: str
     duration: float
     description: str = ""
+    caption: str = ""                  # dry one-liner drawn on the cover ("a|b": letterbox top|bottom)
     keys: frozenset[int] = frozenset()
     mouse: frozenset[str] = frozenset()
     regions: tuple[str, ...] = ()      # one is picked at random when the effect starts
@@ -140,7 +141,8 @@ def parse_profile(data: dict, source: str = "") -> Profile:
             raise ProfileError(f"{where}: gap_max must be >= gap_min")
         effects[eid] = EffectDef(
             id=eid, name=str(e.get("name", eid.upper())), kind=kind, duration=duration,
-            description=str(e.get("description", "")), keys=keys, mouse=mouse, regions=effect_regions,
+            description=str(e.get("description", "")), caption=str(e.get("caption", "")),
+            keys=keys, mouse=mouse, regions=effect_regions,
             style=style, gags=gags, excludes=frozenset(e.get("excludes", [])),
             cooldown=_num(e, "cooldown", default_cooldown, where), weight=_num(e, "weight", 1.0, where),
             pulse_seconds=_num(e, "pulse_seconds", 3, where, 0.2), gap_min=gap_min, gap_max=gap_max,

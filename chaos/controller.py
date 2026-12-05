@@ -192,6 +192,11 @@ class Controller:
             return
         if cmd == "settings-reset":
             self._apply_settings({}, replace_all=True)
+        elif cmd.startswith("preset/"):
+            name = cmd.split("/", 1)[1]
+            if name in settings_mod.PRESETS:
+                self._apply_settings(settings_mod.PRESETS[name])
+                eng.emit("preset", name=name)
         elif cmd == "start":
             self._start()
         elif cmd == "pause":
@@ -278,16 +283,16 @@ class Controller:
         self.filt.publish(keys, mouse, enforce)     # also feeds the watchdog
         return self.state()
 
-    def mask_labels(self) -> dict[str, tuple[str, str]]:
-        """Region → (effect name, style) for every cover that should be visible right now."""
+    def mask_labels(self) -> dict[str, tuple[str, str, str]]:
+        """Region → (effect name, style, caption) for every cover that should be visible right now."""
         if self.run_state == "paused":
             return {}
         now = self.engine.clock()
-        out: dict[str, tuple[str, str]] = {}
+        out: dict[str, tuple[str, str, str]] = {}
         for a in self.engine.active.values():
             style = a.style_at(now)
             if a.region and style:
-                out[a.region] = (a.effect.name, style)
+                out[a.region] = (a.effect.name, style, a.effect.caption)
         return out
 
     def state(self) -> dict:
@@ -295,7 +300,7 @@ class Controller:
         now = self.paused_at if frozen else self.engine.clock()
         snap = self.engine.snapshot(now)
         if self.run_state == "paused":
-            snap["masks"], snap["mask_styles"] = [], {}
+            snap["masks"], snap["mask_styles"], snap["mask_captions"], snap["mask_labels"] = [], {}, {}, {}
         vote = None
         if self.vote:
             v = self.vote

@@ -132,6 +132,14 @@ def foreground_process() -> str:
     return name
 
 
+def load_private_font(path: str) -> bool:
+    """Make a .ttf usable by this process only (no install, gone when the app exits)."""
+    try:
+        return ctypes.windll.gdi32.AddFontResourceExW(str(path), 0x10, 0) > 0   # FR_PRIVATE
+    except Exception:
+        return False
+
+
 # ---- click-through overlay windows --------------------------------------------------------
 
 def make_click_through(hwnd: int) -> None:

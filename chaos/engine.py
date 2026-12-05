@@ -205,6 +205,11 @@ class Engine:
                 out[a.region] = style
         return out
 
+    def mask_captions(self, now: float | None = None) -> dict[str, str]:
+        now = self.clock() if now is None else now
+        return {a.region: a.effect.caption for a in self.active.values()
+                if a.region and a.style_at(now) and a.effect.caption}
+
     def visible_masks(self, now: float | None = None) -> list[str]:
         return sorted(self.mask_styles(now))
 
@@ -221,4 +226,7 @@ class Engine:
             ],
             "masks": self.visible_masks(now),
             "mask_styles": self.mask_styles(now),
+            "mask_captions": self.mask_captions(now),
+            "mask_labels": {a.region: a.effect.name for a in self.active.values()
+                            if a.region and a.style_at(now)},
         }

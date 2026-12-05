@@ -17,9 +17,30 @@
   .mono { font-family: Consolas, monospace; color: #bbb; }
   .center { position: absolute; left: 0; right: 0; text-align: center; }
 
-  .s-solid, .s-black { background: #000; }
+  .s-black { background: #000; }
+  /* cover panel: navy, scanlines, sunset edge, faint grid, one dry line (same as chaos/screen.py) */
+  .s-solid { box-sizing: border-box; border: 3px solid #000;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 4px),
+                linear-gradient(#15164a, #0b0c26); }
+  .s-solid::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: max(4px, 3.5cqmin);
+    background: linear-gradient(90deg, #ff2fa0, #ff5f6d, #ffb347); z-index: 2; }
+  .s-solid .grid { position: absolute; left: -30%; right: -30%; bottom: 0; height: 30%;
+    background-image: linear-gradient(rgba(255,47,160,.35) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(45,226,255,.22) 1px, transparent 1px);
+    background-size: 40px 14px; transform: perspective(160px) rotateX(55deg); transform-origin: bottom;
+    -webkit-mask-image: linear-gradient(transparent, #000); mask-image: linear-gradient(transparent, #000); }
+  .s-solid .label { position: absolute; left: 4cqw; top: calc(max(4px, 3.5cqmin) + 2cqh);
+    font-family: "Anton", Impact, sans-serif; color: #b9bde8; font-size: clamp(11px, 9cqh, 22px); letter-spacing: .04em; }
+  .s-solid .cap { position: absolute; left: 0; right: 0; top: 52%; transform: translateY(-50%); text-align: center;
+    font-family: "Anton", Impact, sans-serif; color: #fff; white-space: nowrap; text-shadow: 3px 3px 0 #000; }
   .s-tunnel { background: radial-gradient(ellipse 24% 30% at 50% 50%, transparent 99%, #000 100%); }
+  .s-tunnel .cap { position: absolute; left: 0; right: 0; top: 88%; text-align: center; color: #b9bde8;
+    font: max(14px, 2.8cqh) "Anton", Impact, sans-serif; }
   .s-letterbox { background: linear-gradient(#000 24%, transparent 24%, transparent 76%, #000 76%); }
+  .s-letterbox .top, .s-letterbox .bottom { position: absolute; left: 0; right: 0; text-align: center; color: #b9bde8;
+    font-family: "Anton", Impact, sans-serif; }
+  .s-letterbox .top { top: 10.5%; font-size: max(12px, 1.8cqh); letter-spacing: 1.2em; }
+  .s-letterbox .bottom { top: 86%; font-size: max(14px, 2.6cqh); }
 
   .s-standby { background: #101010; }
   .s-standby .bars { position: absolute; inset: 0 0 33% 0; display: flex; }
@@ -69,6 +90,20 @@ const INNER = {
   blink: `<div class="eyes"><div class="eye"></div><div class="eye"></div></div><div class="out center">*blink*</div>`,
   splash: `<div class="drops"></div><div class="out center">SPLASH!</div>`,
 };
+const esc = t => String(t || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function cover(style, label, caption) {
+  if (style === "solid") return `<div class="grid"></div><div class="label">${esc(label)}</div><div class="cap"><span>${esc(caption)}</span></div>`;
+  if (style === "tunnel") return `<div class="cap">${esc(caption)}</div>`;
+  if (style === "letterbox") { const [t, b] = String(caption || "").split("|"); return `<div class="top">${esc(t)}</div><div class="bottom">${esc(b)}</div>`; }
+  return INNER[style] || "";
+}
+function fitCaption(el) {
+  const cap = el.querySelector(".s-solid .cap"), text = cap && cap.firstChild;
+  if (!text) return;
+  let size = Math.min(el.clientHeight * 0.22, el.clientWidth * 0.11, window.innerHeight * 0.05);
+  cap.style.fontSize = size + "px";
+  while (text.offsetWidth > el.clientWidth * 0.84 && size > 12) { size -= 2; cap.style.fontSize = size + "px"; }
+}
 const els = {};
 function apply(st) {
   const sw = st.screen?.[0] || 1920, sh = st.screen?.[1] || 1080;
@@ -81,8 +116,11 @@ function apply(st) {
     Object.assign(el.style, { left: x * kx + "px", top: y * ky + "px", width: w * kx + "px", height: h * ky + "px" });
     const style = styles[name];
     el.style.display = style ? "block" : "none";
-    if (style && el.dataset.style !== style) {
-      el.className = "mask s-" + style; el.innerHTML = INNER[style] || ""; el.dataset.style = style;
+    const caption = (st.mask_captions || {})[name] || "", label = (st.mask_labels || {})[name] || "";
+    const key = `${style}|${label}|${caption}`;
+    if (style && el.dataset.key !== key) {
+      el.className = "mask s-" + style; el.innerHTML = cover(style, label, caption); el.dataset.key = key;
+      requestAnimationFrame(() => fitCaption(el));
     }
   }
 }

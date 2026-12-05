@@ -25,7 +25,18 @@ LIMITS = {
     "timer.min_interval": (10, 1800), "timer.max_interval": (10, 1800),
     "spin_seconds": (1, 10), "max_concurrent": (1, 6), "cooldown": (0, 600),
     "chat.vote_seconds": (5, 120), "chat.min_voters": (1, 50),
-    "effect.duration": (3, 300), "effect.weight": (0, 5),
+    "effect.duration": (3, 300), "effect.weight": (0, 5), "duration_scale": (0.25, 2),
+}
+
+# Pace presets for the control page. They set the general fields and a duration multiplier, and keep
+# any per-effect changes. "steady" matches the WoWS profile's defaults.
+PRESETS = {
+    "light": {"timer": {"min_interval": 240, "max_interval": 360}, "max_concurrent": 1, "cooldown": 180,
+              "duration_scale": 1.0},
+    "steady": {"timer": {"min_interval": 120, "max_interval": 240}, "max_concurrent": 2, "cooldown": 120,
+               "duration_scale": 1.0},
+    "chaotic": {"timer": {"min_interval": 60, "max_interval": 120}, "max_concurrent": 2, "cooldown": 60,
+                "duration_scale": 0.75},
 }
 
 
@@ -57,7 +68,8 @@ def validate(raw: dict, profile: Profile) -> dict:
         hi = out["timer"].get("max_interval", profile.timer_max)
         if hi < lo:
             raise SettingsError("the longest time between rolls must be at least the shortest")
-    for k, integer in (("spin_seconds", False), ("max_concurrent", True), ("cooldown", False)):
+    for k, integer in (("spin_seconds", False), ("max_concurrent", True), ("cooldown", False),
+                       ("duration_scale", False)):
         if k in raw:
             out[k] = _num(raw[k], k, integer)
     if "chat" in raw:
@@ -98,11 +110,14 @@ def apply(profile: Profile, settings: dict) -> Profile:
     fireable by hand from the control page)."""
     effects = dict(profile.effects)
     cooldown = settings.get("cooldown")
+    scale = settings.get("duration_scale", 1.0)
     for eid, eff in profile.effects.items():
         o = settings.get("effects", {}).get(eid, {})
         new = eff
         if "duration" in o:
             new = replace(new, duration=min(o["duration"], profile.max_duration))
+        if scale != 1.0:
+            new = replace(new, duration=max(3.0, min(round(new.duration * scale), profile.max_duration)))
         if "weight" in o:
             new = replace(new, weight=o["weight"])
         if o.get("enabled") is False:
@@ -133,8 +148,12 @@ def describe(profile: Profile, base: Profile, settings: dict) -> dict:
         "max_concurrent": profile.max_concurrent,
         "cooldown": settings.get("cooldown", cooldowns.pop() if len(cooldowns) == 1 else None),
         "chat": {"vote_seconds": profile.chat.vote_seconds, "min_voters": profile.chat.min_voters},
+        "duration_scale": settings.get("duration_scale", 1.0),
+        "preset": active_preset(profile, settings),
+        "presets": list(PRESETS),
         "effects": [
             {"id": e.id, "name": e.name, "kind": e.kind, "duration": e.duration,
+             "base_duration": overrides.get(e.id, {}).get("duration", base.effects[e.id].duration),
              "weight": overrides.get(e.id, {}).get("weight", base.effects[e.id].weight),
              "enabled": overrides.get(e.id, {}).get("enabled", True),
              "default_duration": base.effects[e.id].duration, "default_weight": base.effects[e.id].weight}
@@ -143,6 +162,19 @@ def describe(profile: Profile, base: Profile, settings: dict) -> dict:
         "limits": {k: list(v) for k, v in LIMITS.items()},
         "overridden": bool(settings),
     }
+
+
+def active_preset(profile: Profile, settings: dict) -> str | None:
+    """Which preset the current general settings match, if any."""
+    cooldowns = {e.cooldown for e in profile.effects.values()}
+    current = {"timer": {"min_interval": profile.timer_min, "max_interval": profile.timer_max},
+               "max_concurrent": profile.max_concurrent,
+               "cooldown": cooldowns.pop() if len(cooldowns) == 1 else None,
+               "duration_scale": settings.get("duration_scale", 1.0)}
+    for name, preset in PRESETS.items():
+        if all(current[k] == v for k, v in preset.items()):
+            return name
+    return None
 
 
 def load(path: Path = SETTINGS_FILE) -> dict:

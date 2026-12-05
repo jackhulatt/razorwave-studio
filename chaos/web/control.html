@@ -76,6 +76,13 @@
 
 <h1>SETTINGS</h1>
 <div class="settings">
+  <div class="row" style="margin-bottom:12px">
+    <span class="note" style="margin:0 6px 0 0">PACE PRESET</span>
+    <button class="small preset" data-preset="light">LIGHT</button>
+    <button class="small preset" data-preset="steady">STEADY</button>
+    <button class="small preset" data-preset="chaotic">CHAOTIC</button>
+    <span class="note" id="presetNote" style="margin:0 0 0 6px"></span>
+  </div>
   <div class="fields">
     <label>Shortest time between rolls (s)<input type="number" id="s_tmin" data-key="timer.min_interval"></label>
     <label>Longest time between rolls (s)<input type="number" id="s_tmax" data-key="timer.max_interval"></label>
@@ -86,7 +93,7 @@
     <label>Voters needed for chat to decide<input type="number" id="s_voters" data-key="chat.min_voters"></label>
   </div>
   <table>
-    <thead><tr><th>On</th><th>Effect</th><th>Duration (s)</th><th>Odds (1 = normal, 0 = never)</th><th>Default</th></tr></thead>
+    <thead><tr><th>On</th><th>Effect</th><th>Duration (s)</th><th>Odds (1 = normal, 0 = never)</th><th>Default</th><th>Now</th></tr></thead>
     <tbody id="fxRows"></tbody>
   </table>
   <div class="row" style="margin-top:12px">
@@ -121,14 +128,17 @@ function fillForm(s) {
     tr.innerHTML = `<td><input type="checkbox" class="en"></td><td></td>
       <td><input type="number" class="dur" min="${s.limits["effect.duration"][0]}" max="${s.limits["effect.duration"][1]}"></td>
       <td><input type="number" class="wt" step="0.1" min="0" max="${s.limits["effect.weight"][1]}"></td>
-      <td class="dflt">${e.default_duration}s · ×${e.default_weight}</td>`;
+      <td class="dflt">${e.default_duration}s · ×${e.default_weight}</td><td class="dflt">${e.enabled ? e.duration + "s" : "off"}</td>`;
     tr.children[1].textContent = e.name;
     tr.querySelector(".en").checked = e.enabled;
-    tr.querySelector(".dur").value = e.duration;
+    tr.querySelector(".dur").value = e.base_duration;
     tr.querySelector(".wt").value = e.weight;
     tr.classList.toggle("off", !e.enabled);
     $("fxRows").appendChild(tr);
   }
+  document.querySelectorAll(".preset").forEach(b => b.classList.toggle("on", b.dataset.preset === s.preset));
+  $("presetNote").textContent = (s.preset ? "" : "custom · ") +
+    (s.duration_scale !== 1 ? `durations ×${s.duration_scale} (see Now)` : "");
   dirty = false;
 }
 document.addEventListener("input", ev => {
@@ -159,6 +169,9 @@ $("saveBtn").onclick = async () => {
   if (r.ok) { dirty = false; $("saveMsg").textContent = "saved ✓ (kept for next time)"; }
   else $("saveMsg").textContent = "not saved: " + (body.error || r.status);
 };
+document.querySelectorAll(".preset").forEach(b => b.onclick = () => {
+  post("preset/" + b.dataset.preset); dirty = false; $("saveMsg").textContent = `pace: ${b.dataset.preset}`;
+});
 $("revertBtn").onclick = () => { dirty = false; if (lastState) fillForm(lastState.settings); };
 $("defaultsBtn").onclick = () => { post("settings-reset"); dirty = false; $("saveMsg").textContent = "back to the profile defaults"; };
 

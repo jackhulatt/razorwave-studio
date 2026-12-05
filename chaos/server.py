@@ -26,7 +26,7 @@ PAGES = {"/": "overlay.html", "/overlay": "overlay.html", "/masks": "masks.html"
 PUSHED_EVENTS = {"spin_start", "spin_result", "spin_failed", "spin_cancelled", "effect_start",
                  "effect_end", "kill_switch", "timer_toggle", "dry_run_toggle", "focus_change",
                  "mode_change", "vote_start", "vote_end", "vote_cancelled", "chat_status", "effect_skipped",
-                 "session_state", "settings_changed", "reset"}
+                 "session_state", "settings_changed", "reset", "preset"}
 
 
 class OverlayHub:

@@ -134,7 +134,7 @@ def test_regions_fraction_defaults_and_calibration_override(profile, tmp_path):
 def test_effect_auto_expires(engine, clock):
     engine.activate("no_brakes", "test")
     assert "no_brakes" in engine.active
-    clock.advance(59.9)
+    clock.advance(engine.effects["no_brakes"].duration - 0.1)
     engine.tick()
     assert "no_brakes" in engine.active
     clock.advance(0.2)
@@ -150,7 +150,7 @@ def test_stacking_limit_duplicates_and_cooldown(engine, clock):
     assert engine.activate("no_minimap", "t") is None            # max_concurrent = 2
     engine.end("no_brakes", "manual")
     assert engine.activate("no_brakes", "t") is None            # cooling down
-    clock.advance(61)
+    clock.advance(engine.effects["no_brakes"].cooldown + 1)
     engine.tick()
     assert engine.activate("no_brakes", "t")
     reasons = [e["reason"] for e in engine.events if e["type"] == "effect_skipped"]
@@ -205,7 +205,7 @@ def test_snapshot_shape(engine, clock):
     engine.activate("no_brakes", "wheel")
     clock.advance(10)
     snap = engine.snapshot()
-    assert snap["active"][0]["remaining"] == pytest.approx(50)
+    assert snap["active"][0]["remaining"] == pytest.approx(engine.effects["no_brakes"].duration - 10)
     assert snap["active"][0]["source"] == "wheel"
 
 
@@ -414,7 +414,7 @@ def test_controller_kill_cancels_spin_and_clears(ctrl, clock):
     ctrl.command("effect/no_minimap")
     ctrl.command("spin")
     ctrl.step()
-    assert ctrl.mask_labels() == {"minimap": ("NO MINIMAP", "solid")}
+    assert ctrl.mask_labels() == {"minimap": ("NO MINIMAP", "solid", "map. not. included.")}
     ctrl.command("kill")
     ctrl.step()
     clock.advance(5)
@@ -551,7 +551,7 @@ def test_vote_below_threshold_falls_back_to_random(profile):
     v.cast("b", "2")
     assert not v.chat_decides
     assert v.decide(random.Random(0))[1] == "random"
-    weights = [0.6 if o.id == "hold_fire" else 1.0 for o in v.options]
+    weights = [o.weight for o in v.options]
     assert v.odds() == pytest.approx([w / sum(weights) for w in weights])
 
 
@@ -923,7 +923,7 @@ def test_live_settings_validate_apply_and_persist(ctrl, clock, tmp_path):
     assert eng.effects["no_zoom"].duration == 20 and eng.effects["no_zoom"].weight == 3
     assert ctrl.chat_settings.vote_seconds == 15 and ctrl.chat_settings.min_voters == 2
     fx = {e["id"]: e for e in state["settings"]["effects"]}
-    assert fx["hold_fire"]["enabled"] is False and fx["hold_fire"]["weight"] == 0.6   # odds kept
+    assert fx["hold_fire"]["enabled"] is False and fx["hold_fire"]["weight"] == 0.5   # odds kept
     saved = json.loads((tmp_path / "settings.json").read_text())
     assert saved["effects"]["no_zoom"] == {"duration": 20, "weight": 3}
     ctrl.command("effect/hold_fire")                       # disabled effects can still be fired by hand
@@ -935,7 +935,8 @@ def test_live_settings_validate_apply_and_persist(ctrl, clock, tmp_path):
         ctrl.update_settings({"effects": {"no_zoom": {"duration": 9999}}})
     ctrl.command("settings-reset")
     ctrl.step()
-    assert eng.effects["no_zoom"].duration == 60 and ctrl.settings == {}
+    assert eng.effects["no_zoom"].duration == ctrl.base_profile.effects["no_zoom"].duration
+    assert ctrl.settings == {}
 
 
 def test_saved_settings_load_on_start(profile, clock):
@@ -976,3 +977,38 @@ def test_settings_endpoint():
         assert json.loads(err.value.read())["error"] == "nope"
     finally:
         server.shutdown()
+
+
+
+def test_pace_presets(ctrl, clock):
+    from chaos import settings as sm
+    base = ctrl.base_profile.effects["no_free_cam"].duration
+    ctrl.command("preset/chaotic")
+    state = ctrl.step()
+    assert ctrl.timer.min_interval == 60 and ctrl.timer.max_interval == 120
+    assert ctrl.engine.effects["no_free_cam"].duration == round(base * 0.75)
+    assert state["settings"]["preset"] == "chaotic"
+    row = next(e for e in state["settings"]["effects"] if e["id"] == "no_free_cam")
+    assert row["base_duration"] == base                    # the table edits the unscaled value
+    ctrl.command("preset/light")
+    state = ctrl.step()
+    assert ctrl.engine.profile.max_concurrent == 1 and ctrl.engine.effects["no_free_cam"].duration == base
+    assert state["settings"]["preset"] == "light"
+    ctrl.command("preset/steady")
+    assert ctrl.step()["settings"]["preset"] == "steady"
+    assert sm.PRESETS["steady"]["timer"] == {"min_interval": ctrl.base_profile.timer_min,
+                                             "max_interval": ctrl.base_profile.timer_max}
+
+
+def test_harsh_effects_are_short_and_rare(profile):
+    fx = profile.effects
+    for harsh in ("hold_fire", "no_consumables", "no_crosshair", "half_blind", "tunnel_vision"):
+        assert fx[harsh].duration <= 45 and fx[harsh].weight < 1
+    for mild in ("no_scoreboard", "no_free_cam", "letterbox", "no_target_lock"):
+        assert fx[mild].weight > 1
+
+
+def test_every_cover_has_a_caption(profile):
+    for e in profile.effects.values():
+        if e.kind == "mask":
+            assert e.caption and e.caption == e.caption.strip()
