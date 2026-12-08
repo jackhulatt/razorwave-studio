@@ -1,13 +1,18 @@
 FROM python:3.12-slim
 
-ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+# Install exactly the versions in uv.lock, so the VPS runs the same DuckDB as your PC
+# (a database file copied between them must be readable by both).
+COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /usr/local/bin/uv
+ENV PYTHONUNBUFFERED=1 UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/opt/venv PATH=/opt/venv/bin:$PATH
 WORKDIR /app
 
-COPY pyproject.toml README.md ./
+COPY pyproject.toml uv.lock README.md ./
+RUN uv sync --frozen --no-dev --no-install-project
+
 COPY analytics ./analytics
 COPY wows ./wows
 COPY dashboard ./dashboard
-RUN pip install .
 
 # data/ and secrets/ are mounted as volumes (see docker-compose.yml)
 ENV RW_DATA_DIR=/app/data RW_SECRETS_DIR=/app/secrets
