@@ -83,6 +83,17 @@ def video_daily(client, video_id: str, start: date, end: date) -> pd.DataFrame:
                  filters=f"video=={video_id}", sort="day")
 
 
+def video_engaged_views(client, video_id: str, start: date, end: date) -> pd.DataFrame | None:
+    """Daily engaged views (views past the first few seconds). None if YouTube rejects it.
+
+    Kept apart from video_daily so a rejection can't break the main daily numbers. Engaged
+    views were not affected by YouTube's 2025-26 view-counting changes, so they compare
+    fairly across 27 Aug 2026 (when long-form views started counting from the first frame).
+    """
+    return try_query(client, start=start, end=end, dimensions=["day"], metrics=["engagedViews"],
+                     filters=f"video=={video_id}", sort="day")
+
+
 def video_retention(client, video_id: str, start: date, end: date) -> pd.DataFrame | None:
     return try_query(client, start=start, end=end, dimensions=["elapsedVideoTimeRatio"],
                      metrics=["audienceWatchRatio", "relativeRetentionPerformance"],
