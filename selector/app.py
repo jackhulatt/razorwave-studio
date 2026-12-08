@@ -118,8 +118,10 @@ class SelectorApp:
     def login_url(self) -> str:
         if not self.wg.application_id:
             raise ValueError("No Wargaming application ID in .env (WG_API_KEY)")
+        # "localhost", not "127.0.0.1": Wargaming's web firewall blocks sign-in links whose
+        # return address contains 127.0.0.1 ("Sorry, you have been blocked").
         return owned.login_url(self.wg.application_id, self.wg.region,
-                               f"http://127.0.0.1:{self.port}/auth/callback")
+                               f"http://localhost:{self.port}/auth/callback")
 
     def auth_callback(self, query: str) -> tuple[bool, str]:
         try:
