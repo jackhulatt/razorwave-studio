@@ -1,0 +1,39 @@
+# 08: Audience layer and chat bingo
+
+## Audience layer (shared by all modes)
+- **Input:** Streamer.bot WebSocket (localhost:8080), Twitch + YouTube chat, reusing `chaos/chat.py`. Commands are the cross-platform baseline (e.g. `!vote 2`, `!sabotage`, `!add <objective>`, `!bingo`); keep a small, discoverable set and document them for Jack's chat panel
+- **Votes:** reuse `chaos/vote.py` (one vote per person, minimum voters, else random)
+- **Every audience action has a fallback** (random choice, auto-play, timer) so nothing waits on chat
+- **Moderation:** suggestions (e.g. a nominated objective) queue on the dashboard for Jack/mods to approve; display names are filtered before they appear on stream; mods can hide a name
+- **Posting:** announcements via the Streamer.bot bot account (existing), never in preview/dry-run
+- **Later:** Twitch channel points and native polls; YouTube polls only if they can be automated
+
+## Chat bingo (viewers play along; hosted on the VPS)
+Build after Bingo works and the VPS deployment (analytics branch `brief-06-analytics-upkeep`, `docs/DEPLOY.md`) is live.
+
+### How it plays (proposed; confirm open questions with Jack)
+- A viewer types `!bingo` in Twitch or YouTube chat → the bot replies with a **personal link** (or they visit the site and enter their chat name). No accounts or logins
+- Their card has the **same objectives as Jack's current board**, shuffled into a different layout per viewer
+- **Marking is automatic** (recommended): when Jack/a mod ticks an objective, every viewer card with that square marks itself live
+- First viewer(s) to complete a line are announced on stream (overlay toast + chat message); "@name needs 1 square" moments; per-stream and all-time leaderboards
+- **Shoutouts and leaderboards only**, no prizes (no-gambling rule)
+- Optional "streamer squares" that Jack/mods tick (e.g. "gets detonated", "blames the team", "says 'unlucky'")
+- One viewer can play; with zero, nothing changes for Jack's game
+
+### Architecture
+- **Jack's PC stays the source of truth.** The local app **pushes** game events (game start + objective list, each tick, game end) **outbound** to the VPS over HTTPS with a shared secret. Nothing on the VPS can reach into the PC
+- **VPS service** (`chatbingo/` in the repo, new container in the existing compose setup): small Python web app, its **own SQLite DB** (no access to the analytics DuckDB or any other volume), SSE to viewer pages
+- **Public only via a reverse proxy with automatic HTTPS** (e.g. Caddy) on a subdomain Jack chooses; the analytics dashboard stays private behind the SSH tunnel
+- **Chat bridge**: Streamer.bot on the PC sees `!bingo`, the local app gets/creates the viewer's card on the VPS and posts the link back to chat
+- Viewer identity: platform + display name; each card link carries a random token so others can't claim it
+- Overlay widget on stream: players, closest to bingo, winners (the local app pulls a summary from the VPS)
+
+### Design
+- Same printed-card look as Jack's board (`03`, `reference/`), **mobile-first** (most viewers are on phones while watching): the 5×5 grid must be readable at phone width; header with the viewer's name, the game ("Random Ship Bingo · battle 4/10") and their status ("2 away from a line")
+
+### Safety and privacy
+- Store only platform, display name, card token and game history; delete game data after a set number of days (agree with Jack)
+- Rate-limit card creation; filter names; minimal container (no SSH keys, no other volumes, restart policy, capped logs)
+
+### Acceptance
+- A fake game pushed from the local app shows on a phone card in real time; `!bingo` returns a working link on both platforms; ticks mark viewer cards within a couple of seconds; winners are detected and announced; works with one viewer; the public service can't read anything else on the VPS
