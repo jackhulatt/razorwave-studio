@@ -29,10 +29,15 @@ class Settings:
     schedule_utc_hour: int
     refresh_days: int
     display_tz: str
+    comeback_date: str | None = None   # YYYY-MM-DD; None = detect from the upload history
 
     @property
     def db_path(self) -> Path:
         return self.data_dir / "razorwave.duckdb"
+
+    @property
+    def copy_db_path(self) -> Path:
+        return self.data_dir / "copy" / "razorwave.duckdb"
 
     @property
     def demo_db_path(self) -> Path:
@@ -58,4 +63,5 @@ def get_settings() -> Settings:
         schedule_utc_hour=int(os.getenv("RW_SCHEDULE_UTC_HOUR", "3")),
         refresh_days=int(os.getenv("RW_REFRESH_DAYS", "7")),
         display_tz=os.getenv("RW_DISPLAY_TZ", "Europe/London"),
+        comeback_date=os.getenv("RW_COMEBACK_DATE") or None,
     )

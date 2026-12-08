@@ -1,21 +1,31 @@
+# Deploy steps: docs/DEPLOY.md
+name: razorwave-studio
+
+x-common: &common
+  image: razorwave-studio:latest
+  env_file: .env
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}   # keep logs from filling the VPS disk
+
 services:
   pipeline:
+    <<: *common
     build: .
     command: python -m analytics schedule
-    env_file: .env
     volumes:
       - ./data:/app/data
       - ./secrets:/app/secrets
-    restart: unless-stopped
 
   dashboard:
-    build: .
+    <<: *common
     command: streamlit run dashboard/app.py --server.address=0.0.0.0 --server.port=8501 --server.headless=true
-    env_file: .env
+    depends_on: [pipeline]
     volumes:
       - ./data:/app/data:ro
     # Bound to localhost only: reach it through an SSH tunnel, never the open internet.
     #   ssh -L 8501:localhost:8501 you@your-vps   then open http://localhost:8501
+    # Change RW_DASHBOARD_PORT in .env if another app on the VPS already uses 8501.
     ports:
-      - "127.0.0.1:8501:8501"
-    restart: unless-stopped
+      - "127.0.0.1:${RW_DASHBOARD_PORT:-8501}:8501"

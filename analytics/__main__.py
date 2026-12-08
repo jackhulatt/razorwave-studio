@@ -3,10 +3,12 @@
   auth        One-time Google sign-in; writes secrets/token.json
   backfill    Pull full channel history (first run)
   daily       Refresh the recent window (what the scheduler runs)
-  schedule    Run `daily` (+ the Wargaming snapshot) every day at RW_SCHEDULE_UTC_HOUR
+  schedule    Every day at RW_SCHEDULE_UTC_HOUR: `daily`, the Wargaming snapshot, then `copy-db`
   reclassify  Re-apply format/game title rules without calling the API
+  reach-ids   Print the public long-form video IDs to request CTR for (docs/CTR-REFRESH.md)
   import-reach FILE  Load thumbnail impressions/CTR exported from Studio (JSON)
   export      Write all tables to data/exports/*.parquet
+  copy-db     Write a consistent copy to data/copy/razorwave.duckdb (the scheduler does this daily)
   demo        Build a database of synthetic data for trying the dashboard
   status      Show what's in the database
 """
@@ -43,6 +45,12 @@ def _schedule(settings) -> None:
             daily_snapshot()  # Wargaming per-ship stats; skipped if no WG key is set
         except Exception:
             log.exception("Wargaming snapshot failed")
+        try:
+            from .pipeline import copy_db
+
+            log.info("Database copy written to %s", copy_db(settings))
+        except Exception:
+            log.exception("Database copy failed")
 
 
 def _status(settings) -> None:
@@ -53,11 +61,16 @@ def _status(settings) -> None:
         print("No database yet. Run `backfill` (or `demo`).")
         return
     print(f"Database: {path}\n")
-    con = connect(path, read_only=True)
+    con = connect(path)  # not read-only, so older databases get the new columns first
+    engaged = con.execute("SELECT COUNT(DISTINCT video_id) FILTER (WHERE engaged_views IS NOT NULL), "
+                          "COUNT(DISTINCT video_id) FROM video_daily").fetchall()[0]
+    reach = con.execute("SELECT COUNT(*), MAX(imported_at) FROM video_reach").fetchall()[0]
     for table in ["channel_snapshots", "videos", "channel_daily", "channel_daily_by_type",
                   "video_daily", "video_retention", "video_traffic", "video_reach"]:
         n = con.execute(f"SELECT COUNT(*) FROM {table}").fetchall()[0][0]
         print(f"{table:24} {n:>8} rows")
+    print(f"\nEngaged views stored for {engaged[0]} of {engaged[1]} videos")
+    print(f"CTR/impressions for {reach[0]} videos, last imported {reach[1] or 'never'}")
     last = con.execute("SELECT * FROM pipeline_runs ORDER BY run_at DESC LIMIT 3").fetchall()
     print("\nLast runs:", *last, sep="\n  ")
 
@@ -66,7 +79,8 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="analytics", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["auth", "backfill", "daily", "schedule", "reclassify",
-                                            "export", "demo", "status", "import-reach"])
+                                            "export", "copy-db", "demo", "status", "reach-ids",
+                                            "import-reach"])
     parser.add_argument("file", nargs="?", help="input file for import-reach")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -84,6 +98,20 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "reclassify":
         from .pipeline import reclassify
         print(f"Reclassified {reclassify(settings)} videos")
+    elif args.command == "reach-ids":
+        import json
+
+        from .db import connect
+        con = connect(settings.db_path, read_only=True)
+        rows = con.execute("SELECT video_id, CAST(published_at AS DATE) FROM videos "
+                           "WHERE content_type = 'long' AND privacy = 'public' "
+                           "ORDER BY published_at").fetchall()
+        con.close()
+        start = str(rows[0][1]) if rows else None
+        ids = [r[0] for r in rows]
+        # vidIQ's thumbnail_ctr report takes up to 50 IDs per call
+        print(json.dumps({"startDate": start, "videoIds": ids,
+                          "batches": [ids[i:i + 50] for i in range(0, len(ids), 50)]}, indent=2))
     elif args.command == "import-reach":
         if not args.file:
             parser.error("import-reach needs a FILE")
@@ -92,6 +120,9 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "export":
         from .pipeline import export
         print("Exported:", ", ".join(export(settings)))
+    elif args.command == "copy-db":
+        from .pipeline import copy_db
+        print(f"Copy written to {copy_db(settings)}")
     elif args.command == "demo":
         from .demo import build_demo
         print(f"Demo database written to {build_demo(settings)}")

@@ -58,3 +58,44 @@ def test_video_summary_28_day_window():
     views_28d, lifetime = con.execute(
         "SELECT views_28d, views_lifetime FROM v_video_summary").fetchone()
     assert (views_28d, lifetime) == (28, 40)
+
+
+def test_old_databases_get_new_columns(tmp_path):
+    import duckdb
+
+    path = tmp_path / "old.duckdb"
+    old = duckdb.connect(str(path))
+    old.execute("""CREATE TABLE video_daily (video_id VARCHAR, day DATE, views BIGINT,
+        minutes_watched DOUBLE, avg_view_duration_s DOUBLE, avg_view_pct DOUBLE,
+        subs_gained BIGINT, subs_lost BIGINT, likes BIGINT, comments BIGINT, shares BIGINT,
+        PRIMARY KEY (video_id, day))""")
+    old.execute("CREATE TABLE video_reach (video_id VARCHAR PRIMARY KEY, impressions BIGINT, ctr DOUBLE)")
+    old.execute("INSERT INTO video_daily VALUES ('a', DATE '2026-01-01', 5, 1, 1, 1, 0, 0, 0, 0, 0)")
+    old.close()
+
+    con = connect(path)
+    cols = {r[0] for r in con.execute("DESCRIBE video_daily").fetchall()}
+    assert "engaged_views" in cols
+    assert con.execute("SELECT views, engaged_views FROM video_daily").fetchall() == [(5, None)]
+    upsert(con, "video_daily", pd.DataFrame([{"video_id": "a", "day": date(2026, 1, 1),
+                                              "engaged_views": 3}]))
+    # Upserting only engaged views keeps the other columns.
+    assert con.execute("SELECT views, engaged_views FROM video_daily").fetchall() == [(5, 3)]
+
+
+def test_connect_waits_for_the_writer(tmp_path):
+    import subprocess
+    import sys
+    import time
+
+    path = tmp_path / "db.duckdb"
+    connect(path).close()
+    script = (f"import duckdb, time; c = duckdb.connect({str(path)!r}); "
+              "print('ready', flush=True); time.sleep(3)")
+    holder = subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE, text=True)
+    assert holder.stdout.readline().strip() == "ready"
+    t0 = time.monotonic()
+    con = connect(path, lock_timeout_s=30)
+    assert time.monotonic() - t0 > 1  # it waited rather than failing
+    con.close()
+    holder.wait()

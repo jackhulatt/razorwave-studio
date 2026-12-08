@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import logging
+import time
 from pathlib import Path
 
 import duckdb
 import pandas as pd
+
+log = logging.getLogger(__name__)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS channel_snapshots (
@@ -42,6 +46,7 @@ CREATE TABLE IF NOT EXISTS video_daily (
     video_id VARCHAR, day DATE,
     views BIGINT, minutes_watched DOUBLE, avg_view_duration_s DOUBLE, avg_view_pct DOUBLE,
     subs_gained BIGINT, subs_lost BIGINT, likes BIGINT, comments BIGINT, shares BIGINT,
+    engaged_views BIGINT,                -- views past the first few seconds (comparable across 2026)
     PRIMARY KEY (video_id, day)
 );
 
@@ -59,12 +64,19 @@ CREATE TABLE IF NOT EXISTS video_traffic (
 
 CREATE TABLE IF NOT EXISTS video_reach (
     video_id VARCHAR PRIMARY KEY,
-    impressions BIGINT, ctr DOUBLE      -- ctr as a percentage, e.g. 4.2
+    impressions BIGINT, ctr DOUBLE,     -- ctr as a percentage, e.g. 4.2
+    imported_at TIMESTAMP               -- when the Studio/vidIQ export was loaded
 );
 
 CREATE TABLE IF NOT EXISTS pipeline_runs (
     run_at TIMESTAMP, mode VARCHAR, status VARCHAR, detail VARCHAR
 );
+"""
+
+# Columns added after the first release. Existing databases get them on the next connect.
+MIGRATIONS = """
+ALTER TABLE video_daily ADD COLUMN IF NOT EXISTS engaged_views BIGINT;
+ALTER TABLE video_reach ADD COLUMN IF NOT EXISTS imported_at TIMESTAMP;
 """
 
 VIEWS = """
@@ -76,6 +88,9 @@ WITH daily AS (
            SUM(d.views) AS views_lifetime,
            SUM(d.minutes_watched) / 60 AS watch_hours_lifetime,
            SUM(d.views) FILTER (WHERE d.day < CAST(v.published_at AS DATE) + 28) AS views_28d,
+           SUM(d.engaged_views) AS engaged_views_lifetime,
+           SUM(d.engaged_views) FILTER (WHERE d.day < CAST(v.published_at AS DATE) + 28)
+               AS engaged_views_28d,
            SUM(d.minutes_watched) FILTER (WHERE d.day < CAST(v.published_at AS DATE) + 28) / 60
                AS watch_hours_28d,
            SUM(d.subs_gained) - SUM(d.subs_lost) AS net_subs,
@@ -88,7 +103,7 @@ WITH daily AS (
 SELECT v.video_id, v.title, v.published_at, v.duration_s, v.content_type, v.format, v.game,
        v.privacy, v.view_count AS public_view_count,
        daily.* EXCLUDE (video_id),
-       r.impressions, r.ctr,
+       r.impressions, r.ctr, r.imported_at AS reach_imported_at,
        1000.0 * daily.net_subs / NULLIF(daily.views_lifetime, 0) AS subs_per_1k_views,
        date_diff('day', CAST(v.published_at AS DATE), current_date) AS age_days
 FROM videos v
@@ -124,12 +139,29 @@ FROM per_day;
 """
 
 
-def connect(path: Path | str, read_only: bool = False) -> duckdb.DuckDBPyConnection:
+def connect(path: Path | str, read_only: bool = False,
+            lock_timeout_s: float = 300) -> duckdb.DuckDBPyConnection:
+    """Open the database, waiting (up to lock_timeout_s) while another process holds the lock.
+
+    DuckDB lets one process write at a time. On the VPS the scheduler, the dashboard and
+    one-off commands (session-start...) share the file, so each opens it briefly and waits
+    its turn instead of failing.
+    """
     if str(path) != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect(str(path), read_only=read_only)
+    deadline = time.monotonic() + lock_timeout_s
+    while True:
+        try:
+            con = duckdb.connect(str(path), read_only=read_only)
+            break
+        except duckdb.IOException as e:
+            if "lock" not in str(e).lower() or time.monotonic() >= deadline:
+                raise
+            log.info("Database is busy (another process is writing); waiting...")
+            time.sleep(2)
     if not read_only:
         con.execute(SCHEMA)
+        con.execute(MIGRATIONS)
         con.execute(VIEWS)
     return con
 

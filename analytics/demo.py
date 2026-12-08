@@ -34,6 +34,7 @@ TEMPLATES = [
 FORMAT_BASE_VIEWS = {"idiots_guide": 1200, "buyers_guide": 400, "tier_list": 5000,
                      "crate_opening": 6000, "experiment": 1000, "stream": 60, "short": 2500,
                      "other": 500}
+VIEW_CHANGE = date(2026, 8, 27)
 TRAFFIC = ["YT_SEARCH", "SUBSCRIBER", "RELATED_VIDEO", "BROWSE", "SHORTS", "EXT_URL", "NOTIFICATION"]
 
 
@@ -74,8 +75,9 @@ def build_demo(settings: Settings, seed: int = 7) -> str:
         ctype = content_type(duration, was_live, None)
         fmt = video_format(title, ctype)
         vid = f"demo{i:03d}"
+        privacy = rng.choices(["public", "unlisted", "private"], [0.9, 0.06, 0.04])[0]
         videos.append(dict(video_id=vid, title=title, description="", published_at=published,
-                           duration_s=duration, was_live=was_live, privacy="public", tags="",
+                           duration_s=duration, was_live=was_live, privacy=privacy, tags="",
                            view_count=0, like_count=0, comment_count=0,
                            yt_content_type={"short": "SHORTS", "live": "LIVE_STREAM"}.get(
                                ctype, "VIDEO_ON_DEMAND"),
@@ -93,10 +95,15 @@ def build_demo(settings: Settings, seed: int = 7) -> str:
             v = int(base * (0.25 * math.exp(-age / 4) + 0.0015) * rng.uniform(0.6, 1.4))
             total += v
             mins = v * duration * avg_pct / 100 / 60
+            # Long-form views count from the first frame since 27 Aug 2026; engaged views don't.
+            engaged_share = 0.55 if (ctype != "short" and d >= VIEW_CHANGE) else 0.92
+            if ctype == "short":
+                engaged_share = 0.6
             daily.append(dict(video_id=vid, day=d, views=v, minutes_watched=mins,
                               avg_view_duration_s=duration * avg_pct / 100, avg_view_pct=avg_pct,
                               subs_gained=int(v * 0.004), subs_lost=int(v * 0.001),
-                              likes=int(v * 0.03), comments=int(v * 0.004), shares=int(v * 0.002)))
+                              likes=int(v * 0.03), comments=int(v * 0.004), shares=int(v * 0.002),
+                              engaged_views=int(v * engaged_share)))
             d += timedelta(days=1)
         videos[-1]["view_count"] = total
 
@@ -113,7 +120,8 @@ def build_demo(settings: Settings, seed: int = 7) -> str:
                                 minutes_watched=0.0))
         impressions = int(total * rng.uniform(12, 25))
         reach.append(dict(video_id=vid, impressions=impressions,
-                          ctr=round(100 * total / max(impressions, 1) * rng.uniform(0.5, 0.8), 2)))
+                          ctr=round(100 * total / max(impressions, 1) * rng.uniform(0.5, 0.8), 2),
+                          imported_at=datetime.now()))
 
     vdf, ddf = pd.DataFrame(videos), pd.DataFrame(daily)
     upsert(con, "videos", vdf)

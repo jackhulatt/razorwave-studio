@@ -9,7 +9,6 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import duckdb
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -23,6 +22,8 @@ from analytics.config import (  # noqa: E402
     YPP_WATCH_HOURS_365D,
     get_settings,
 )
+from analytics.db import connect  # noqa: E402
+from analytics.periods import VIEW_COUNT_CHANGE, comeback_date  # noqa: E402
 
 # Categorical slots in fixed order (validated palette). A format keeps its colour everywhere.
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
@@ -35,17 +36,26 @@ st.set_page_config(page_title="Razorwave Studio", layout="wide")
 settings = get_settings()
 
 
-@st.cache_resource
-def get_con(path: str):
-    return duckdb.connect(path, read_only=True)
+def read(path: Path, sql: str) -> pd.DataFrame:
+    """Open, query, close. The pipeline needs the file to itself while it writes, so the
+    dashboard never holds a connection open; during a daily run it waits briefly."""
+    try:
+        con = connect(path, read_only=True, lock_timeout_s=30)
+    except Exception as e:
+        if "lock" in str(e).lower():
+            st.warning("The pipeline is updating the database right now. Refresh in a minute.")
+            st.stop()
+        raise
+    try:
+        return con.execute(sql).df()
+    finally:
+        con.close()
 
 
+@st.cache_data(ttl=600)
 def db_path() -> tuple[Path, bool]:
-    if settings.db_path.exists():
-        with duckdb.connect(str(settings.db_path), read_only=True) as c:
-            has_videos = c.execute("SELECT COUNT(*) FROM videos").fetchall()[0][0] > 0
-        if has_videos:
-            return settings.db_path, False
+    if settings.db_path.exists() and read(settings.db_path, "SELECT COUNT(*) AS n FROM videos")["n"][0]:
+        return settings.db_path, False
     return settings.demo_db_path, True
 
 
@@ -54,12 +64,11 @@ if not path.exists():
     st.error("No database found. Run `python -m analytics backfill` "
              "(or `python -m analytics demo` for synthetic data).")
     st.stop()
-con = get_con(str(path))
 
 
 @st.cache_data(ttl=600)
 def q(sql: str) -> pd.DataFrame:
-    return con.execute(sql).df()
+    return read(path, sql)
 
 
 def style(fig: go.Figure, height: int = 380) -> go.Figure:
@@ -78,6 +87,43 @@ def fmt_time(seconds: float) -> str:
 videos = q("SELECT * FROM v_video_summary")
 videos["format_label"] = videos["format"].map(FORMAT_LABELS).fillna("Other")
 videos["published_at"] = pd.to_datetime(videos["published_at"])
+has_engaged = videos["engaged_views_lifetime"].notna().any()
+
+# ---------------------------------------------------------------- sidebar filters
+st.sidebar.header("Compare videos on")
+metric_choice = st.sidebar.radio(
+    "Metric", ["Engaged views", "Views"], index=0 if has_engaged else 1, label_visibility="collapsed",
+    help="Since 27 Aug 2026 YouTube counts long-form views from the first frame (about 1.7-1.9x "
+         "more than before). Engaged views (past the first few seconds) aren't affected, so they "
+         "compare old and new videos fairly.")
+if metric_choice == "Engaged views" and not has_engaged:
+    st.sidebar.caption("No engaged views stored yet: showing views. The next daily run "
+                       "backfills them.")
+    metric_choice = "Views"
+M28 = "engaged_views_28d" if metric_choice == "Engaged views" else "views_28d"
+M_LABEL = metric_choice.lower()
+
+st.sidebar.header("Videos")
+comeback = comeback_date(videos, settings.comeback_date)
+periods = {"All time": None}
+if comeback:
+    periods[f"Since the comeback ({comeback:%d %b %Y})"] = comeback
+periods[f"Since the view-count change ({VIEW_COUNT_CHANGE:%d %b %Y})"] = VIEW_COUNT_CHANGE
+periods["Custom date"] = "custom"
+period = st.sidebar.selectbox("Published", list(periods))
+since = periods[period]
+if since == "custom":
+    since = st.sidebar.date_input("Published since", value=videos["published_at"].min().date())
+if comeback and not settings.comeback_date:
+    st.sidebar.caption("Comeback = first WoWS upload after the longest break. Set "
+                       "RW_COMEBACK_DATE in .env to change it.")
+include_hidden = st.sidebar.checkbox(
+    "Include unlisted and private videos", value=False,
+    help="Off by default: unlisted and private videos get little or no traffic, so they drag "
+         "format and timing comparisons down.")
+
+in_period = videos if since is None else videos[videos["published_at"].dt.date >= since]
+compare = in_period if include_hidden else in_period[in_period["privacy"].fillna("public") == "public"]
 
 # ---------------------------------------------------------------- header
 st.title("Razorwave Studio")
@@ -132,32 +178,37 @@ with tab_money:
 
 # ---------------------------------------------------------------- formats
 with tab_formats:
-    f1, f2 = st.columns([2, 1])
-    games = f1.multiselect("Game", sorted(videos["game"].dropna().unique()),
-                           default=sorted(videos["game"].dropna().unique()))
-    since = f2.date_input("Published since", value=videos["published_at"].min().date())
-    v = videos[videos["game"].isin(games) & (videos["published_at"].dt.date >= since)]
+    all_games = sorted(videos["game"].dropna().unique())
+    games = st.multiselect("Game", all_games, default=all_games)
+    v = compare[compare["game"].isin(games)]
     mature = v[v["age_days"] >= 28]
     order = [FORMAT_LABELS[f] for f in FORMATS if FORMAT_LABELS[f] in set(v["format_label"])]
 
     summary = (mature.groupby("format_label")
-               .agg(videos=("video_id", "count"), median_views_28d=("views_28d", "median"),
+               .agg(videos=("video_id", "count"),
+                    median_engaged_28d=("engaged_views_28d", "median"),
+                    median_views_28d=("views_28d", "median"),
                     median_view_pct=("avg_view_pct", "median"), median_ctr=("ctr", "median"),
+                    median_impressions=("impressions", "median"),
                     subs_per_1k=("subs_per_1k_views", "median"),
                     watch_hours=("watch_hours_lifetime", "sum"))
                .reindex(order).dropna(how="all").reset_index())
 
-    st.markdown("Compared on **views in the first 28 days**, so old and new videos are on equal "
-                "terms. Videos under 28 days old are left out of this tab.")
-    fig = px.strip(mature, x="format_label", y="views_28d", color="format_label",
+    st.markdown(f"Compared on **{M_LABEL} in the first 28 days**, so old and new videos are on "
+                "equal terms. Videos under 28 days old are left out of this tab.")
+    st.caption(f"{len(mature)} videos ({period}"
+               f"{', public only' if not include_hidden else ''}). Change the filters in the sidebar.")
+    med_col = "median_engaged_28d" if M28 == "engaged_views_28d" else "median_views_28d"
+    fig = px.strip(mature, x="format_label", y=M28, color="format_label",
                    color_discrete_map=FORMAT_COLOURS, category_orders={"format_label": order},
                    hover_name="title", log_y=True,
-                   labels={"format_label": "", "views_28d": "Views in first 28 days (log)"},
+                   labels={"format_label": "", M28: f"{metric_choice} in first 28 days (log)"},
                    title="Every video, by format")
     fig.update_traces(marker=dict(size=9, line=dict(width=1, color="white")),
-                      hovertemplate="%{hovertext}<br>%{y:,.0f} views in 28 days<extra></extra>")
-    medians = summary.dropna(subset=["median_views_28d"])
-    fig.add_scatter(x=medians["format_label"], y=medians["median_views_28d"], mode="markers",
+                      hovertemplate="%{hovertext}<br>%{y:,.0f} " + M_LABEL
+                                    + " in 28 days<extra></extra>")
+    medians = summary.dropna(subset=[med_col])
+    fig.add_scatter(x=medians["format_label"], y=medians[med_col], mode="markers",
                     marker=dict(symbol="line-ew", size=36, line=dict(width=3, color="#191919")),
                     name="Median", hovertemplate="Median %{y:,.0f}<extra></extra>")
     fig.update_layout(showlegend=False)
@@ -166,12 +217,35 @@ with tab_formats:
     st.dataframe(summary, hide_index=True, width="stretch", column_config={
         "format_label": "Format",
         "videos": st.column_config.NumberColumn("Videos"),
+        "median_engaged_28d": st.column_config.NumberColumn("Median engaged views (28d)",
+                                                            format="%,d"),
         "median_views_28d": st.column_config.NumberColumn("Median views (28d)", format="%,d"),
         "median_view_pct": st.column_config.NumberColumn("Median avg % viewed", format="%.0f%%"),
         "median_ctr": st.column_config.NumberColumn("Median CTR", format="%.1f%%"),
+        "median_impressions": st.column_config.NumberColumn("Median impressions", format="%,d"),
         "subs_per_1k": st.column_config.NumberColumn("Net subs per 1k views", format="%.1f"),
         "watch_hours": st.column_config.NumberColumn("Total watch hours", format="%,d"),
     })
+
+    reach = v.dropna(subset=["ctr"])
+    if reach.empty:
+        st.info("No CTR data yet. Load a Studio/vidIQ export with `python -m analytics import-reach "
+                "FILE` (see docs/CTR-REFRESH.md).")
+    else:
+        imported = pd.to_datetime(reach["reach_imported_at"]).max()
+        st.caption(f"CTR and impressions are lifetime figures from the export loaded "
+                   f"{imported:%d %b %Y}" if pd.notna(imported) else "CTR and impressions are "
+                   "lifetime figures from the last Studio export")
+        fig = px.scatter(reach, x="impressions", y="ctr", color="format_label", hover_name="title",
+                         color_discrete_map=FORMAT_COLOURS, log_x=True,
+                         category_orders={"format_label": order},
+                         labels={"impressions": "Thumbnail impressions (log)", "ctr": "CTR (%)",
+                                 "format_label": "Format"},
+                         title="Click-through rate vs impressions")
+        fig.update_traces(marker=dict(size=9, line=dict(width=1, color="white")),
+                          hovertemplate="%{hovertext}<br>%{x:,.0f} impressions, "
+                                        "%{y:.1f}% CTR<extra></extra>")
+        st.plotly_chart(style(fig, 380), width="stretch")
 
     traffic = q("SELECT * FROM video_traffic")
     if not traffic.empty and not v.empty:
@@ -198,7 +272,7 @@ with tab_timing:
                           settings.display_tz) if settings.display_tz in
                       ["Europe/London", "Asia/Taipei", "America/New_York", "UTC"] else 0)
     kinds = c2.multiselect("Content", ["long", "short", "live"], default=["long"])
-    tv = videos[(videos["age_days"] >= 28) & videos["content_type"].isin(kinds)].copy()
+    tv = compare[(compare["age_days"] >= 28) & compare["content_type"].isin(kinds)].copy()
     local = tv["published_at"].dt.tz_localize("UTC").dt.tz_convert(tz)
     tv["weekday"] = pd.Categorical(local.dt.day_name().str[:3], WEEKDAYS, ordered=True)
     tv["slot"] = (local.dt.hour // 4 * 4).map(lambda h: f"{h:02d}:00–{h + 4:02d}:00")
@@ -209,24 +283,25 @@ with tab_timing:
         st.caption(f"{len(tv)} videos. With this few uploads, treat differences as hints, "
                    "not proof: check the video count behind each cell.")
         grid = tv.groupby(["slot", "weekday"], observed=False).agg(
-            median=("views_28d", "median"), n=("video_id", "count")).reset_index()
+            median=(M28, "median"), n=("video_id", "count")).reset_index()
         pivot = grid.pivot(index="slot", columns="weekday", values="median")
         counts = grid.pivot(index="slot", columns="weekday", values="n")
         fig = go.Figure(go.Heatmap(
             z=pivot.values, x=pivot.columns.astype(str), y=pivot.index, colorscale=SEQ_BLUE,
-            customdata=counts.values, xgap=2, ygap=2, colorbar=dict(title="Median views"),
-            hovertemplate="%{x} %{y}<br>Median %{z:,.0f} views in 28 days"
+            customdata=counts.values, xgap=2, ygap=2, colorbar=dict(title=f"Median {M_LABEL}"),
+            hovertemplate="%{x} %{y}<br>Median %{z:,.0f} " + M_LABEL + " in 28 days"
                           "<br>%{customdata} videos<extra></extra>"))
-        fig.update_layout(title=f"Median 28-day views by upload slot ({tz})")
+        fig.update_layout(title=f"Median 28-day {M_LABEL} by upload slot ({tz})")
         st.plotly_chart(style(fig, 360), width="stretch")
 
         by_day = tv.groupby("weekday", observed=False).agg(
-            median=("views_28d", "median"), n=("video_id", "count")).reset_index()
+            median=(M28, "median"), n=("video_id", "count")).reset_index()
         fig = px.bar(by_day, x="weekday", y="median", text="n",
-                     labels={"weekday": "", "median": "Median views (28d)"},
+                     labels={"weekday": "", "median": f"Median {M_LABEL} (28d)"},
                      title="By weekday (label = number of videos)")
         fig.update_traces(marker_color=SERIES[0], texttemplate="n=%{text}", textposition="outside",
-                          hovertemplate="%{x}: median %{y:,.0f} views, %{text} videos<extra></extra>")
+                          hovertemplate="%{x}: median %{y:,.0f} " + M_LABEL
+                                        + ", %{text} videos<extra></extra>")
         st.plotly_chart(style(fig, 320), width="stretch")
 
 # ---------------------------------------------------------------- retention
@@ -297,14 +372,28 @@ with tab_retention:
 
 # ---------------------------------------------------------------- table
 with tab_table:
-    cols = ["title", "published_at", "format_label", "game", "content_type", "views_28d",
-            "views_lifetime", "watch_hours_lifetime", "avg_view_pct", "ctr", "impressions",
-            "net_subs", "subs_per_1k_views"]
-    table = videos[cols].sort_values("published_at", ascending=False)
+    st.caption(f"{len(in_period)} videos ({period}), including unlisted and private.")
+    cols = ["title", "published_at", "privacy", "format_label", "game", "content_type",
+            "engaged_views_28d", "views_28d", "engaged_views_lifetime", "views_lifetime",
+            "watch_hours_lifetime", "avg_view_pct", "impressions", "ctr", "net_subs",
+            "subs_per_1k_views"]
+    table = in_period[cols].sort_values("published_at", ascending=False)
     st.dataframe(table, hide_index=True, width="stretch", column_config={
+        "title": "Title",
         "published_at": st.column_config.DatetimeColumn("Published", format="YYYY-MM-DD"),
-        "avg_view_pct": st.column_config.NumberColumn("Avg % viewed", format="%.0f%%"),
-        "ctr": st.column_config.NumberColumn("CTR", format="%.1f%%"),
+        "privacy": "Privacy",
+        "format_label": "Format",
+        "game": "Game",
+        "content_type": "Type",
+        "engaged_views_28d": st.column_config.NumberColumn("Engaged views (28d)", format="%,d"),
+        "views_28d": st.column_config.NumberColumn("Views (28d)", format="%,d"),
+        "engaged_views_lifetime": st.column_config.NumberColumn("Engaged views", format="%,d"),
+        "views_lifetime": st.column_config.NumberColumn("Views", format="%,d"),
         "watch_hours_lifetime": st.column_config.NumberColumn("Watch hours", format="%,d"),
+        "avg_view_pct": st.column_config.NumberColumn("Avg % viewed", format="%.0f%%"),
+        "impressions": st.column_config.NumberColumn("Impressions", format="%,d"),
+        "ctr": st.column_config.NumberColumn("CTR", format="%.1f%%"),
+        "net_subs": st.column_config.NumberColumn("Net subs", format="%,d"),
+        "subs_per_1k_views": st.column_config.NumberColumn("Net subs per 1k views", format="%.1f"),
     })
     st.download_button("Download CSV", table.to_csv(index=False), "razorwave_videos.csv")

@@ -34,11 +34,14 @@ flowchart LR
 | `analytics/reports.py` | Analytics API queries (daily metrics, retention, traffic, CTR) |
 | `analytics/classify.py` | Title rules that tag each video's format and game |
 | `analytics/db.py` | DuckDB schema, upserts and the analysis views |
-| `analytics/pipeline.py` | `backfill` and `daily` jobs, reclassify, Parquet export |
+| `analytics/pipeline.py` | `backfill` and `daily` jobs, reclassify, Parquet export, `copy-db`, `import-reach` |
+| `analytics/periods.py` | The comeback date and the view-count change date, for dashboard filters |
 | `analytics/demo.py` | Synthetic data so the dashboard runs without API access |
 | `wows/` | World of Warships data from the Wargaming API: ships, stat cards, account snapshots, stream-session diffs |
 | `chaos/` | Chaos engine (prototype): restriction effects for streams, solo triggers, OBS overlay, event log |
 | `dashboard/app.py` | Streamlit dashboard |
+| `scripts/vps.ps1` | Run things on the VPS from Windows: sessions, dashboard tunnel, pull-data |
+| `docs/` | [Deploying to the VPS](docs/DEPLOY.md), [the monthly CTR refresh](docs/CTR-REFRESH.md) |
 | `tests/` | Unit tests plus an end-to-end run against fake Google clients |
 
 ## Setup
@@ -66,30 +69,25 @@ uv run streamlit run dashboard/app.py
 No credentials yet? `uv run python -m analytics demo` builds a synthetic database, and the
 dashboard shows it with a "demo data" banner.
 
-Other commands: `daily`, `status`, `export`, `reclassify` (`python -m analytics --help`).
+Other commands: `daily`, `status`, `export`, `copy-db`, `reclassify`, `reach-ids`,
+`import-reach FILE` (`python -m analytics --help`).
 
 ### 3. Deploy to the VPS
 
-```bash
-# on the VPS
-git clone https://github.com/<you>/razorwave-studio.git && cd razorwave-studio
-mkdir -p secrets data && cp .env.example .env
-# from your PC: copy the token created by `auth`
-scp secrets/client_secret.json secrets/token.json you@vps:~/razorwave-studio/secrets/
-# then, on the VPS
-docker compose run --rm pipeline python -m analytics backfill
-docker compose up -d --build
-```
+Step-by-step instructions, including copying the database up and back: **[docs/DEPLOY.md](docs/DEPLOY.md)**.
+In short: clone on the VPS, copy `.env`, `secrets/` and `data/razorwave.duckdb` up, then
+`docker compose up -d --build`.
 
-The `pipeline` service refreshes daily at `RW_SCHEDULE_UTC_HOUR` (default 03:00 UTC, 11:00
-Taipei). The dashboard is bound to the VPS's localhost only; open it through an SSH tunnel:
-
-```bash
-ssh -L 8501:localhost:8501 you@vps   # then browse to http://localhost:8501
-```
-
-To analyse the data elsewhere (or share it with Claude), run
-`docker compose run --rm pipeline python -m analytics export` and copy `data/exports/*.parquet`.
+- The `pipeline` container runs `daily` at `RW_SCHEDULE_UTC_HOUR` (default 03:00 UTC, 11:00
+  Taipei), then the Wargaming snapshot, then `copy-db`.
+- The dashboard is bound to the VPS's localhost. Open it with `.\scripts\vps.ps1 dashboard` (an
+  SSH tunnel).
+- `scripts/vps.ps1` runs stream sessions, ship cards, `pull-data` (the latest database to
+  `data\vps\`), `import-reach`, `status`, `logs` and `update` from your PC.
+- The images install the exact versions in `uv.lock`, so the VPS and your PC can read each other's
+  DuckDB files.
+- The scheduler, the dashboard and one-off commands share one DuckDB file. Each one opens it
+  briefly and waits if another process is writing.
 
 ## World of Warships data (`wows/`)
 
@@ -130,9 +128,21 @@ Things to know:
   deleted. Studio's Earn tab is the official figure.
 - **Formats come from title rules** in `analytics/classify.py`. When a new series starts, add a
   rule there and run `python -m analytics reclassify`.
-- **CTR and impressions** aren't available from the Analytics API for this channel. Export them
-  from YouTube Studio (for example through vidIQ) as JSON and load them with
-  `python -m analytics import-reach data/reach.json`.
+- **Engaged views vs views.** Since 27 Aug 2026 YouTube counts long-form views from the first
+  frame (about 1.7-1.9x more than before). `video_daily.engaged_views` (views past the first few
+  seconds) isn't affected, so the dashboard compares formats and upload slots on **engaged views
+  in the first 28 days** by default; views stay one click away in the sidebar. Databases from
+  before this change are backfilled automatically: the next `daily` run fetches each video's full
+  engaged-view history once. If YouTube ever rejects the metric, the run logs a warning, carries
+  on without it, and the dashboard falls back to views.
+- **CTR and impressions** aren't available from the Analytics API for this channel. They come
+  from YouTube Studio through vidIQ about once a month and are loaded with `import-reach`: see
+  [docs/CTR-REFRESH.md](docs/CTR-REFRESH.md).
+- **Dashboard filters** (sidebar): the period (all time, since the comeback, since the
+  view-count change, or a custom date) and whether unlisted and private videos count in the
+  Formats and Upload timing comparisons (off by default). "The comeback" is the first WoWS upload
+  after the longest break between WoWS uploads; set `RW_COMEBACK_DATE=YYYY-MM-DD` in `.env` to
+  pin it.
 - YouTube revises the last few days of numbers, so the daily job re-fetches the last
   `RW_REFRESH_DAYS` (default 7). Retention and traffic are refreshed daily for videos under
   60 days old and for everything on Mondays.
