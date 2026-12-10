@@ -14,7 +14,7 @@ import urllib.request
 import pytest
 
 from chaos.config import load_profile
-from live.app import LIVE_HOTKEYS, LiveApp, live_hotkeys
+from live.app import LIVE_HOTKEYS, LiveApp, live_hotkeys, summarise_game
 from live.content import CONTENT_DIR, POOLS, ContentError, chaos_effect_info, load_content
 from live.feed import Feed
 from live.server import start_server
@@ -203,6 +203,33 @@ def test_app_new_game_archives_the_old_one(make_app):
     assert len(app.store.history()) == 1
 
 
+def test_last_stream_appears_once_a_game_is_archived(make_app):
+    app = make_app()
+    assert app.state()["last_stream"] is None
+    for outcome in ("win", "loss", "win"):
+        drive(app, "battle_start")
+        drive(app, "battle_end")
+        drive(app, "result", {"outcome": outcome})
+    drive(app, "new_game", {"mode": "freeplay", "options": {}})
+    last = app.state()["last_stream"]
+    assert (last["played"], last["wins"], last["outcomes"]) == (3, 2, ["win", "loss", "win"])
+
+
+def test_summarise_game_skips_games_without_results():
+    games = [
+        {"battles": [{"n": 1}]},                                   # newest, but nothing finished
+        {"ended": "2026-12-09T22:00:00", "mode_name": "Free play", "battles": [
+            {"outcome": "win", "ship": {"name": "Bayard"}},
+            {"outcome": "loss", "ship": {"name": "Smolensk"}},
+            {"outcome": "win", "ship": {"name": "Smolensk"}},
+            {"n": 4}]},                                              # not saved yet: left out
+    ]
+    s = summarise_game(games)
+    assert s["date"] == "2026-12-09T22:00:00"
+    assert (s["played"], s["wins"], s["most_played"], s["most_played_count"]) == (3, 2, "Smolensk", 2)
+    assert summarise_game([]) is None
+
+
 def test_app_rejects_bad_commands(make_app):
     app = make_app()
     with pytest.raises(SessionError):
@@ -213,11 +240,12 @@ def test_app_rejects_bad_commands(make_app):
 
 def test_app_settings_are_checked_and_saved(make_app):
     app = make_app()
-    drive(app, "settings", {"layout": {"battle": {"widget": {"x": 100, "y": 50}}}, "hud": "flat"})
-    assert app.settings["layout"]["battle"]["widget"]["x"] == 100
+    drive(app, "settings", {"hud": "synthwave", "topic": {"mode": "text", "text": "Ranked grind"}})
     saved = json.loads(app.store.settings_path.read_text())
-    assert saved["hud"] == "flat" and saved["layout"]["battle"]["widget"]["y"] == 50
-    assert app.state()["settings"]["layout"]["between"]["framed"] is True
+    assert saved["hud"] == "synthwave" and saved["topic"]["text"] == "Ranked grind"
+    assert app.state()["sources"][0]["name"] == "background"
+    with pytest.raises(ValueError):
+        drive(app, "settings", {"layout": {}})                # placed in OBS now
     with pytest.raises(ValueError):
         drive(app, "settings", {"hud": "neon"})
     with pytest.raises(ValueError):
@@ -501,6 +529,31 @@ def test_feed_serves_many_pages_at_once(served):
             c.close()
 
 
+def test_feed_websocket_serves_every_overlay_source(served):
+    """One OBS source per overlay element: a dozen pages on the WebSocket feed at once, each getting
+    the current state first and then what changes."""
+    from websockets.sync.client import connect
+    app, base = served
+    url = base.replace("http://", "ws://") + "/feed"
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        conns = [stack.enter_context(connect(url, open_timeout=5)) for _ in range(12)]
+        boots = set()
+        for c in conns:
+            hello = json.loads(c.recv(timeout=5))         # which run of the app this is
+            assert hello["k"] == "hi"
+            boots.add(hello["boot"])
+            first = json.loads(c.recv(timeout=5))
+            assert first["k"] == "st" and first["m"] in ("live", "chaos", "selector", "chat")
+        assert len(boots) == 1
+        app.call("battle_start", {})
+        for c in conns:
+            while True:
+                msg = json.loads(c.recv(timeout=5))
+                if msg["k"] == "st" and msg["m"] == "live" and msg["s"]["phase"] == "battle":
+                    break
+
+
 def test_preview_leaves_the_real_game_alone(served, tmp_path):
     app, base = served
     before = json.dumps(app.state()["battles"])
@@ -594,3 +647,51 @@ def test_between_battles_option_changes_now_and_carries_over(make_app):
         drive(app, "between", {"value": "everything"})
     restored = make_app(data_dir=app.data_dir)
     assert restored.state()["between"] == "nothing"
+
+
+def test_settings_saved_by_the_layout_editor_still_load(make_app):
+    first = make_app()
+    old = {"hud": "synthwave", "layout": {"battle": {}}, "widget": {"x": 1},
+           "obs": {"enabled": True, "battle_scene": "WOWS Stream", "camera_source": "",
+                   "game_source": "WOWS"}}
+    first.store.settings_path.write_text(json.dumps(old))
+    app = make_app()
+    assert not any("ignored" in n for n in app.notices)
+    assert app.settings["hud"] == "synthwave" and "layout" not in app.settings
+    assert app.settings["obs"]["battle_scene"] == "WOWS Stream" and "game_source" not in app.settings["obs"]
+
+
+def test_banner_survives_a_console_without_unicode(make_app, monkeypatch):
+    import io
+
+    from live.app import _banner
+
+    app = make_app()
+    app.notices.append("OBS: no scene called “Gone” → check the name")
+    raw = io.BytesIO()
+    console = io.TextIOWrapper(raw, encoding="cp1252")   # what a Windows console gives
+    monkeypatch.setattr("sys.stdout", console)
+    _banner(app, 8765)
+    console.flush()
+    assert b"no scene called" in raw.getvalue()
+
+
+def test_dashboard_control_pages_get_the_quiet_look():
+    from live.server import CHAOS_WEB, SELECTOR_WEB, wrap_page
+
+    for page, module in ((CHAOS_WEB / "control.html", "chaos"), (SELECTOR_WEB / "control.html", "selector")):
+        html = wrap_page(page, module, quiet=True).decode("utf-8")
+        assert html.index("bus.js") < html.index("<style") < html.index("embed.css") < html.index("</head>")
+    # stream pages keep their own look
+    assert "embed.css" not in wrap_page(SELECTOR_WEB / "card.html", "selector").decode("utf-8")
+
+
+def test_chat_lines_reach_the_feed_and_are_capped(make_app):
+    app = make_app()
+    from chaos.chat import ChatMessage
+    assert app.feed.state("chat") == {"lines": []}          # nobody chatting: an empty panel
+    for i in range(50):
+        app.chat_in(ChatMessage("twitch", str(i), f"viewer{i}", f"hello {i}"))
+    app.chat_in(ChatMessage("youtube", "x", "blank", "   "))  # empty messages are skipped
+    lines = app.feed.state("chat")["lines"]
+    assert len(lines) == 40 and lines[-1]["text"] == "hello 49" and lines[0]["name"] == "viewer10"

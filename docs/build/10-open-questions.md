@@ -9,7 +9,7 @@ Ask before the milestone that needs the answer. Record the answer and date here.
 - None left (answered 10 Dec)
 
 ## Before the stream layout (see `12-stream-layout.md`)
-29. **Chaos HUD**: move it to the flat style and make it movable like the widget? (This also settles the strip over team chat)
+29. **Chaos HUD**: move it to the flat style and give it its own OBS source, sized and placed in OBS like the other parts? (This also settles the strip over team chat)
 
 
 ## Before M2 (Bingo)
@@ -33,6 +33,12 @@ Ask before the milestone that needs the answer. Record the answer and date here.
 17. **Data retention** for viewer cards [30 days]
 
 ## Answered
+### M1 test on Windows (Jack, 10 Dec 2026)
+- **No camera yet:** the camera is for later. Between battles, the camera's corner shows the **Tonight panel** (played, win rate, latest battles) until there is one
+- **One OBS browser source per overlay part:** "it would be easier if each element of our overlay was its own browser source in OBS ... we dont need to rebuild controls obs already has". The `/preview` layout editor and the app moving OBS sources are gone; Jack places everything in OBS. Details in `12-stream-layout.md` ("OBS sources")
+- **Dashboard:** "ugly and unintuitive". Rebuilt as one calm Live screen (battle button, result form, ship, battles, Tonight, what shows between battles) with New game, History and Settings as separate pages; chaos and the ship selector keep their tabs in the same quiet style
+- **Scenes on Jack's PC:** "WOWS Stream" (in battle) and "WOWS Stream Port" (between battles); game capture source "WOWS"
+
 ### Replays and stream layout (Jack, 10 Dec 2026)
 - **Q19 Automatic start/end:** yes, with a setting to turn it off
 - **Q20 Battle types:** random and ranked (the main two). Others (co-op, training, events) off by default, ticked on in Settings if wanted

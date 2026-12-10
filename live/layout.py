@@ -1,162 +1,71 @@
-"""Where everything sits on stream: one layout per scene, edited in /preview, saved with the settings.
+"""The stream's OBS browser sources: one per overlay element, placed and sized in OBS (Jack, 10 Dec).
 
-Every element is a box on the 2560x1440 stage, ``{x, y, w, h, show}``. What a box means depends on the
-element (the pages decide how to draw into it):
+Each element is its own page (``/el/<name>``, live/web/elements.js) that draws only itself and fits
+whatever size its source is given, so Jack arranges the stream with OBS's own tools. This module lists
+the sources the app expects, where each starts on the 2560x1440 canvas, and which scene it belongs in.
+"Add missing sources" on the dashboard creates any a scene lacks (``obs_plan``); it never moves one
+that's already there.
 
-  widget, info, panel, card, spin   our flat cards: scaled to the box's width, the height is the space
-                                    they may grow into
-  chat, topic, alert                filled to the box (chat grows up from the bottom)
-  cam, game                         OBS sources: our pages only draw the frame round them; "Move OBS
-                                    sources" in /preview puts the camera and game capture into the box
+Some stay whole-canvas pages for now: the chaos HUD and covers (/chaos/overlay, /masks: the covers have
+to line up with the game's own screen) and the ship banner. ``/overlay`` and ``/intermission`` put the
+elements together at these boxes, for /preview and for the full-page sources from before.
 
-``between`` also has ``framed``: the game is shrunk into the ``game`` box on a plain background (Jack's
-pick, 10 Dec). Defaults: the locked in-battle layout and the framed port (12-stream-layout.md).
+Defaults: the locked in-battle layout and the framed port (12-stream-layout.md). No camera yet (Jack,
+10 Dec): the Tonight panel takes the camera's corner; drop the camera on top of it when there is one.
 """
 
 from __future__ import annotations
 
-import copy
-
 STAGE = (2560, 1440)
-MIN_SIZE = 40
-
 SCENES = ("battle", "between")
 
-
-def _box(x: int, y: int, w: int, h: int, show: bool = True) -> dict:
-    return {"x": x, "y": y, "w": w, "h": h, "show": show}
-
-
-DEFAULT_LAYOUT = {
-    # locked 10 Dec: facecam over team chat, chat where the damage panels were, alert under the timers
-    "battle": {
-        "widget": _box(8, 8, 430, 150),
-        "cam": _box(8, 604, 720, 450),
-        "chat": _box(445, 1070, 415, 360),
-        "alert": _box(1020, 245, 520, 120),
-    },
-    # the framed port (P2). Jack, 10 Dec: game top left, a bar down the right with the ship card (or the
-    # bingo board while Bingo runs) above chat, chat half the bar's height, a bigger cam in the bottom right
-    # corner that overlaps the game's corner a little, and the topic strip along the bottom
-    "between": {
-        "framed": True,
-        "game": _box(24, 24, 1920, 1080),
-        "card": _box(1968, 24, 568, 469),
-        "bingo": _box(1968, 24, 568, 469),
-        "chat": _box(1968, 509, 568, 486),
-        "cam": _box(1816, 1011, 720, 405),
-        "topic": _box(24, 1128, 1776, 288),
-        "alert": _box(484, 140, 1000, 120),
-        "spin": _box(574, 120, 820, 820),
-        "info": _box(40, 200, 560, 520, False),
-        "panel": _box(1880, 200, 640, 900, False),
-    },
-}
-
-ELEMENTS = {scene: tuple(k for k in DEFAULT_LAYOUT[scene] if k != "framed") for scene in SCENES}
-
-# the old settings (before the editor): a widget {x, y, scale} and two panels between battles. Only
-# moved over if Jack had dragged them away from these placeholder spots
-_OLD_DEFAULTS = {"widget": (24, 24), "info": (40, 200), "panel": (1880, 200)}
-_NATURAL_WIDTH = {"widget": 430, "info": 560, "panel": 640}
+# the game, shrunk into a frame between battles: Jack sizes the game capture to this box in OBS
+GAME_BOX = {"x": 24, "y": 24, "w": 1920, "h": 1080}
 
 
-def default_layout() -> dict:
-    return copy.deepcopy(DEFAULT_LAYOUT)
+def _src(name: str, label: str, url: str, scenes: tuple[str, ...], x: int, y: int, w: int, h: int) -> dict:
+    return {"name": name, "label": label, "url": url, "scenes": list(scenes),
+            "box": {"x": x, "y": y, "w": w, "h": h}}
 
 
-def full_layout(saved, legacy_widget=None) -> dict:
-    """The saved layout with every scene and element present (older files have fewer, or the old shape).
-    Never raises: anything unreadable falls back to the default."""
-    out = default_layout()
-    saved = saved if isinstance(saved, dict) else {}
-    for scene in SCENES:
-        part = saved.get(scene)
-        if not isinstance(part, dict):
-            continue
-        if scene == "between" and isinstance(part.get("framed"), bool):
-            out[scene]["framed"] = part["framed"]
-        for name in ELEMENTS[scene]:
-            try:
-                out[scene][name] = clean_box(part.get(name), out[scene][name], name)
-            except ValueError:
-                pass
-    old = saved.get("intermission")
-    moved = {"widget": legacy_widget}
-    if isinstance(old, dict):
-        moved.update(info=old.get("info"), panel=old.get("panel"))
-    for name, pos in moved.items():
-        _migrate(out, name, pos)
-    return out
+# bottom to top within each scene (the order new sources are stacked in)
+SOURCES = [
+    # between battles: a plain background under the shrunk game, and a frame round it
+    _src("background", "Overlay: background", "/el/background", ("between",), 0, 0, 2560, 1440),
+    _src("frame", "Overlay: game frame", "/el/frame", ("between",), 19, 19, 1930, 1090),
+    # in battle (locked 10 Dec): the widget over the FPS readout
+    _src("widget", "Overlay: battle widget", "/el/widget", ("battle",), 8, 8, 430, 150),
+    # between battles (Jack, 10 Dec): game top left, the ship card down the right, the bottom bar
+    _src("topic", "Overlay: bottom bar", "/el/topic", ("between",), 24, 1128, 1776, 288),
+    # Tonight sits level with the bottom bar (Jack, 10 Dec)
+    _src("tonight", "Overlay: tonight", "/el/tonight", ("between",), 1816, 1128, 720, 288),
+    _src("info", "Overlay: info", "/el/info", (), 40, 200, 560, 520),
+    _src("panel", "Overlay: mode panel", "/el/panel", (), 1880, 200, 640, 900),
+    _src("card", "Overlay: ship card", "/el/card", ("between",), 1968, 24, 568, 469),
+    # chat down the right-hand bar, under the ship card (Jack, 10 Dec)
+    _src("chat", "Overlay: chat", "/el/chat", ("between",), 1968, 517, 568, 587),
+    _src("spin", "Overlay: ship spin", "/el/spin", ("between",), 574, 120, 820, 820),
+    # whole-canvas pages
+    _src("chaos", "Overlay: chaos", "/chaos/overlay", ("battle",), 0, 0, 2560, 1440),
+    _src("banner", "Overlay: ship banner", "/banner?pos=tr", ("battle",), 0, 0, 2560, 1440),
+    _src("masks", "Chaos Agent Masks", "/masks", ("battle",), 0, 0, 2560, 1440),
+]
+BY_NAME = {s["name"]: s for s in SOURCES}
 
 
-def _migrate(out: dict, name: str, pos) -> None:
-    if not isinstance(pos, dict):
-        return
-    try:
-        x, y, scale = int(pos.get("x")), int(pos.get("y")), float(pos.get("scale", 1.0))
-    except (TypeError, ValueError):
-        return
-    if (x, y) == _OLD_DEFAULTS[name]:
-        return
-    scene = "battle" if name == "widget" else "between"
-    box = out[scene][name]
-    w = max(MIN_SIZE, min(STAGE[0], round(_NATURAL_WIDTH[name] * scale)))
-    box.update(x=max(0, min(x, STAGE[0] - w)), y=max(0, min(y, STAGE[1] - box["h"])), w=w)
+def scene_sources(scene: str) -> list[dict]:
+    """The sources a scene should have, bottom to top."""
+    return [s for s in SOURCES if scene in s["scenes"]]
 
 
-def clean_box(raw, base: dict, label: str) -> dict:
-    """``{x, y, w, h, show}`` merged into ``base``; the box must lie on the stage."""
-    if not isinstance(raw, dict):
-        raise ValueError(f"{label} must be {{x, y, w, h, show}}")
-    if unknown := set(raw) - {"x", "y", "w", "h", "show"}:
-        raise ValueError(f"{label}: unknown key(s) {', '.join(sorted(unknown))}")
-    out = dict(base)
-    for key in ("x", "y", "w", "h"):
-        if key in raw:
-            v = raw[key]
-            if isinstance(v, bool) or not isinstance(v, (int, float)):
-                raise ValueError(f"{label} {key} must be a number")
-            out[key] = int(round(v))
-    if "show" in raw:
-        out["show"] = bool(raw["show"])
-    if out["w"] < MIN_SIZE or out["h"] < MIN_SIZE:
-        raise ValueError(f"{label} must be at least {MIN_SIZE}×{MIN_SIZE}")
-    if out["x"] < 0 or out["y"] < 0 or out["x"] + out["w"] > STAGE[0] or out["y"] + out["h"] > STAGE[1]:
-        raise ValueError(f"{label} must fit on the {STAGE[0]}×{STAGE[1]} screen")
-    return out
+def page_path(url: str) -> str:
+    """A source's page on our server, whatever host or port it was added with: '/el/card'."""
+    rest = url.split("://", 1)[-1]
+    return "/" + rest.split("/", 1)[1] if "/" in rest else "/"
 
 
-def clean_layout(raw, base: dict) -> dict:
-    """Merge a (partial) layout from /preview into ``base``; raises ValueError with a readable message."""
-    if not isinstance(raw, dict):
-        raise ValueError("layout must be an object")
-    out = copy.deepcopy(base)
-    for scene, part in raw.items():
-        if scene not in SCENES or not isinstance(part, dict):
-            raise ValueError(f"layout: unknown screen {scene!r}")
-        for name, value in part.items():
-            if scene == "between" and name == "framed":
-                out[scene]["framed"] = bool(value)
-            elif name in ELEMENTS[scene]:
-                out[scene][name] = clean_box(value, out[scene][name], f"{scene} {name}")
-            else:
-                raise ValueError(f"layout: {scene} has no {name!r}")
-    return out
-
-
-def obs_items(layout: dict, scene: str, camera: str, game: str) -> list[dict]:
-    """What "Move OBS sources" sends for one scene: the camera, and the game capture between battles
-    (framed: into the game box; not framed: back to full screen). Sources not named are left alone."""
-    part = layout[scene]
-    items = []
-    if camera:
-        items.append({"source": camera, "box": _xywh(part["cam"]), "show": part["cam"]["show"], "crop": True})
-    if game and scene == "between":
-        box = _xywh(part["game"]) if part.get("framed") else [0, 0, *STAGE]
-        items.append({"source": game, "box": box, "show": True, "crop": False})
-    return items
-
-
-def _xywh(box: dict) -> list[int]:
-    return [box["x"], box["y"], box["w"], box["h"]]
+def obs_plan(scene: str, existing_urls: list[str], base: str) -> list[dict]:
+    """The sources to add to a scene: those whose page isn't in it yet (matched on the page, so the
+    "Chaos Agent Masks" Jack added by hand counts). ``base``: our address as OBS should load it."""
+    have = {page_path(u) for u in existing_urls if u}
+    return [{**s, "url": base + s["url"]} for s in scene_sources(scene) if s["url"] not in have]

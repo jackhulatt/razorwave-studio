@@ -16,7 +16,7 @@ import duckdb
 import pytest
 
 from selector import owned as own
-from selector.controller import SelectorController, filters_from_form, load_presets
+from selector.controller import SelectorController, career, class_counts, filters_from_form, load_presets
 from selector.core import Filters, Preset, apply_filters, candidates, pick, pool_ships, weights
 from selector.server import start_server
 from selector.ships import Ship, find_by_name, load_records, rate
@@ -397,3 +397,21 @@ def test_hub_only_pushes_listed_events():
     threading.Thread(target=lambda: (hub.wait(1, 0, timeout=5), done.set())).start()
     hub.set_state({"x": 1})
     assert done.wait(2)
+
+
+def test_class_counts_in_fixed_order_without_empty_classes():
+    from selector.ships import Ship
+    ships = [Ship(1, "A", 8, "usa", "Battleship"), Ship(2, "B", 8, "usa", "Destroyer"),
+             Ship(3, "C", 8, "usa", "Destroyer")]
+    assert list(class_counts(ships).items()) == [("DD", 2), ("BB", 1)]
+
+
+def test_career_totals_and_most_played():
+    from selector.ships import Ship
+    played = [Ship(1, "A", 8, "usa", "Destroyer", battles=100, wins=60),
+              Ship(2, "B", 8, "usa", "Cruiser", battles=50, wins=20),
+              Ship(3, "C", 8, "usa", "Cruiser")]
+    c = career(played, played[:2])
+    assert (c["battles"], c["wins"], c["win_rate"], c["ships_owned"]) == (150, 80, 53.3, 2)
+    assert [m["name"] for m in c["most_played"]] == ["A", "B"]
+    assert career([], [])["win_rate"] is None

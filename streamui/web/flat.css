@@ -30,13 +30,14 @@
   --draw: #ffe7a0;
   --border: 5px;
   --rule: 4px;
-  --shadow: 10px 10px 0 var(--ink);
-  --shadow-sm: 6px 6px 0 var(--ink);
+  /* no offset shadows: over the game they read as clutter (Jack, 10 Dec) */
+  --shadow: none;
+  --shadow-sm: none;
   --sans: "Inter", Arial, sans-serif;
   --display: "Anton", Impact, sans-serif;
 }
 
-/* one solid block: thick border, hard offset shadow, no rounding */
+/* one solid block: thick border, no rounding */
 .flat-card { background: var(--paper); color: var(--ink); border: var(--border) solid var(--ink);
   box-shadow: var(--shadow); font-family: var(--sans); }
 .flat-kicker { font-family: var(--sans); font-weight: 900; letter-spacing: .14em; color: var(--accent);

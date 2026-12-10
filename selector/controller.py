@@ -16,13 +16,13 @@ import json
 import random
 import time
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 from .core import POOL_HELP, Filters, Preset, candidates, pick
-from .ships import Ship
+from .ships import CLASS_NAMES, Ship
 
 WHEEL_MAX = 12           # pools this size or smaller spin on a wheel; bigger ones on a reel
 REEL_LENGTH = 34         # names that scroll past before the winner
@@ -52,6 +52,7 @@ class SelectorController:
         self.owned_ids: set[int] = set()
         self.owned_info: dict = {}
         self.data_info: dict = {}
+        self.career: dict = career([], [])
         self.preset: Preset = self.presets.get("any") or next(iter(self.presets.values()))
         self.state = "idle"                            # idle / spinning / result / locked
         self.result: Ship | None = None
@@ -68,6 +69,7 @@ class SelectorController:
                  data_info: dict) -> None:
         self.ships, self.owned_ids = ships, set(owned_ids)
         self.owned_info, self.data_info = owned_info, data_info
+        self.career = career(self.ships.values(), self.owned)
 
     @property
     def owned(self) -> list[Ship]:
@@ -179,6 +181,9 @@ class SelectorController:
             "presets": {n: p.label for n, p in self.presets.items()},
             "pool_help": POOL_HELP,
             "pool_size": len(pool),
+            "pool_classes": class_counts(pool),
+            "owned_classes": class_counts(self.owned),
+            "career": self.career,
             "pool_preview": [s.name for s in sorted(pool, key=lambda s: (-s.tier, s.name))[:60]],
             "owned": self.owned_info | {"count": len(self.owned_ids)},
             "data": self.data_info,
@@ -190,6 +195,31 @@ class SelectorController:
             "history": self.history[-20:],
             "card_seconds": self.card_seconds,
         }
+
+
+def class_counts(ships: Iterable[Ship]) -> dict[str, int]:
+    """How many of each class (DD, CA, BB, CV, SS), in that order, for the stream's pool chart."""
+    counts = {k: 0 for k in CLASS_NAMES.values()}
+    for s in ships:
+        k = CLASS_NAMES.get(s.type)
+        if k:
+            counts[k] += 1
+    return {k: n for k, n in counts.items() if n}
+
+
+def career(records: Iterable[Ship], owned: Iterable[Ship]) -> dict:
+    """Jack's random-battle totals across every ship in his stats snapshot, and his most played ships:
+    facts the port overlay falls back on before anything has happened tonight (Jack, 10 Dec)."""
+    played = [s for s in records if s.battles]
+    battles = sum(s.battles for s in played)
+    wins = sum(s.wins for s in played)
+    top = sorted(played, key=lambda s: (-s.battles, s.name))[:5]
+    return {
+        "battles": battles, "wins": wins, "ships_owned": len(list(owned)),
+        "win_rate": round(100 * wins / battles, 1) if battles else None,
+        "most_played": [{"name": s.name, "battles": s.battles,
+                         "win_rate": None if s.win_rate is None else round(s.win_rate)} for s in top],
+    }
 
 
 def filters_from_form(d: dict) -> dict:

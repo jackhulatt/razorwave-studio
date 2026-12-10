@@ -102,7 +102,7 @@ class Controller:
     def _start(self) -> None:
         if self.run_state == "paused":
             return self._resume()
-        if self.run_state == "stopped":
+        if self.run_state in ("stopped", "killed"):
             self.timer.schedule()
             self._set_state("running")
 
@@ -221,8 +221,10 @@ class Controller:
             if self.run_state == "paused":        # nothing left to freeze
                 self.paused_at = eng.clock()
         elif cmd == "kill":
+            # everything clears and chaos stays off (the overlay hides) until Jack presses Start
             self._clear("kill")
-            self.timer.schedule()            # a fresh full interval after a kill
+            self.paused_at = None
+            self._set_state("killed")
         elif cmd == "spin":
             self.roll("wheel_hotkey")
         elif cmd == "timer":
@@ -320,8 +322,9 @@ class Controller:
             "vote": vote,
             "run_state": self.run_state,
             "timer_enabled": self.timer.enabled,
+            "timer_min": self.timer.min_interval, "timer_max": self.timer.max_interval,
             "timer_remaining": (round(max(0.0, self.timer.next_at - now), 1)
-                                if self.timer.enabled and self.run_state != "stopped" else None),
+                                if self.timer.enabled and self.run_state in ("running", "paused") else None),
             "spinning": self.wheel.pending is not None,
             "screen": list(self.screen),
             "regions": {k: list(v) for k, v in self.regions.items()},

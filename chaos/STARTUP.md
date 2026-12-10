@@ -18,7 +18,7 @@
 ## Hotkeys
 | | |
 |---|---|
-| **Ctrl+Alt+F12** | **Kill switch**: clears everything instantly |
+| **Ctrl+Alt+F12** | **Kill switch**: clears everything instantly and turns chaos off (KILLED: nothing rolls and the chaos overlay hides) until you press Start |
 | Ctrl+Alt+F7 | Start / pause / resume |
 | Ctrl+Alt+F9 | Roll now (opens a vote in chat mode) |
 | Ctrl+Alt+F8 | Random mode ↔ chat mode |

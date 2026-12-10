@@ -165,6 +165,9 @@ function newCard(a) {
 function render() {
   const st = lastState;
   if (!st || !st.active) return;
+  // killed: chaos is off, so nothing of it shows on stream until Start
+  $("stage").hidden = st.run_state === "killed";
+  if (st.run_state === "killed") return;
   const elapsed = (performance.now() - lastStateAt) / 1000;
   const bits = [];
   if (st.dry_run) bits.push('<span class="pill dry">DRY RUN</span>');

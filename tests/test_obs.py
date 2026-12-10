@@ -17,20 +17,65 @@ PASSWORD = "test-only"
 
 
 class FakeObs:
-    """Speaks obs-websocket v5: Hello (with auth), Identify, and two requests."""
+    """Speaks obs-websocket v5: Hello (with auth), Identify, and the requests the app sends."""
 
     def __init__(self, password: str | None = PASSWORD, scenes=("Port", "Battle", "BRB")):
         self.password, self.scenes = password, list(scenes)
         self.current = "Port"
         self.switched: list[str] = []
         self.connections = 0
-        self.sources = {"Port": {"Camera": 1, "Game": 2}, "Battle": {"Camera": 3}}
+        # scene → items bottom to top; inputs: name → (kind, url)
+        self.inputs = {"WOWS": ("game_capture", ""),
+                       "Intermission": ("browser_source", "http://localhost:8765/intermission"),
+                       "Chaos Agent Masks": ("browser_source", "http://localhost:8765/masks")}
+        self.items = {"Port": [self._item(1, "WOWS"), self._item(2, "Intermission")],
+                      "Battle": [self._item(3, "WOWS"), self._item(4, "Chaos Agent Masks")]}
+        self.next_id = 10
         self.transforms: dict[int, dict] = {}
-        self.enabled: dict[int, bool] = {}
         self.canvas = 1920                             # OBS canvas narrower than our 2560 stage
         self.server = serve(self._handle, "127.0.0.1", 0)
         self.port = self.server.socket.getsockname()[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def _item(self, sid: int, name: str) -> dict:
+        return {"sceneItemId": sid, "sourceName": name, "inputKind": self.inputs[name][0],
+                "sceneItemEnabled": True}
+
+    def names(self, scene: str) -> list[str]:
+        return [i["sourceName"] for i in self.items[scene]]
+
+    def _request(self, kind: str, rq: dict) -> tuple[bool, dict]:
+        if kind == "GetSceneItemList":
+            if rq["sceneName"] not in self.items:
+                return False, {}
+            return True, {"sceneItems": [dict(i) for i in self.items[rq["sceneName"]]]}
+        if kind == "GetInputSettings":
+            return True, {"inputSettings": {"url": self.inputs[rq["inputName"]][1]}}
+        if kind == "GetInputList":
+            return True, {"inputs": [{"inputName": n} for n in self.inputs]}
+        if kind in ("CreateInput", "CreateSceneItem"):
+            name = rq.get("inputName") or rq["sourceName"]
+            if kind == "CreateInput":
+                self.inputs[name] = (rq["inputKind"], rq["inputSettings"]["url"])
+            self.next_id += 1
+            self.items[rq["sceneName"]].append(self._item(self.next_id, name))
+            return True, {"sceneItemId": self.next_id}
+        if kind == "SetSceneItemIndex":
+            items = self.items[rq["sceneName"]]
+            item = next(i for i in items if i["sceneItemId"] == rq["sceneItemId"])
+            items.remove(item)
+            items.insert(rq["sceneItemIndex"], item)
+            return True, {}
+        if kind == "SetSceneItemTransform":
+            self.transforms[rq["sceneItemId"]] = rq["sceneItemTransform"]
+            return True, {}
+        if kind == "SetSceneItemEnabled":
+            for items in self.items.values():
+                for i in items:
+                    if i["sceneItemId"] == rq["sceneItemId"]:
+                        i["sceneItemEnabled"] = rq["sceneItemEnabled"]
+            return True, {}
+        return False, {}
 
     def _handle(self, ws):
         self.connections += 1
@@ -63,14 +108,8 @@ class FakeObs:
                                    for i, s in enumerate(self.scenes)]}
             elif d["requestType"] == "GetVideoSettings":
                 data = {"baseWidth": self.canvas, "baseHeight": self.canvas * 9 // 16}
-            elif d["requestType"] == "GetSceneItemId":
-                rq = d["requestData"]
-                sid = self.sources.get(rq["sceneName"], {}).get(rq["sourceName"])
-                ok, data = sid is not None, {"sceneItemId": sid}
-            elif d["requestType"] == "SetSceneItemTransform":
-                self.transforms[d["requestData"]["sceneItemId"]] = d["requestData"]["sceneItemTransform"]
-            elif d["requestType"] == "SetSceneItemEnabled":
-                self.enabled[d["requestData"]["sceneItemId"]] = d["requestData"]["sceneItemEnabled"]
+            else:
+                ok, data = self._request(d["requestType"], d.get("requestData") or {})
             status = {"result": ok, "code": 100 if ok else 600}
             if not ok:
                 status["comment"] = "No source was found by the name of `x`."
@@ -176,19 +215,32 @@ def test_obs_settings_are_checked():
             clean_settings(bad, DEFAULT_SETTINGS)
 
 
-def test_places_sources_scaled_to_the_obs_canvas(obs):
+def test_adds_missing_sources_scaled_to_the_obs_canvas(obs):
     sw, _ = switcher(obs)
     try:
-        placed = sw.place("Port", [
-            {"source": "Camera", "box": [24, 1096, 568, 320], "show": False, "crop": True},
-            {"source": "Game", "box": [616, 24, 1920, 1080], "show": True, "crop": False}])
-        assert placed == ["Camera", "Game"]
-        cam, game = obs.transforms[1], obs.transforms[2]
-        assert (cam["positionX"], cam["boundsWidth"], cam["boundsHeight"]) == (18, 426, 240)
-        assert cam["boundsType"] == "OBS_BOUNDS_SCALE_OUTER" and cam["cropToBounds"] is True
-        assert (game["positionX"], game["positionY"], game["boundsWidth"]) == (462, 18, 1440)
-        assert obs.enabled == {1: False, 2: True}
-        with pytest.raises(ValueError, match="no source called “Webcam”"):
-            sw.place("Battle", [{"source": "Webcam", "box": [0, 0, 100, 100], "show": True, "crop": True}])
+        done = sw.add_sources("Port", "between", "http://localhost:8765")
+        assert done["hidden"] == ["Intermission"]                  # the old whole-screen page, hidden
+        names = obs.names("Port")
+        # the background goes under the game; everything else on top, in the order listed
+        assert names[0] == "Overlay: background" and names[1:3] == ["WOWS", "Intermission"]
+        assert names[3:] == done["added"][1:]
+        assert obs.items["Port"][2]["sceneItemEnabled"] is False
+        assert obs.inputs["Overlay: tonight"] == ("browser_source", "http://localhost:8765/el/tonight")
+        tonight = next(i for i in obs.items["Port"] if i["sourceName"] == "Overlay: tonight")
+        t = obs.transforms[tonight["sceneItemId"]]                 # 1816, 1011 on 2560 → 1920 wide
+        assert (t["positionX"], t["positionY"], t["scaleX"]) == (1362, 846.0, 0.75)
+
+        # battle: the masks Jack added by hand count (matched on the page), the rest are added
+        done = sw.add_sources("Battle", "battle", "http://127.0.0.1:8765")
+        assert done["hidden"] == []
+        assert done["added"] == ["Overlay: battle widget", "Overlay: chaos", "Overlay: ship banner"]
+        assert obs.names("Battle").count("Chaos Agent Masks") == 1
+
+        # a second go adds nothing and moves nothing
+        before = dict(obs.transforms)
+        assert sw.add_sources("Port", "between", "http://localhost:8765") == {"added": [], "hidden": []}
+        assert obs.transforms == before
+        with pytest.raises(ValueError, match="no scene called “Gone”"):
+            sw.add_sources("Gone", "battle", "http://localhost:8765")
     finally:
         sw.stop()

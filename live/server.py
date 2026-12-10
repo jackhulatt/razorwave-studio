@@ -2,8 +2,9 @@
 
 Pages
   /                 dashboard (second monitor; also works as an OBS dock)
-  /overlay          OBS: in-battle layer, 2560x1440, transparent (chaos HUD + ship banner + mode widget)
-  /intermission     OBS: between battles, full screen
+  /el/<name>        OBS: one overlay element per browser source, sized and placed in OBS (live/layout.py)
+  /overlay          every in-battle element at its default box, whole screen (preview; older setups)
+  /intermission     the same between battles
   /masks            OBS: chaos cover mirror (only needed with Game Capture)
   /preview          the overlay and intermission over a game screenshot, with fake data
   /spin /card /banner   the ship selector's OBS sources, as before
@@ -13,7 +14,8 @@ The chaos and selector pages are served unchanged with one script added (live/we
 points their live feed at the shared /feed and their buttons at /api/chaos/… or /api/selector/….
 
 Data
-  /feed             one SSE connection carrying every module (see live/feed.py); ?m=chaos,live limits it
+  /feed             one WebSocket (or SSE) connection carrying every module (live/feed.py);
+                    ?m=chaos,live limits it
   /chaos/state /selector/state /live/state /live/history
   /preview/scenarios /preview/scenario?id= /preview/simulate /preview/backgrounds /preview/bg/<file>
   POST /api/chaos/<cmd>  /api/chaos/settings  /api/selector/<cmd>  /api/live/<cmd>
@@ -33,7 +35,7 @@ from urllib.parse import parse_qs
 from streamui.static import shared_file
 
 from . import preview
-from .feed import feed_stream
+from .feed import feed_stream, feed_websocket
 
 WEB_DIR = Path(__file__).parent / "web"
 ROOT = Path(__file__).resolve().parent.parent
@@ -42,7 +44,7 @@ SELECTOR_WEB = ROOT / "selector" / "web"
 PREVIEW_DIR = Path("data") / "live" / "preview"
 MAX_BODY = 65536
 
-PAGES = {"/": "dashboard.html", "/overlay": "overlay.html", "/intermission": "intermission.html",
+PAGES = {"/": "dashboard.html", "/overlay": "scene.html", "/intermission": "scene.html",
          "/preview": "preview.html"}
 # Old pages, served with the bus script added: path → (file, module)
 WRAPPED = {
@@ -61,14 +63,21 @@ IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
 POST_HEADERS = ("X-Live", "X-Chaos", "X-Selector")
 
 
-def wrap_page(path: Path, module: str) -> bytes:
-    """An existing page with the bus script added at the top of <head>, so it runs first."""
+# Control pages shown inside the dashboard get its quiet look on top of their own (after their styles)
+QUIET = {"/chaos/control", "/selector/control"}
+
+
+def wrap_page(path: Path, module: str, quiet: bool = False) -> bytes:
+    """An existing page with the bus script added at the top of <head>, so it runs first, and for the
+    dashboard's control pages the quiet stylesheet at the end of <head>, so it wins."""
     text = path.read_text(encoding="utf-8")
     tag = f'<script src="/live/web/bus.js" data-feed="{module}"></script>'
     if "<head>" in text:
         text = text.replace("<head>", "<head>\n" + tag, 1)
     else:
         text = tag + text
+    if quiet and "</head>" in text:
+        text = text.replace("</head>", '<link rel="stylesheet" href="/live/web/embed.css">\n</head>', 1)
     return text.encode("utf-8")
 
 
@@ -108,12 +117,17 @@ def make_handler(app, preview_dir: Path = PREVIEW_DIR):
                 self._send(200, (WEB_DIR / PAGES[path]).read_bytes(), "text/html; charset=utf-8")
             elif path in WRAPPED:
                 file, module = WRAPPED[path]
-                self._send(200, wrap_page(file, module), "text/html; charset=utf-8")
+                self._send(200, wrap_page(file, module, path in QUIET), "text/html; charset=utf-8")
+            elif path.startswith("/el/"):
+                self._send(200, (WEB_DIR / "element.html").read_bytes(), "text/html; charset=utf-8")
             elif path in REDIRECTS:
                 self._send(302, b"", "text/plain", headers={"Location": REDIRECTS[path]})
             elif path == "/feed":
                 mods = set(q["m"].split(",")) if q.get("m") else None
-                feed_stream(self, app.feed, mods)
+                if self.headers.get("Upgrade", "").lower() == "websocket":
+                    feed_websocket(self, app.feed, mods)
+                else:
+                    feed_stream(self, app.feed, mods)
             elif path in ("/chaos/state", "/selector/state", "/live/state"):
                 self._json(app.feed.state(path.split("/")[1]))
             elif path == "/live/history":
@@ -185,8 +199,8 @@ def make_handler(app, preview_dir: Path = PREVIEW_DIR):
                     reply = app.selector_command(cmd, payload)
                 elif module == "live" and cmd == "obs_scenes":
                     reply = app.obs_scenes()              # waits on OBS, not on the main loop
-                elif module == "live" and cmd == "obs_layout":
-                    reply = app.obs_layout(payload)       # the same
+                elif module == "live" and cmd == "obs_sources":
+                    reply = app.obs_sources(payload)       # the same
                 elif module == "live":
                     reply = app.call(cmd, payload)
                 else:

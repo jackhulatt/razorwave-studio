@@ -2,8 +2,9 @@
 
 Jack, 9 Dec 2026: the facecam is bigger between battles, so each has its own OBS scene.
 
-Talks to OBS's built-in WebSocket server (OBS 28+, protocol v5: Tools → WebSocket Server Settings). It only
-asks OBS to change the program scene and to list scenes; it never touches sources, recording or streaming.
+Talks to OBS's built-in WebSocket server (OBS 28+, protocol v5: Tools → WebSocket Server Settings). It asks
+OBS to change the program scene and to list scenes, and (dashboard "Add missing sources") adds the overlay's
+browser sources a scene lacks. It never moves or deletes a source, and never touches recording or streaming.
 The password comes from ``.env`` (``OBS_WEBSOCKET_PASSWORD``), never from the repo or the settings file.
 
 Protocol (github.com/obsproject/obs-websocket, docs/generated/protocol.md):
@@ -27,7 +28,10 @@ from chaos.chat import auth_string
 
 DEFAULT_PORT = 4455
 TIMEOUT = 5.0
-STAGE_WIDTH = 2560                   # the overlay canvas the layout boxes are drawn on
+STAGE_WIDTH = 2560                   # the overlay canvas the source boxes are drawn on
+# browser sources we add: see-through, sound through OBS (chaos sounds), reloaded when shown
+BROWSER_CSS = "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }"
+OLD_PAGES = ("/overlay", "/intermission")        # the whole-screen pages the sources replace
 
 
 class ObsError(RuntimeError):
@@ -146,11 +150,11 @@ class ObsSwitcher(threading.Thread):
         """Ask OBS for its scenes (dashboard "Check OBS"). Blocks the caller, not the main loop."""
         return self._ask("list", None, timeout)
 
-    def place(self, scene: str, items: list[dict], timeout: float = TIMEOUT * 3 + 2) -> list[str]:
-        """Move and size sources in ``scene`` (/preview "Move OBS sources"). Each item is
-        ``{source, box: [x, y, w, h] on the 2560x1440 stage, show, crop}``; the boxes are scaled to
-        OBS's own canvas. Returns the sources moved. Blocks the caller, not the main loop."""
-        return self._ask("place", (scene, items), timeout)
+    def add_sources(self, scene: str, which: str, base: str, timeout: float = TIMEOUT * 6 + 2) -> dict:
+        """Add the overlay sources ``scene`` lacks (live/layout.py, ``which``: battle | between) at
+        their default boxes, scaled to OBS's canvas, and hide the old whole-screen page in it.
+        Returns ``{added: [names], hidden: [names]}``. Blocks the caller, not the main loop."""
+        return self._ask("add", (scene, which, base), timeout)
 
     def _ask(self, kind: str, data, timeout: float):
         box: dict = {}
@@ -162,27 +166,52 @@ class ObsSwitcher(threading.Thread):
             raise ValueError(box["error"])
         return box["reply"]
 
-    def _place(self, scene: str, items: list[dict]) -> list[str]:
+    def _scene_pages(self, scene: str) -> list[tuple[dict, str]]:
+        """The scene's items, each with the page it shows ("" if it isn't a browser source)."""
+        try:
+            items = self._do("GetSceneItemList", {"sceneName": scene}).get("sceneItems") or []
+        except ObsError:
+            raise ObsError(f"There's no scene called “{scene}” in OBS") from None
+        out = []
+        for item in items:
+            url = ""
+            if item.get("inputKind") == "browser_source":
+                got = self._do("GetInputSettings", {"inputName": item["sourceName"]})
+                url = str((got.get("inputSettings") or {}).get("url") or "")
+            out.append((item, url))
+        return out
+
+    def _add(self, scene: str, which: str, base: str) -> dict:
+        from live.layout import obs_plan, page_path
+
         video = self._do("GetVideoSettings")
         k = float(video.get("baseWidth") or STAGE_WIDTH) / STAGE_WIDTH
-        done = []
-        for item in items:
-            source = item["source"]
-            try:
-                found = self._do("GetSceneItemId", {"sceneName": scene, "sourceName": source})
-            except ObsError:
-                raise ObsError(f"There's no source called “{source}” in the scene “{scene}”") from None
-            sid = found["sceneItemId"]
-            x, y, w, h = (round(v * k, 1) for v in item["box"])
+        items = self._scene_pages(scene)
+        names = {str(i.get("inputName")) for i in self._do("GetInputList").get("inputs") or []}
+        added, hidden = [], []
+        for src in obs_plan(which, [url for _, url in items], base):
+            label, box = src["label"], src["box"]
+            if label in names:                    # already in OBS under that name: show it here too
+                sid = self._do("CreateSceneItem", {"sceneName": scene, "sourceName": label})["sceneItemId"]
+            else:
+                sid = self._do("CreateInput", {
+                    "sceneName": scene, "inputName": label, "inputKind": "browser_source",
+                    "inputSettings": {"url": src["url"], "width": box["w"], "height": box["h"],
+                                      "css": BROWSER_CSS, "reroute_audio": True},
+                    "sceneItemEnabled": True})["sceneItemId"]
+                names.add(label)
             self._do("SetSceneItemTransform", {"sceneName": scene, "sceneItemId": sid, "sceneItemTransform": {
-                "positionX": x, "positionY": y, "alignment": 5, "rotation": 0,
-                "boundsType": "OBS_BOUNDS_SCALE_OUTER" if item.get("crop") else "OBS_BOUNDS_SCALE_INNER",
-                "boundsAlignment": 0, "boundsWidth": w, "boundsHeight": h,
-                "cropToBounds": bool(item.get("crop"))}})
-            self._do("SetSceneItemEnabled", {"sceneName": scene, "sceneItemId": sid,
-                                             "sceneItemEnabled": bool(item.get("show", True))})
-            done.append(source)
-        return done
+                "positionX": round(box["x"] * k, 1), "positionY": round(box["y"] * k, 1),
+                "scaleX": k, "scaleY": k, "alignment": 5, "rotation": 0, "boundsType": "OBS_BOUNDS_NONE"}})
+            if src["name"] == "background":          # under everything, the game included
+                self._do("SetSceneItemIndex", {"sceneName": scene, "sceneItemId": sid, "sceneItemIndex": 0})
+            added.append(label)
+        for item, url in items:
+            if url and page_path(url) in OLD_PAGES and item.get("sceneItemEnabled", True):
+                self._do("SetSceneItemEnabled", {"sceneName": scene, "sceneItemId": item["sceneItemId"],
+                                                 "sceneItemEnabled": False})
+                hidden.append(str(item["sourceName"]))
+        return {"added": added, "hidden": hidden}
 
     def stop(self) -> None:
         self._stop.set()
@@ -243,7 +272,7 @@ class ObsSwitcher(threading.Thread):
                 except Exception as exc:
                     self._drop()
                     self._report(state="error", error=f"Couldn't switch to {latest!r}: {exc}")
-            elif kind in ("list", "place"):
+            elif kind in ("list", "add"):
                 args, box, done = data
                 try:
                     if kind == "list":
@@ -251,7 +280,7 @@ class ObsSwitcher(threading.Thread):
                         box["reply"] = {"scenes": scene_names(reply),
                                         "current": reply.get("currentProgramSceneName")}
                     else:
-                        box["reply"] = self._place(*args)
+                        box["reply"] = self._add(*args)
                     self._report(state="ok", error=None)
                 except Exception as exc:
                     self._drop()

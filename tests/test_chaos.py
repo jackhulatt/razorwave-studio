@@ -617,6 +617,21 @@ def test_chat_mode_with_no_chatters_still_rolls(ctrl, clock):
     assert end["result"] in ctrl.engine.active
 
 
+def test_kill_turns_chaos_off_until_start(ctrl, clock):
+    ctrl.command("effect/no_minimap")
+    ctrl.command("kill")
+    state = ctrl.step()
+    assert state["run_state"] == "killed" and state["active"] == [] and state["timer_remaining"] is None
+    ctrl.command("spin")                                 # nothing rolls while killed
+    clock.advance(5)
+    assert ctrl.step()["active"] == []
+    ctrl.command("pause")                                # pause does nothing while killed
+    assert ctrl.step()["run_state"] == "killed"
+    ctrl.command("start")
+    state = ctrl.step()
+    assert state["run_state"] == "running" and state["timer_remaining"] is not None
+
+
 def test_kill_cancels_an_open_vote(ctrl, clock):
     ctrl.command("mode")
     ctrl.command("spin")
@@ -755,6 +770,7 @@ def test_rolled_effects_and_votes_are_posted(ctrl, clock):
     ctrl.step()
     assert len(posted) == 1
     ctrl.command("kill")                                 # free the two slots so a vote can open
+    ctrl.command("start")                                # a kill turns chaos off until Start
     ctrl.command("mode")
     clock.advance(1)
     ctrl.command("spin")

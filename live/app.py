@@ -25,6 +25,7 @@ import signal
 import sys
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -75,13 +76,10 @@ DEFAULT_SETTINGS = {
     "look": {"style": "flat", "font": "fredoka", "backdrop": "slate"},
     # the bottom bar between battles: the current activity, or Jack's own text ("Ranked grind")
     "topic": {"mode": "activity", "text": ""},
-    # where everything sits, per scene (live/layout.py), arranged in /preview's layout editor
-    "layout": layout.default_layout(),
     # OBS scene switching (Jack, 9 Dec: bigger facecam between battles). Off until Jack picks the scenes.
     # The password is OBS_WEBSOCKET_PASSWORD in .env, never here.
-    # camera_source / game_source: OBS source names that "Move OBS sources" (in /preview) places.
-    "obs": {"enabled": False, "host": "localhost", "port": 4455, "battle_scene": "", "between_scene": "",
-            "camera_source": "", "game_source": ""},
+    # Each overlay element is its own OBS browser source (live/layout.py), placed in OBS by Jack.
+    "obs": {"enabled": False, "host": "localhost", "port": 4455, "battle_scene": "", "between_scene": ""},
 }
 HUD_STYLES = ("synthwave", "flat")
 TOPIC_MODES = ("activity", "text")
@@ -94,7 +92,7 @@ TICK_STYLES = ("stamp", "fill", "cross")
 
 def clean_settings(raw: dict, base: dict) -> dict:
     """Merge ``raw`` into ``base`` after checking it; raises ValueError with a readable message."""
-    out = {**base, "layout": layout.full_layout(base.get("layout"), base.get("widget")),
+    out = {**base,
            "look": {**DEFAULT_SETTINGS["look"],
                     **(base.get("look") if isinstance(base.get("look"), dict) else {})},
            "topic": {**DEFAULT_SETTINGS["topic"],
@@ -105,9 +103,11 @@ def clean_settings(raw: dict, base: dict) -> dict:
         raise ValueError("Settings must be an object")
     if unknown := set(raw) - set(DEFAULT_SETTINGS):
         raise ValueError(f"Unknown setting(s): {', '.join(sorted(unknown))}")
-    out.pop("widget", None)                    # before the layout editor: now layout.battle.widget
-    if "layout" in raw:
-        out["layout"] = layout.clean_layout(raw["layout"], out["layout"])
+    # settings from before the overlay was split into OBS sources: placed in OBS now (10 Dec)
+    out.pop("widget", None)
+    out.pop("layout", None)
+    for gone in ("camera_source", "game_source"):
+        out["obs"].pop(gone, None)
     if "hud" in raw:
         if raw["hud"] not in HUD_STYLES:
             raise ValueError(f"hud must be one of {', '.join(HUD_STYLES)}")
@@ -173,7 +173,7 @@ def _clean_obs(raw, base: dict) -> dict:
         if not 1 <= port <= 65535:
             raise ValueError("OBS port must be between 1 and 65535")
         out["port"] = port
-    for key in ("battle_scene", "between_scene", "camera_source", "game_source"):
+    for key in ("battle_scene", "between_scene"):
         if key in raw:
             out[key] = str(raw[key] or "").strip()[:100]
     return out
@@ -290,6 +290,27 @@ class SelectorWorker(threading.Thread):
             self.app.on_hotkey(action)
 
 
+def summarise_game(games: list[dict]) -> dict | None:
+    """Facts about the newest game (newest first) with at least one battle with a result."""
+    for g in games:
+        done = [b for b in g.get("battles") or [] if b.get("outcome")]
+        if not done:
+            continue
+        ships: dict[str, int] = {}
+        for b in done:
+            name = (b.get("ship") or {}).get("name")
+            if name:
+                ships[name] = ships.get(name, 0) + 1
+        top = max(ships.items(), key=lambda kv: kv[1])[0] if ships else None
+        return {
+            "date": g.get("ended") or g.get("started"), "mode_name": g.get("mode_name") or "",
+            "played": len(done), "wins": sum(b["outcome"] == "win" for b in done),
+            "outcomes": [b["outcome"] for b in done][-12:],
+            "most_played": top, "most_played_count": ships.get(top, 0) if top else 0,
+        }
+    return None
+
+
 class LiveApp:
     def __init__(self, profile: Profile, *, data_dir: Path = DATA_DIR, port: int = PORT,
                  headless: bool = False, dry_run: bool = False, start: bool = False,
@@ -304,6 +325,9 @@ class LiveApp:
         self.notices: list[str] = []
         self.calls: queue.SimpleQueue[_Call | tuple[str, dict]] = queue.SimpleQueue()
         self.feed = Feed({"chaos": CHAOS_PUSHED, "selector": SELECTOR_PUSHED})
+        # the latest chat lines from Streamer.bot, for the chat overlay element (nothing is saved)
+        self.chat_lines: deque[dict] = deque(maxlen=40)
+        self.feed.set_state("chat", {"lines": []})
         self.log = log or EventLog.for_session(data_dir / "logs")
         self.store = StateStore(data_dir)
 
@@ -336,7 +360,8 @@ class LiveApp:
         if problem:
             self.notices.append(problem)
         try:
-            self.settings = clean_settings(settings or {}, DEFAULT_SETTINGS)
+            # saved settings are the base, not a change: keys an older version saved are dropped
+            self.settings = clean_settings({}, {**DEFAULT_SETTINGS, **(settings or {})})
         except ValueError as exc:
             self.notices.append(f"overlay settings ignored: {exc}")
             self.settings = clean_settings({}, DEFAULT_SETTINGS)
@@ -556,21 +581,25 @@ class LiveApp:
         """The scene names in OBS, for the dashboard's pickers (runs on the server thread)."""
         return self.obs.scenes()
 
-    def obs_layout(self, payload: dict) -> dict:
-        """/preview "Move OBS sources": put the camera (and the game capture between battles) where
-        the saved layout says, in that scene. Runs on the server thread; waits on OBS only."""
-        scene = str(payload.get("scene", ""))
-        if scene not in layout.SCENES:
-            raise ValueError("scene: battle or between")
+    def obs_sources(self, payload: dict) -> dict:
+        """Dashboard "Add missing sources": give each picked OBS scene the overlay sources it lacks
+        (live/layout.py), and hide the old whole-screen page there. Never moves or deletes a source.
+        Runs on the server thread; waits on OBS only."""
         cfg = self.settings["obs"]
-        scene_name = cfg["battle_scene" if scene == "battle" else "between_scene"]
-        if not scene_name:
-            raise ValueError("Pick the OBS scene for this screen first (dashboard, Settings → OBS scenes)")
-        items = layout.obs_items(self.settings["layout"], scene, cfg["camera_source"], cfg["game_source"])
-        if not items:
-            raise ValueError("Name your camera source first (dashboard, Settings → OBS scenes)")
-        placed = self.obs.place(scene_name, items)
-        return {"message": f"Moved {', '.join(placed)} in “{scene_name}”"}
+        scenes = {which: cfg[f"{which}_scene"] for which in layout.SCENES if cfg[f"{which}_scene"]}
+        if not scenes:
+            raise ValueError("Pick your OBS scenes first")
+        base = f"http://localhost:{self.port}"
+        added, hidden = [], []
+        for which, scene_name in scenes.items():
+            done = self.obs.add_sources(scene_name, which, base)
+            added += [f"{name} ({scene_name})" for name in done["added"]]
+            hidden += [f"{name} ({scene_name})" for name in done["hidden"]]
+        parts = [f"Added {', '.join(added)}." if added else "Every scene already has its sources."]
+        if hidden:
+            parts.append(f"Hid the old whole-screen page: {', '.join(hidden)}. Delete it in OBS once "
+                         f"you're happy with the new sources.")
+        return {"message": " ".join(parts), "added": added, "hidden": hidden}
 
     def _locked_ship(self) -> dict | None:
         locked = self.feed.state("selector").get("locked")
@@ -594,14 +623,34 @@ class LiveApp:
             "hotkeys": {k: h.text for k, h in self.hotkeys.items()},
             "headless": self.headless,
             "stage": list(STAGE),
-            "layout_defaults": layout.DEFAULT_LAYOUT,
+            "sources": layout.SOURCES,
+            "last_stream": self.last_stream(),
+            "game_box": layout.GAME_BOX,
         }
 
     def publish(self) -> None:
         self.feed.set_state("live", self.state())
 
+    def chat_in(self, msg) -> None:
+        """A chat message from Streamer.bot (any thread): shown by the chat element, never stored."""
+        text = (msg.text or "").strip()
+        if not text:
+            return
+        self.chat_lines.append({"platform": msg.platform, "name": msg.name, "text": text[:300],
+                                "at": time.time()})
+        self.feed.set_state("chat", {"lines": list(self.chat_lines)})
+
     def history(self) -> list[dict]:
         return self.store.history()
+
+    def last_stream(self) -> dict | None:
+        """The latest finished game that had battles, for the port overlay before tonight's first battle.
+        Cached on the history folder's file names, so publishing stays cheap."""
+        d = self.store.history_dir
+        names = tuple(sorted(p.name for p in d.glob("*.json"))) if d.is_dir() else ()
+        if getattr(self, "_last_stream_key", None) != names:
+            self._last_stream_key, self._last_stream = names, summarise_game(self.store.history(limit=10))
+        return self._last_stream
 
     # -- running ---------------------------------------------------------------------------------
     def stop(self) -> None:
@@ -641,15 +690,17 @@ def _selector_factory(enabled: bool):
 
 
 def _banner(app: LiveApp, port: int) -> None:
+    # the Windows console is cp1252: a character it lacks (an arrow, curly quotes in a notice) must not
+    # stop the app starting
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     base = f"http://localhost:{port}"
     hk = app.hotkeys
     print(f"Live app running{' (HEADLESS: dry run, no hotkeys, no chat)' if app.headless else ''}")
     if app.engine.dry_run and not app.headless:
         print("  *** DRY RUN: effects show as red outlines and NOTHING is blocked. ***")
     print(f"  dashboard:     {base}/")
-    print(f"  OBS overlay:   {base}/overlay        (browser source 2560x1440)")
-    print(f"  intermission:  {base}/intermission")
-    print(f"  covers:        {base}/masks          (only needed with Game Capture)")
+    print("  OBS sources:   one browser source per overlay part (dashboard: Settings, Overlay sources)")
     print(f"  preview:       {base}/preview")
     if not app.headless:
         print(f"  hotkeys: kill {hk['kill'].text}  start battle {hk['battle_start'].text}"
@@ -767,7 +818,11 @@ def _run_windows(profile: Profile, port: int, dry_run: bool, allow_non_admin: bo
     except ImportError:
         pass
     ctrl = app.ctrl
-    chat = StreamerBotClient(profile.chat.url, ctrl.chat_message, ctrl.set_chat_status,
+    def on_chat(msg):
+        ctrl.chat_message(msg)
+        app.chat_in(msg)
+
+    chat = StreamerBotClient(profile.chat.url, on_chat, ctrl.set_chat_status,
                              password=os.environ.get("STREAMERBOT_PASSWORD", ""),
                              platforms=profile.chat.post_platforms, as_bot=profile.chat.post_as_bot,
                              on_post=ctrl.chat_post_result)

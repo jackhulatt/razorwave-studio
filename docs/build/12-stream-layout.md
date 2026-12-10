@@ -2,7 +2,7 @@
 
 Jack, 9 Dec 2026: "build this towards being a stream overlay too, so it can include sources that have the chat, alerts, potential space for a facecam, etc, both in-game and out-of-game."
 
-This is a **plan only**. Answered 10 Dec: chat and alerts are ours (Jack has neither today), Jack makes Starting soon / Break / Ending scenes himself. In-battle layout **locked 10 Dec** (below). Between battles **picked 10 Dec: P2, the framed port** (below); Jack arranges it himself in the layout editor. Still open: the chaos HUD (Q29).
+This is a **plan only**. Answered 10 Dec: chat and alerts are ours (Jack has neither today), Jack makes Starting soon / Break / Ending scenes himself. In-battle layout **locked 10 Dec** (below). Between battles **picked 10 Dec: P2, the framed port** (below). Since 10 Dec evening every overlay part is **its own OBS browser source**, placed and sized in OBS (below: "OBS sources"). Still open: the chaos HUD (Q29).
 
 ## In-battle layout (locked 10 Dec)
 At 2560×1440, measured on Jack's Latouche-Tréville screenshot. Slots keep 8 px from the game's HUD, shadow included. Jack moves the game's damage panels to the top right (between the score bar and the clock) in the game's settings.
@@ -17,25 +17,33 @@ At 2560×1440, measured on Jack's Latouche-Tréville screenshot. Slots keep 8 px
 The camera is 16:10 there: in OBS, Bounding Box = the frame's size, with "Crop to bounding box" ticked.
 
 ## Between battles: framed port (picked 10 Dec, rearranged by Jack the same day)
-The between-battles OBS scene shrinks the game capture to 1920×1080 at x 24, y 24. `/intermission` paints a plain background with a hole there. A bar runs down the right: the ship card (or the bingo board while Bingo runs) on top, chat below it at half the bar's height. A bigger camera sits in the bottom right corner and overlaps the game's corner a little, so the camera source must sit above the game capture in OBS. Defaults, all movable:
+The between-battles OBS scene ("WOWS Stream Port" on Jack's PC) shrinks the game capture to 1920×1080 at x 24, y 24. A plain background with a frame sits under it. A bar runs down the right: the ship card (or the bingo board while Bingo runs) on top, chat below it. The bottom right corner is the camera's; **with no camera (Jack has none yet) the Tonight panel goes there**. Starting positions, which `Add missing sources to OBS` uses; Jack moves them in OBS afterwards:
 
-| Box | Default | Notes |
+| Source | Starting box | Notes |
 |---|---|---|
-| Game (framed) | x 24, y 24, 1920×1080 | where OBS puts the game capture |
-| Ship card | x 1968, y 24, 568×469 | the selector's card, scaled to the box width |
-| Bingo board | x 1968, y 24, 568×469 | same spot as the ship card; comes with Bingo (M2), when the board takes the spot and the card steps aside |
-| Chat | x 1968, y 509, 568×486 | half the bar; grows up from the bottom; only whole messages shown |
-| Camera | x 1816, y 1011, 720×405 | overlaps the game's bottom right corner by 128×93 (the end of the ship carousel) |
-| Bottom bar | x 24, y 1128, 1776×288 | see below |
-| Alerts | x 484, y 140, 1000×120 | over the game, under the tabs |
-| Ship spin | x 574, y 120, 820×820 | only while the ship spins |
-| Info panel, mode panel | off | the older two panels; switch on in the editor if wanted |
+| WOWS (game capture) | x 24, y 24, 1920×1080 | Jack sizes it in OBS; the app no longer moves it |
+| Overlay: background, Overlay: game frame | full canvas; frame round the game box | lowest in the scene |
+| Overlay: ship card | x 1968, y 24, 568×469 | the bingo board takes this spot in M2 |
+| Overlay: chat | x 1968, y 517, 568×587 | Streamer.bot chat, newest at the bottom (10 Dec); nothing shows until someone chats |
+| Overlay: tonight | x 1816, y 1128, 720×288 | the camera's corner while there is no camera, level with the bottom bar (Jack, 10 Dec); it fills its source's height, so it can grow back to 720×405 |
+| Overlay: bottom bar | x 24, y 1128, 1776×288 | see below |
+| Overlay: ship spin | x 574, y 120, 820×820 | only while the ship spins |
+| Overlay: info, Overlay: mode panel | not added | the older two panels; add by hand from the addresses if wanted |
 
-Untick "Framed port" in the editor to go back to overlays on the full-size port.
+**Never empty (Jack, 10 Dec: "there needs to be something in those gaps at all times and it needs to be visually interesting").** Each port part has a fallback order, built only from facts the app already has (the selector's stats snapshot, saved games, the game setup, chaos settings). No filler text and no fake activity:
 
-**Bottom bar** (`settings.topic`, set on the dashboard's Game tab):
-- **Current activity** (default): battle n of N (only when the game has a battle limit, otherwise "n played"), the mode, the next ship and the results so far.
-- **My own text**: whatever Jack types, up to 60 characters ("Ship recommendations", "Ranked grind"); replaces the activity until he switches back. Shows unless Between battles is set to Nothing.
+| Part | First choice | Fallback |
+|---|---|---|
+| Ship card (`/el/card`) | the spun or locked ship, with its picture and stats | **Ship pool**: the pool's name, ship count and a bar per class (with the "pick" rule: "In port" and the classes Jack owns); hidden only while the ship spins |
+| Side panel (`/el/chat`) | chat, while someone has spoken in the last 5 minutes | facts that rotate every 15 s with dots: **How tonight works** (mode, ship rule, battle limit, chaos timer and whether chat votes), **Spins tonight**, **Most played** (top 5 and career totals), **Ship pool** (only when the card shows a ship) |
+| Corner (`/el/tonight`) | **Tonight**: "Tonight · n played · n% won", then as many of the latest battles as fit (number, Win/Loss/Draw, ship, "Survived"); tonight = this game's battles in the 12 hours up to the latest one | **Last stream** (day, played, won, W/L chips, most played ship), then **Career** (battles, ships, most played) with no saved games |
+| Bottom bar (`/el/topic`) | battle number, mode, next ship, results chips | before the first battle: the mode, the next ship and **Career battles / Won / Ships** |
+
+Code: `selector/controller.py` `career()` and `class_counts()` (in the selector's state), `live/app.py` `summarise_game()` / `last_stream()` (in the live state), `live/web/elements.js` and `elements.css`.
+
+**Bottom bar** (`settings.topic`, set on the dashboard's Live tab, "On stream between battles"):
+- **What I'm playing** (default): battle n of N (only when the game has a battle limit, otherwise "n played"), the mode, the next ship and the results so far.
+- **My own text**: whatever Jack types, up to 60 characters ("Ship recommendations", "Ranked grind"); it takes the first block in place of the mode name, and the next ship, the results or the career totals still show beside it (Jack, 10 Dec: the bar was mostly empty with only the text). Shows unless Show is set to Nothing.
 - Later: the current Gauntlet challenge (M3) and the chat bingo link (M5) go here too.
 
 ## Look (`/preview` → Look)
@@ -44,35 +52,29 @@ Jack, 10 Dec: the flat card felt "too corporate, too tryhard"; clarity matters m
 - **Font:** Fredoka headings + Nunito text (default, Jack's pick, 10 Dec). Also Inter, Anton + Inter (the old one, in capitals), Nunito, Lexend, Atkinson Hyperlegible, Rubik, Outfit. Headings are in capitals only with Anton. Inter, Anton, Fredoka and Nunito are bundled in `streamui/web/fonts/` (all OFL, licence texts alongside), so the stream needs no internet for them. The other trial fonts still load from Google Fonts.
 - **Framed port background:** slate, navy, plum or paper.
 
-Code: `live/web/look.css` (the soft style, as variables and a few overrides) and `live/web/look.js` (font list, applies the choice). The selector's card and spin (`/card`, `/spin`) still use their own synthwave style, and so does the ship banner top right in battle; they don't follow the look yet.
+Code: `live/web/look.css` (the soft style, as variables and a few overrides) and `live/web/look.js` (font list, applies the choice). Since 10 Dec the ship card (`/el/card`) is drawn by us in the flat style and fills its source; it shows from the spin landing until the battle starts. The spin (`/spin`) and the ship banner top right in battle still use the selector's synthwave style. No offset shadows on any overlay part (Jack, 10 Dec: they looked cluttered over the game).
 
-## Layout editor (`/preview` → Edit layout)
-- Every box of the current screen (in battle / between battles) is drawn on the preview. Click to pick one; drag to move; 8 handles to resize. Shift keeps the shape, Alt stops snapping, arrow keys nudge (Shift: 10 px).
-- Snaps to the screen's edges and middle, and to the edges and middles of the other boxes that are on (green guide lines).
-- Side panel: tick boxes to switch each box on or off for that screen, exact X / Y / Width / Height, "Make 16:9" for the camera and game.
-- **Use on stream** saves that screen's layout (`settings.layout.battle` / `.between`, checked by `live/layout.py`). **Undo changes** goes back to the saved one; **Defaults** shows the defaults (save to keep them).
-- **Save and move OBS camera/game** saves, then moves the camera source (and, between battles, the game capture) in the matching OBS scene to the boxes, scaled to the OBS canvas: the camera with "Crop to bounding box", the game fitted inside. The source names are set on the dashboard (Settings → OBS scenes). A source left empty isn't touched.
-- Sample chat, alert and camera fill show in Preview only (a tick box turns them off); on stream, chat and alerts stay empty until step 5 and 6 land.
-- Boxes that scale (widget, info, mode panel, ship card, ship spin) keep their shape: the width sets the size and the height is room to grow. Bingo boards get a box the same way when M2 lands.
+## OBS sources (one per overlay part; Jack, 10 Dec: "we dont need to rebuild controls obs already has")
+- Each part is a small page that draws only itself on a clear background and scales to whatever size its OBS source is given: `/el/widget`, `/el/card`, `/el/chat`, `/el/spin`, `/el/tonight`, `/el/topic`, `/el/background`, `/el/frame`, `/el/info`, `/el/panel`. Chaos keeps `/chaos/overlay` and `/masks` (full canvas: the covers must line up with the game), and the ship banner `/banner?pos=tr`.
+- The list, with each source's name, scenes and starting box, is `SOURCES` in `live/layout.py`. Dashboard → Settings → **Overlay sources**:
+  - **Add missing sources to OBS** makes the browser sources that a scene lacks, at the starting box scaled to the OBS canvas, and hides the old full-screen `/overlay` and `/intermission` sources (hidden, not deleted). A source already in the scene, by name or by address, is left alone, so it can be pressed again safely.
+  - The addresses, with Copy buttons, for adding a source by hand.
+- Jack places and sizes everything in OBS. To use one source in both scenes: copy it in one scene, then Paste (Reference) in the other, and place it differently in each.
+- `/overlay` and `/intermission` still work: they draw all of a scene's parts on one full-canvas page (`scene.html`), for anyone who prefers one source.
+- **Gone:** the `/preview` layout editor, `settings.layout`, the camera and game source fields and "Save and move OBS camera/game". Settings saved by the older version load fine; the old keys are dropped.
+- The live feed (`/feed`) is a WebSocket now. Browsers allow 6 ordinary connections to one address, and with a source per part that limit would stop updates; WebSockets don't count towards it.
 
 ## Principle (rule 2b)
 The overlay supports the stream and isn't the show. Every slot earns its place by giving viewers a fact they need. Nothing animates for attention, nothing comments, and an empty slot shows nothing. The game and Jack come first: slots stay clear of the game's HUD zones and stay small.
 
 ## What exists now (M1)
-- `/overlay`: in-battle source, 2560×1440. It holds the chaos HUD, the ship banner and the mode widget. The widget can be moved in `/preview` and its position is saved in settings.
-- `/intermission`: between-battles source, transparent, over the port (game capture underneath; Q31). Two flat panels: the info panel, shared by every mode (game, battle count, next ship, score), and the mode's panel (`PANELS[kind]` in the page). Free play lists the battles played, and Bingo will put its board there (see `05-mode-bingo.md`). Both are already movable slots: `layout.intermission.info` and `.panel` in settings, dragged in `/preview`.
-- `/preview` shows both pages over a screenshot, with the game's HUD zones marked.
+- One OBS browser source per overlay part (above), in "WOWS Stream" (widget, chaos, ship banner, masks) and "WOWS Stream Port" (background, frame, ship card, chat, spin, tonight, bottom bar).
+- `/preview` shows the parts over a screenshot with sample data (scenarios, "play 10 battles"), with the game's HUD zones marked.
 - Streamer.bot already merges Twitch and YouTube chat (`chaos/chat.py` subscribes to both).
 
 ## Approach
-1. **Slots inside the two pages, not new browser sources.**
-   - Every OBS browser source is a page with its own `/feed` connection, and the browser allows only 6 to one host.
-   - So chat, alerts, the facecam frame and the chaos HUD become slots inside `/overlay` and `/intermission`.
-   - A slot can still be switched off when Jack keeps a tool he already uses.
-2. **Slots work like the widget.**
-   - Each slot has a name, x/y/w/h and on/off, stored per scene in settings: `layout.overlay.*`, `layout.intermission.*`.
-   - Slots are dragged and resized in `/preview`, with "Save layout".
-   - `clean_settings` only takes known keys, so the defaults go in `DEFAULT_SETTINGS` first.
+1. **One browser source per part** (changed 10 Dec; it was slots inside two pages). Chat, alerts and the chaos HUD each become their own `/el/<name>` page and a row in `SOURCES`. Jack leaves out any he doesn't want.
+2. **Placed in OBS**, not in our own editor. A new part gets a starting box in `SOURCES`; "Add missing sources to OBS" puts it there once.
 3. **Facecam.** A web page can't show the camera to OBS in a way OBS can use. The slot is only a framed space in the flat style, with a border and an optional name plate, and OBS puts the camera source over it. `/preview` shows the frame's exact position and size to type into the camera's Transform in OBS.
    - **In battle:** see "In-battle layout" above (720×450 at x 8, y 604).
    - **Hide for a moment:** a hotkey and a dashboard button hide the cam for about 10 seconds so team chat shows ("if something funny happens"), then it comes back by itself. The app turns the camera source off and on in the current OBS scene (`SetSceneItemEnabled`, over the connection `live/obs.py` already has) and hides the frame with it. Jack picks the camera source in Settings → OBS scenes. Pressing it again brings the cam back early. If OBS isn't connected, the button says so and nothing else changes.
@@ -111,7 +113,7 @@ The overlay supports the stream and isn't the show. Every slot earns its place b
    - Small delay on the way back: the panels appear only once the battle has ended (file removed), never during the loading screen or the battle.
 
 ## Steps
-1. Layout settings and slots in both pages, with the layout editor in `/preview` and OBS camera/game placement: **done 10 Dec** (above). Still to do here: a box for the chaos HUD (it has to leave the cam's space; Q29) and the ship banner (`/banner?pos=tr`, which may sit where the damage panels move to).
+1. One OBS source per part, "Add missing sources to OBS", Tonight panel: **done 10 Dec** (above; replaced the layout editor built earlier that day). Still to do: give the chaos HUD and the ship banner element pages of their own sizes (today both are full-canvas sources; Q29).
 2. Overlay hotkeys and dashboard buttons, working in battle and between battles; camera source picker in Settings:
    - **Hide cam:** OBS camera source off for about 10 seconds, then back (press again to bring it back early).
    - **Cam to corner:** between battles, the cam drops to the bottom left (640×360 at x 8, y 822) so menus at the top show; press again to put it back.
@@ -124,12 +126,12 @@ The overlay supports the stream and isn't the show. Every slot earns its place b
 8. OBS scene switching on battle start/end: **done** (hotkeys and buttons today; automatic once `11-replays.md` step 1 lands).
 
 ## Tests
-- Layout settings are checked (unknown slot, out-of-range sizes) and saved. Old settings files get the defaults.
-- `/feed` count stays at one per page with all slots on.
+- Every source fits the stage, names and addresses are unique, and each scene's list matches `SOURCES` (`tests/test_layout.py`). Adding sources twice adds nothing; a missing scene is an error (`tests/test_obs.py`).
+- Settings saved by the layout-editor version still load.
 - The chat box hides commands, shows nothing with no messages, and preview never reads real chat.
 - The scene variant changes only the page, never the game.
 
 ## Accept when
-- Jack lays out the in-game and between-battles scenes in `/preview`, puts his camera over the frame in OBS, and it lines up at 2560×1440 and 1080p.
+- Jack lays out both scenes in OBS from the added sources, and every part stays sharp and in proportion at 2560×1440 and 1080p.
 - With zero chatters, nothing looks empty or broken.
 - Switching Scene on the dashboard changes the between-battles page within a second.

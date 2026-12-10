@@ -1,20 +1,39 @@
-"""One live feed for every module (chaos, selector, live), multiplexed on a single SSE connection.
+"""One live feed for every module (chaos, selector, live), multiplexed on one connection per page.
 
-Browsers allow only ~6 open connections per site, and every OBS source, the dashboard and preview
-would each hold several if every module had its own stream. So each page opens one ``/feed`` and
-the page-side bus (live/web/bus.js) hands each module's updates to whoever listens, including the
-reused chaos and selector pages (iframes share their parent page's connection).
+Each page opens one ``/feed`` and the page-side bus (live/web/bus.js) hands each module's updates to
+whoever listens, including the reused chaos and selector pages (iframes share their parent page's
+connection).
 
-Wire format (SSE):
-    event: st   data: {"m": "chaos", "s": {...}}     a module's state changed (sent per module)
-    event: ev   data: {"m": "chaos", "e": {...}}     a module's event
+The pages use a WebSocket. Browsers allow only 6 open HTTP connections to one site, and OBS's browser
+sources all share one browser, so with one OBS source per overlay element (Jack, 10 Dec) an SSE stream
+per source would run out; WebSockets don't count towards that limit. SSE is still served for anything
+that asks for it without an Upgrade.
+
+Wire format, WebSocket (text frames, JSON):
+    {"k": "hi", "boot": "..."}                sent first: which run of the app (pages reload when it changes)
+    {"k": "st", "m": "chaos", "s": {...}}     a module's state changed (sent per module)
+    {"k": "ev", "m": "chaos", "e": {...}}     a module's event
+SSE:
+    event: st   data: {"m": "chaos", "s": {...}}
+    event: ev   data: {"m": "chaos", "e": {...}}
 """
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
+import secrets
+import socket
+import struct
 import threading
 from collections import deque
+
+WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+# One per run of the app. Sent first on every WebSocket ({"k": "hi", "boot": ...}): a page that sees a
+# different one after reconnecting reloads itself, so OBS sources pick up new page code after a restart
+# without Jack refreshing each one by hand.
+BOOT_ID = secrets.token_hex(8)
 
 
 class Feed:
@@ -104,3 +123,90 @@ def feed_stream(handler, feed: Feed, modules: set[str] | None = None) -> None:
             handler.wfile.flush()
     except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
         return
+
+
+# -- WebSocket ---------------------------------------------------------------------------------------
+# Just enough of RFC 6455 for a server that only sends: text frames out, pings as keepalive, and a
+# reader that notices the page going away. Standard library only, like the rest of the server.
+
+def ws_accept(key: str) -> str:
+    return base64.b64encode(hashlib.sha1((key + WS_GUID).encode()).digest()).decode()
+
+
+def ws_frame(opcode: int, payload: bytes = b"") -> bytes:
+    n = len(payload)
+    if n < 126:
+        head = struct.pack("!BB", 0x80 | opcode, n)
+    elif n < 65536:
+        head = struct.pack("!BBH", 0x80 | opcode, 126, n)
+    else:
+        head = struct.pack("!BBQ", 0x80 | opcode, 127, n)
+    return head + payload
+
+
+def _read_exact(rfile, n: int) -> bytes:
+    data = rfile.read(n)
+    if data is None or len(data) < n:
+        raise EOFError
+    return data
+
+
+def _ws_reader(rfile, closed: threading.Event) -> None:
+    """Read (and drop) whatever the page sends until it closes or the connection drops."""
+    try:
+        while True:
+            b1, b2 = _read_exact(rfile, 2)
+            n = b2 & 0x7F
+            if n == 126:
+                n = struct.unpack("!H", _read_exact(rfile, 2))[0]
+            elif n == 127:
+                n = struct.unpack("!Q", _read_exact(rfile, 8))[0]
+            if n > 65536:
+                break
+            _read_exact(rfile, (4 if b2 & 0x80 else 0) + n)
+            if b1 & 0x0F == 0x8:                      # close
+                break
+    except (EOFError, OSError, ValueError):
+        pass
+    closed.set()
+
+
+def feed_websocket(handler, feed: Feed, modules: set[str] | None = None, keepalive: float = 15.0) -> None:
+    """Upgrade a BaseHTTPRequestHandler GET to a WebSocket and serve ``feed`` on it until the page goes
+    away. The current state of every module is sent first, then only what changes."""
+    key = handler.headers.get("Sec-WebSocket-Key", "")
+    handler.close_connection = True
+    if not key:
+        handler.send_error(400, "Expected a WebSocket")
+        return
+    # written by hand: http.server answers in HTTP/1.0, and a WebSocket upgrade must be HTTP/1.1
+    handler.wfile.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                         f"Sec-WebSocket-Accept: {ws_accept(key)}\r\n\r\n").encode())
+    handler.wfile.flush()
+    closed = threading.Event()
+    threading.Thread(target=_ws_reader, args=(handler.rfile, closed), name="live-feed-ws",
+                     daemon=True).start()
+    last_event, last_states = feed.latest_seq(), {}
+    try:
+        handler.wfile.write(ws_frame(0x1, json.dumps({"k": "hi", "boot": BOOT_ID}).encode()))
+        while not closed.is_set():
+            events, last_event, last_states, changed = feed.wait(last_event, last_states, keepalive)
+            out = []
+            for m, s in changed.items():
+                if modules is None or m in modules:
+                    out.append({"k": "st", "m": m, "s": s})
+            for m, e in events:
+                if modules is None or m in modules:
+                    out.append({"k": "ev", "m": m, "e": e})
+            if closed.is_set():
+                break
+            frames = b"".join(ws_frame(0x1, json.dumps(o, default=str).encode()) for o in out)
+            handler.wfile.write(frames or ws_frame(0x9))
+            handler.wfile.flush()
+    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+        pass
+    finally:
+        try:
+            handler.connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass

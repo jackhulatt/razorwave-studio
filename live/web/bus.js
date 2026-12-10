@@ -44,13 +44,31 @@
         if (kind === "conn") bus.connected = data;
         for (const fn of Array.from(subs)) safe(fn, kind, m, data);
       },
-      connect(url) {
-        const es = new NativeES(url || "/feed");
-        es.addEventListener("st", e => { const d = JSON.parse(e.data); bus.deliver("st", d.m, d.s); });
-        es.addEventListener("ev", e => { const d = JSON.parse(e.data); bus.deliver("ev", d.m, d.e); });
-        es.onopen = () => bus.deliver("conn", null, true);
-        es.onerror = () => bus.deliver("conn", null, false);
-        bus.source = es;
+      // a WebSocket, not SSE: OBS's browser sources share one browser, which allows only 6 HTTP
+      // connections to one site, and every overlay element is its own source (live/feed.py)
+      connect(path) {
+        let wait = 500;
+        const open = () => {
+          const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${path || "/feed"}`);
+          ws.onopen = () => { wait = 500; bus.deliver("conn", null, true); };
+          ws.onmessage = e => {
+            const d = JSON.parse(e.data);
+            if (d.k === "hi") {
+              // the app restarted (maybe with new page code): reload, so OBS sources need no refresh
+              if (bus.boot && bus.boot !== d.boot) { ws.onclose = null; ws.close(); location.reload(); return; }
+              bus.boot = d.boot;
+              return;
+            }
+            if (d.k === "st") bus.deliver("st", d.m, d.s); else if (d.k === "ev") bus.deliver("ev", d.m, d.e);
+          };
+          ws.onclose = () => {
+            if (bus.connected) bus.deliver("conn", null, false);
+            setTimeout(open, wait);
+            wait = Math.min(wait * 2, 5000);
+          };
+          bus.source = ws;
+        };
+        open();
       },
       async post(module, cmd, body) {
         if (bus.preview) {

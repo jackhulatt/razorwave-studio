@@ -2,28 +2,43 @@
 
 Update this at the end of every working session: date, milestone, what's done, what's left, decisions made (also copy decisions into `10-open-questions.md`), anything Jack needs to do.
 
-## Handover: start here (10 Dec 2026, end of the Mac session)
-**Where things are.** Branch `live-m1-shell` (pushed to GitHub). Everything below is committed. M1 (the shell) is built but **not yet tested on Windows**, so it is not merged to `main`. Nothing has been run against real OBS, the real selector, or a real game yet.
+## Handover: start here (10 Dec 2026, end of the Windows session)
+**Where things are.** Branch `live-m1-shell`. M1 is part-tested on Jack's Windows PC (below). Not merged to `main` yet.
 
-**Next session is on Jack's Windows PC.** Suggested order:
-1. `git fetch` then `git switch live-m1-shell`, `uv sync`, `uv run pytest` (181 pass on the Mac), `uv run ruff check .`.
-2. Run the app (`start_live.bat`, or `uv run python -m live run`): dashboard `http://localhost:8765/`, preview `/preview`, OBS sources `/overlay` (in battle) and `/intermission` (between battles).
-3. Jack's M1 test, with Claude fixing what breaks:
-   - Hotkeys Ctrl+Alt+F1 / F2 start and end a battle; the result form; restart keeps state.
-   - Chaos and the ship selector from the new dashboard; New game with "Spin every battle" and a ship pool (the pool is set and the lock clears at each End battle).
-   - OBS: Tools → WebSocket Server Settings → enable; password in `.env` as `OBS_WEBSOCKET_PASSWORD`; make the in-battle and between-battles scenes; dashboard Settings → OBS scenes → Check OBS, pick both, switch on; enter the camera and game capture source names. In the between-battles scene the camera source sits **above** the game capture.
-   - Preview → Edit layout: arrange both screens over the screenshots, Use on stream, then "Save and move OBS camera/game".
-   - In game: move the damage panels to the top right (the in-battle chat goes in their old spot).
-4. When Jack is happy: merge `live-m1-shell` into `main`.
-5. Then (Jack's call on order): M1b replays (`11-replays.md`; first move Jack's spike scripts into `live/replays/`, which he has to copy into the repo folder) and the stream layout steps (`12-stream-layout.md` → Steps: overlay hotkeys, chat and alerts from Streamer.bot, chaos HUD). M2 Bingo needs Jack's paper test results (Q6) first.
+**Tested and working (dry run, real OBS):** launch, OBS scene switching ("WOWS Stream" / "WOWS Stream Port"), Ctrl+Alt+F1/F2/F3, the result form, editing the battles table, restart keeps the game.
 
-**Files Claude Code needs that are not in git** (on purpose): `.env` (OBS password, API keys), `data/` (settings, saved games, Jack's screenshots `data/live/preview/battle_latouche.png` and `port_vampire.png`: they show other players' names, never commit them), `wows-defs/` (Wargaming's files). On Windows, `data/live/preview/` will be empty until Jack copies the screenshots over or adds new `battle_*.png` / `port_*.png` at 2560×1440; Preview falls back to a plain grid.
+**Changed after Jack's first look** (see the entry below): one OBS browser source per overlay part, placed in OBS; the layout editor is gone; Tonight panel in the camera's corner; dashboard rebuilt.
 
-**Key decisions so far** (details in `10-open-questions.md` → Answered): in-battle layout locked; between battles is the framed port with a right-hand bar; flat look with Fredoka + Nunito; chat and alerts are ours, via Streamer.bot; replays start and end battles automatically (random and ranked), the result form shows result, damage, kills and spotting, and no replay stats go on stream.
+**Still to test with Jack**, in this order:
+1. Restart the app: `.\start_live.bat --dry-run`.
+2. Dashboard → Settings → Overlay sources → **Add missing sources to OBS**. Check that both scenes have the new "Overlay: …" sources and that the old Overlay / Intermission sources are hidden; size the WOWS capture in "WOWS Stream Port" (x 24, y 24, 1920×1080), then arrange the parts in OBS. Delete the old Overlay and Intermission sources once happy.
+3. Chaos from the dashboard on stream (Start, an effect shows, Ctrl+Alt+F12 kill).
+4. New game with Spin every battle and a pool; F5 spin, F6 lock, F1/F2; the battle has the ship, the lock clears, the spin stays in the pool. Check the Ships tab's new look.
+5. In game: move the damage panels to the top right.
+6. When Jack is happy: commit, merge into `main`.
 
-**Still open:** Q29 (chaos HUD style and position), Q6–Q17 for later milestones.
+**Then** (Jack's call on order): M1b replays (`11-replays.md`; Jack's spike scripts need copying into the repo first) or the stream layout steps (`12-stream-layout.md` → Steps: chat and alerts from Streamer.bot, chaos HUD, overlay hotkeys). M2 Bingo needs Jack's paper test results (Q6).
 
-**Known loose ends:** the selector card, ship spin and ship banner still use the old synthwave look; the chaos HUD and ship banner have no layout boxes yet; overlay hotkeys (hide cam, cam to corner, hide overlay) not built; the bingo board slot is empty until M2. The mockup page `docs/build/mockups/stream-layouts.html` shows the screenshots only when served over http from the repo folder (`uv run python -m http.server 8790`).
+**Files Claude Code needs that are not in git** (on purpose): `.env` (OBS password, API keys), `data/` (settings, saved games, screenshots: `data/live/preview/` is empty on Windows, so Preview shows a grid until Jack adds `battle_*.png` / `port_*.png` at 2560×1440; they show other players' names, never commit them), `wows-defs/`.
+
+**Still open:** Q29 (chaos HUD), Q6–Q17 for later milestones.
+
+**Known loose ends:** the ship spin and ship banner still use the old synthwave look on stream; the chaos HUD and banner are full-canvas sources; overlay hotkeys not built (the hide-cam one needs a camera source setting again); chat shows once Streamer.bot sends messages (untested with real chat); no alerts yet; the bingo board spot is empty until M2.
+
+## 10 Dec 2026: M1 test on Windows, sources per part, dashboard rebuilt (Claude Code, on `live-m1-shell`)
+- **Jack's test:** launch, OBS switching, F1/F2/F3, result form, table edits and restart all work. In OBS, "WOWS Stream" had only the Intermission source, so the in-battle scene showed the port overlay: with Jack's OK, an "Overlay" (`/overlay`) source was added there over the OBS WebSocket and Intermission removed from that scene.
+- **Tonight panel** for the camera's corner while Jack has no camera (his pick).
+- **One OBS browser source per overlay part** (Jack's idea): `/el/<name>` pages (`live/web/element.html`, `elements.js`, `elements.css`); `/overlay` and `/intermission` now compose them (`scene.html`). `live/layout.py` is the source list. Dashboard → Settings → Overlay sources: "Add missing sources to OBS" (`live/obs.py` `add_sources`) and the addresses. The layout editor, `settings.layout`, the camera/game source fields and OBS moving are gone; older settings files load and drop those keys.
+- **Feed over WebSocket** (`live/feed.py`, `bus.js`), so many sources don't hit the browser's 6-connection limit.
+- **Dashboard rebuilt** (`dashboard.html`, `dash.css`), Jack's pick "Live screen + setup": a Live tab with one Start/End battle button, the result form inline, the ship row, the battles table, Tonight and what shows between battles; New game, History and Settings separate. Chaos and Ships tabs keep their pages with the same quiet look laid over them (`live/web/embed.css`, added by `live/server.py` to the two control pages only).
+- Fixed: the new startup line had an arrow the Windows console can't print, which stopped the app starting; the console now replaces characters it can't show.
+- Later the same evening: "Add missing sources to OBS" put every source into both of Jack's scenes (its "Failed to fetch" was a dashboard tab left from before the restart). The game frame had slipped to 0, 0 in OBS and was put back at 19, 19. **Tonight moved level with the bottom bar** (x 1816, y 1128, 720×288, Jack's pick) and now fills its source's height.
+- **Kill switch turns chaos off** (Jack): Ctrl+Alt+F12 clears everything and sets a new `killed` state. Nothing rolls, Pause does nothing and the chaos overlay hides until Start. Before, a kill only cleared the effects and the timer carried on.
+- Jack's second round (port scene screenshots): offset shadows removed from every overlay part (flat.css `--shadow: none`); Tonight fills its source exactly (rows that don't fit are dropped, no cut-off); the ship card is now our own flat element (`/el/card`, name, tier, class, nation, picture, battles, win rate, avg damage, last played), shown from the spin landing until F1; new chat element `/el/chat` fed by Streamer.bot (latest 40 lines, kept in memory only, hidden with zero chatters).
+- Pages reload themselves when the app restarts (the feed sends a boot id first), so OBS sources pick up new page code without a manual refresh. Found because the kill switch fix didn't show: OBS was still running the old chaos page.
+- Tests 177, ruff clean. Checked in the browser on a scratch copy (port 8790): Live (between battles, result form, saving a result), History, Settings, Chaos; the Ships tab needs the real database, so only Jack's app shows it.
+- Jack's third round ("something in those gaps at all times"): **the port scene is never empty.** Every part has a fallback of real facts: the ship card shows the ship pool by class before a spin, the side panel rotates How tonight works / Spins tonight / Most played / Ship pool while chat is quiet, the corner shows Last stream (or Career) before the first battle, and the bottom bar shows career totals. Details and the order in `12-stream-layout.md` ("Never empty"). Ship card stats shrink one by one so "Feb 2025" no longer cuts off. Checked at real source sizes on a scratch copy in four states (fresh stream with a past game, ship spun, mid-stream with chat, first stream with no history). Tests 181, ruff clean.
+- On Jack's stream: the side panel was blank because "WOWS Stream Port" had no "Overlay: chat" source (Add missing sources had run before chat existed); added with the app's own Add missing sources. Tonight had slipped to 1840, 1104 and was put back at 1816, 1128. The corner's heading no longer wraps ("Last stream · Today", the line shortens with …) and lines that don't fit are dropped; the bottom bar keeps the stats beside Jack's own text.
 
 ## 10 Dec 2026: Jack's picks: flat + Fredoka, right-hand bar, bottom bar text (Claude Code, on `live-m1-shell`)
 - Look: Jack prefers the **flat card** with **Fredoka + Nunito**; that's now the default (headings in normal case; only Anton is in capitals). Soft is still an option.
