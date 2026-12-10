@@ -7,9 +7,13 @@ Update this at the end of every working session: date, milestone, what's done, w
 
 **M1b step 1 built** (`11-replays.md` → Step 1): `live/replays/` watches the newest version folder of the replays folder (found automatically: `D:\Games\World_of_Warships\replays` on Jack's PC) once a second, read-only. `tempArenaInfo.json` appearing starts the battle with the ship you're in; the finished `.wowsreplay` (or the arena file gone for 10 s) ends it and opens the result form. Map, battle type and replay file go on the battle; the map shows in the dashboard's battles table. Hotkeys still work; whichever is first wins. Settings → Replays: on/off, folder, which battle types count (Random and Ranked by default). Locked ship ≠ the ship you're in → a dashboard notice. `python -m live replay FILE` shows what's read. Checked on Jack's real folder: auto-detect works, old replays are ignored, his newest replay reads as Smolensk on Faroe.
 
-**Still to test with Jack:** restart, play three random battles without pressing F1/F2; each starts and ends by itself with the right ship and map. Then try a co-op battle (should be ignored, with a note on Settings → Replays).
+Step 1 tested by Jack with one random battle (11 Dec): started and ended by itself, OBS switched, ship and map right.
 
-**Then step 2** (results filled in from the replay) needs Jack's spike scripts (`header.py`, `decrypt.py`, `packets.py`, `defs.py`, `walk.py`, `props.py`, `extract.py`) copied into the repo, and wows-defs extracted to `wows-defs/res/` (git-ignored).
+**M1b step 2 built** (`11-replays.md` → Step 2): after each battle the finished replay is read in a separate process, and the result form fills in win/loss/draw and survived with a line of damage · kills · spotting, for Jack to check and save. The battles table gets a "From replay" column. Needs `wows-defs/res` (present on Jack's PC) or Settings → Replays → Game definitions. Checked on Jack's real replays: Encounter (11 Dec) reads as loss, sunk, 139,538 damage, 3 kills, 12,241 spotting.
+
+**Still to test with Jack:** confirm the Encounter numbers; play a few random battles with no F1/F2: start, end and the form filled in; one battle left early (form waits for win/loss, stats still there); a co-op battle (ignored, note on Settings → Replays).
+
+**After each game patch:** re-extract the game definitions into `wows-defs/res/` (git-ignored), or results stop being read (the form still works).
 
 **Next overlay work is planned in `13-overlay-panels.md`** (Jack, 10 Dec: keep the layout and the rotating cards; panels must follow the mode; his own text and choices; a new look). **Then** (Jack's call on order): M1b replays (`11-replays.md`; Jack's spike scripts need copying into the repo first) or the stream layout steps (`12-stream-layout.md` → Steps: chat and alerts from Streamer.bot, chaos HUD, overlay hotkeys). M2 Bingo needs Jack's paper test results (Q6).
 

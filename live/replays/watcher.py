@@ -157,16 +157,18 @@ class ReplayWatcher:
             known.add(name)
             self.growing.pop(name, None)
             if self.current is not None and key(h) == key(self.current):
-                self._end(events, self.current, name)
+                self._end(events, self.current, name, d)
             elif key(h) != self.last_ended:
                 if self.current is not None:         # not the battle we thought was running
                     self._end(events, self.current, None)
-                self._end(events, h, name)
+                self._end(events, h, name, d)
             else:
-                events.append(("replay", {**h, "replay_file": name}))   # ended already: name it
+                events.append(("replay", {**h, "replay_file": name,    # ended already: name it
+                                           "replay_path": str(d / name)}))
 
-    def _end(self, events: list, h: dict, replay_file: str | None) -> None:
-        events.append(("end", {**h, "replay_file": replay_file}))
+    def _end(self, events: list, h: dict, replay_file: str | None, folder: Path | None = None) -> None:
+        path = str(folder / replay_file) if folder is not None and replay_file else None
+        events.append(("end", {**h, "replay_file": replay_file, "replay_path": path}))
         self.last_ended = key(h)
         self.current = None
         self.gone_since = None

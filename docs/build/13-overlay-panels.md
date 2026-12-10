@@ -35,5 +35,9 @@ Jack doesn't like the current colours and fonts (flat Fredoka/Nunito, pink headi
 - Everything on stream follows it: widget, card, side panel, corner, bar, and the ship spin, ship banner and chaos HUD, which still have the old synthwave style.
 - **Accept when:** both OBS scenes use the chosen look and no part keeps the old style.
 
+## 4. Ideas from Jack's first replay test (11 Dec 2026)
+- **In-battle widget:** no shadow or 3D, like the port panels. "Battle 1" and the results boxes aren't much use to a viewer mid-battle; show what is: the ship with tier and class, map and battle type, what's at stake in the mode, the chaos effect. Plan and mock up before building (Jack: "no code now")
+- **"Last battle" card** in the rotating side panel after a battle: ship, result, damage, kills, spotting (from `battle["replay"]`, M1b step 2). Jack's own numbers only
+
 ## Before any of this
 Finish M1 and merge it: chaos kill switch on stream, a spin with a pool (F5, F6, F1, F2) with the picture on the card. Then this work goes on its own branch (`live-overlay-panels`). M1b (battles start and end by themselves from the replays folder) can go before or after; it touches different code.

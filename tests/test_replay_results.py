@@ -1,0 +1,304 @@
+"""Results from a finished replay (M1b step 2): definitions, decryption, the packet walk, the safe
+pickle reader, and the app filling the result form. Synthetic definitions and packets only: no real
+replays, no real names."""
+
+from __future__ import annotations
+
+import json
+import pickle
+import struct
+import zlib
+
+import pytest
+from cryptography.hazmat.decrepit.ciphers.algorithms import Blowfish
+from cryptography.hazmat.primitives.ciphers import Cipher, modes
+
+from live.replays.defs import Defs, DefsError
+from live.replays.header import REPLAY_MAGIC, HeaderError
+from live.replays.reader import ReadError, read_here
+from live.replays.results import safe_loads, summarise
+from live.replays.stream import KEY, decrypt, packets, read_replay
+from tests.test_live import drive, make_app, profile  # noqa: F401  (fixtures)
+from tests.test_replays import header
+
+AVATAR, ME, ENEMY, LOGIC = 500, 10, 20, 30
+
+DEFS = {
+    "entities.xml": ("<root><ClientServerEntities><Avatar/><Vehicle/><BattleLogic/>"
+                     "</ClientServerEntities></root>"),
+    "entity_defs/alias.xml": "<root><SHIP_ID>INT32</SHIP_ID></root>",
+    "entity_defs/Avatar.def": """<root><ClientMethods>
+        <receiveDamageStat><Arg>BLOB</Arg></receiveDamageStat>
+        <receiveVehicleDeath><Arg>SHIP_ID</Arg><Arg>SHIP_ID</Arg><Arg>UINT32</Arg></receiveVehicleDeath>
+      </ClientMethods></root>""",
+    "entity_defs/Vehicle.def": """<root><Properties>
+        <owner><Type>INT32</Type><Flags>ALL_CLIENTS</Flags></owner>
+        <teamId><Type>INT8</Type><Flags>ALL_CLIENTS</Flags></teamId>
+        <isAlive><Type>UINT8</Type><Flags>ALL_CLIENTS</Flags></isAlive>
+        <secret><Type>UINT8</Type><Flags>CELL_PRIVATE</Flags></secret>
+      </Properties></root>""",
+    "entity_defs/BattleLogic.def": """<root><Properties>
+        <battleResult><Type>FIXED_DICT<Properties>
+          <winnerTeamId><Type>INT8</Type></winnerTeamId>
+          <finishReason><Type>UINT8</Type></finishReason>
+        </Properties></Type><Flags>ALL_CLIENTS</Flags></battleResult>
+      </Properties></root>""",
+}
+
+
+@pytest.fixture
+def scripts(tmp_path):
+    base = tmp_path / "res" / "scripts"
+    for name, text in DEFS.items():
+        (base / name).parent.mkdir(parents=True, exist_ok=True)
+        (base / name).write_text(text, encoding="utf-8")
+    return base
+
+
+@pytest.fixture
+def defs(scripts):
+    return Defs(scripts)
+
+
+# ---- building a synthetic stream ------------------------------------------------------------------
+
+def packet(ptype: int, body: bytes, clock: float = 1.0) -> bytes:
+    return struct.pack("<IIf", len(body), ptype, clock) + body
+
+
+def prop_index(defs, entity, name):
+    return next(i for i, p in enumerate(defs.entities[entity]["props_client"]) if p["name"] == name)
+
+
+def method_index(defs, name):
+    return next(i for i, m in enumerate(defs.entities["Avatar"]["methods"]) if m["name"] == name)
+
+
+def create(defs, eid, entity, props: dict) -> bytes:
+    index = list(defs.entities).index(entity) + 1
+    state = bytes([len(props)])
+    for name, value in props.items():
+        fmt = "<i" if name == "owner" else "<b"
+        state += bytes([prop_index(defs, entity, name)]) + struct.pack(fmt, value)
+    body = struct.pack("<iH", eid, index).ljust(38, b"\0") + struct.pack("<I", len(state)) + state
+    return packet(0x05, body)
+
+
+def set_prop(defs, eid, entity, name, value: bytes) -> bytes:
+    return packet(0x07, struct.pack("<III", eid, prop_index(defs, entity, name), len(value)) + value)
+
+
+def call(defs, name, args: bytes) -> bytes:
+    return packet(0x08, struct.pack("<III", AVATAR, method_index(defs, name), len(args)) + args)
+
+
+def blob(data: bytes) -> bytes:
+    return bytes([len(data)]) + data if len(data) < 0xFF else b"\xff" + len(data).to_bytes(3, "little") + data
+
+
+def damage_stat(defs, table: dict) -> bytes:
+    return call(defs, "receiveDamageStat", blob(pickle.dumps(table, protocol=2)))
+
+
+def death(defs, victim, killer) -> bytes:
+    return call(defs, "receiveVehicleDeath", struct.pack("<iiI", victim, killer, 1))
+
+
+def battle(defs, *, winner: int | None = 1, my_team=1, sunk=False) -> bytes:
+    out = packet(0x00, struct.pack("<I", AVATAR))
+    out += create(defs, ENEMY, "Vehicle", {"owner": 999, "teamId": 0, "isAlive": 1})
+    out += create(defs, ME, "Vehicle", {"owner": AVATAR, "teamId": my_team, "isAlive": 1})
+    out += create(defs, LOGIC, "BattleLogic", {})
+    out += damage_stat(defs, {(1, 0): [3, 1000.4], (1, 2): [1, 500.0]})
+    out += damage_stat(defs, {(1, 0): [5, 2000.6], (2, 0): [1, 300.0]})   # only what changed, as totals
+    out += death(defs, ENEMY, ME)
+    out += death(defs, 77, 88)                                            # someone else's kill
+    if sunk:
+        out += death(defs, ME, ENEMY)
+    if winner is not None:
+        out += set_prop(defs, LOGIC, "BattleLogic", "battleResult", struct.pack("<bB", winner, 2))
+    return out
+
+
+# ---- definitions ------------------------------------------------------------------------------------
+
+def test_defs_sort_methods_and_client_props_by_size(defs):
+    av = defs.entities["Avatar"]
+    assert [m["name"] for m in av["methods"]] == ["receiveVehicleDeath", "receiveDamageStat"]
+    names = [p["name"] for p in defs.entities["Vehicle"]["props_client"]]
+    assert names == ["teamId", "isAlive", "owner"] and "secret" not in names
+    assert defs.by_index[3]["name"] == "BattleLogic"
+
+
+def test_missing_defs_are_a_plain_error(tmp_path):
+    with pytest.raises(DefsError):
+        Defs(tmp_path / "nowhere")
+
+
+# ---- the packet walk --------------------------------------------------------------------------------
+
+def test_summarise_a_won_battle(defs):
+    out = summarise(battle(defs), defs, packets)
+    assert out == {"outcome": "win", "survived": True, "damage": 2301, "kills": 1, "spotting": 500,
+                   "finished": True}
+
+
+def test_summarise_loss_sunk_draw_and_left_early(defs):
+    assert summarise(battle(defs, winner=0, sunk=True), defs, packets)["outcome"] == "loss"
+    assert summarise(battle(defs, winner=0, sunk=True), defs, packets)["survived"] is False
+    assert summarise(battle(defs, winner=-1), defs, packets)["outcome"] == "draw"
+    early = summarise(battle(defs, winner=None), defs, packets)
+    assert early["outcome"] is None and early["finished"] is False and early["damage"] == 2301
+
+
+def test_a_cut_off_stream_still_reads_what_is_whole(defs):
+    data = battle(defs)
+    out = summarise(data[:-5], defs, packets)               # last packet (the result) cut short
+    assert out["outcome"] is None and out["kills"] == 1
+
+
+def test_no_own_ship_means_unknown(defs):
+    out = summarise(packet(0x00, struct.pack("<I", AVATAR)), defs, packets)
+    assert out["survived"] is None and out["damage"] is None and out["outcome"] is None
+
+
+# ---- pickles never run code -------------------------------------------------------------------------
+
+def test_safe_loads_reads_plain_data():
+    assert safe_loads(pickle.dumps({(1, 0): [2, 3.5]}, protocol=2)) == {(1, 0): [2, 3.5]}
+
+
+@pytest.mark.parametrize("payload", [
+    pickle.dumps(print, protocol=2),                         # GLOBAL
+    b"cos\nsystem\n(S'echo hi'\ntR.",                        # GLOBAL + REDUCE
+    b"\x80\x02c__builtin__\neval\nq\x00.",
+    b"not a pickle",
+])
+def test_safe_loads_refuses_anything_else(payload):
+    with pytest.raises(ValueError):
+        safe_loads(payload)
+
+
+def test_a_hostile_damage_stat_is_skipped(defs):
+    evil = call(defs, "receiveDamageStat", blob(b"cos\nsystem\n(S'echo hi'\ntR."))
+    data = packet(0x00, struct.pack("<I", AVATAR)) + create(defs, ME, "Vehicle", {"owner": AVATAR}) + evil
+    assert summarise(data, defs, packets)["damage"] is None
+
+
+# ---- the replay file --------------------------------------------------------------------------------
+
+def encrypt(stream: bytes) -> bytes:
+    comp = zlib.compress(stream)
+    comp += b"\0" * (-len(comp) % 8)
+    chained, prev = bytearray(), 0
+    for i in range(0, len(comp), 8):
+        (v,) = struct.unpack_from("<Q", comp, i)
+        chained += struct.pack("<Q", v ^ prev)
+        prev = v
+    return Cipher(Blowfish(KEY), modes.ECB()).encryptor().update(bytes(chained))
+
+
+def write_full_replay(path, stream: bytes, h: dict | None = None) -> None:
+    raw = json.dumps(h or header()).encode()
+    payload = encrypt(stream)
+    path.write_bytes(struct.pack("<III", REPLAY_MAGIC, 1, len(raw)) + raw
+                     + struct.pack("<II", len(stream), len(payload)) + payload)
+
+
+def test_decrypt_round_trip(tmp_path):
+    stream = b"packets " * 1000
+    assert decrypt(encrypt(stream)) == stream
+    write_full_replay(tmp_path / "a.wowsreplay", stream)
+    h, data = read_replay(tmp_path / "a.wowsreplay")
+    assert data == stream and h["mapDisplayName"] == "54_Faroe"
+
+
+def test_damaged_or_cut_replays_are_plain_errors(tmp_path):
+    p = tmp_path / "a.wowsreplay"
+    write_full_replay(p, b"x" * 100)
+    p.write_bytes(p.read_bytes()[:-10])
+    with pytest.raises(HeaderError):
+        read_replay(p)
+    with pytest.raises(HeaderError):
+        decrypt(b"\x01" * 64)
+
+
+def test_read_here_end_to_end(tmp_path, scripts, defs):
+    p = tmp_path / "a.wowsreplay"
+    write_full_replay(p, battle(defs, winner=0))
+    out = read_here(p, str(scripts.parent))
+    assert out["outcome"] == "loss" and out["kills"] == 1 and out["version"] == "15.11.0.1"
+    with pytest.raises(ReadError, match="definitions"):
+        read_here(p, str(tmp_path / "nowhere"))
+    write_full_replay(p, b"")                                   # no own ship: wrong definitions?
+    with pytest.raises(ReadError, match="your ship"):
+        read_here(p, str(scripts.parent))
+
+
+# ---- the app ----------------------------------------------------------------------------------------
+
+def finish_battle(app, path="D:/replays/x.wowsreplay"):
+    from live.replays.header import clean
+    drive(app, "new_game", {"mode": "freeplay", "ships": {"rule": "pick"}})
+    app.calls.put(("replay_start", clean(header())))
+    app.step()
+    app.calls.put(("replay_end", {**clean(header()), "replay_file": "x.wowsreplay", "replay_path": path}))
+    app.step()
+
+
+def wait_for_results(app):
+    import time
+    for _ in range(200):
+        app.step()
+        if (app.state().get("current") or {}).get("replay") or app.state()["replays"].get("note"):
+            return
+        time.sleep(0.01)
+
+
+def test_app_fills_the_form_from_the_replay(make_app):  # noqa: F811
+    app = make_app()
+    seen = []
+    app.read_results = lambda path, defs: seen.append(str(path)) or {
+        "outcome": "win", "survived": False, "damage": 61234, "kills": 2, "spotting": 9000,
+        "finished": True, "version": "15.11.0.1"}
+    finish_battle(app)
+    wait_for_results(app)
+    st = app.state()
+    assert seen == ["D:\\replays\\x.wowsreplay"] or seen == ["D:/replays/x.wowsreplay"]
+    assert st["phase"] == "result"
+    assert st["current"]["replay"] == {"outcome": "win", "survived": False, "damage": 61234, "kills": 2,
+                                       "spotting": 9000, "finished": True}
+    assert st["current"].get("outcome") is None                 # a suggestion: Jack still saves
+    drive(app, "result", {"outcome": "loss", "survived": False})
+    b = app.state()["battles"][-1]
+    assert b["outcome"] == "loss" and b["replay"]["damage"] == 61234
+
+
+def test_results_after_saving_land_on_the_saved_battle(make_app):  # noqa: F811
+    app = make_app()
+    finish_battle(app)
+    drive(app, "result", {"outcome": "win"})
+    app.session.attach_results("x.wowsreplay", {"damage": 5, "kills": 0})
+    assert app.state()["battles"][-1]["replay"]["damage"] == 5
+    assert app.session.attach_results("other.wowsreplay", {"damage": 5}) is None
+
+
+def test_a_failed_read_leaves_the_form_empty_with_a_note(make_app):  # noqa: F811
+    app = make_app()
+
+    def broken(path, defs):
+        raise ReadError("couldn't read results (game version 16.0)")
+    app.read_results = broken
+    finish_battle(app)
+    wait_for_results(app)
+    st = app.state()
+    assert st["phase"] == "result" and "replay" not in st["current"]
+    assert "16.0" in st["replays"]["note"]
+
+
+def test_defs_setting_is_checked(make_app):  # noqa: F811
+    app = make_app()
+    drive(app, "settings", {"replays": {"defs": ' "C:\\wows-defs\\res" '}})
+    assert app.settings["replays"]["defs"] == "C:\\wows-defs\\res"
+    with pytest.raises(ValueError):
+        drive(app, "settings", {"replays": {"defs": "a\nb"}})

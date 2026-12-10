@@ -131,7 +131,8 @@ def test_watcher_ends_without_a_replay_after_the_grace(folder):
     assert kind == "end" and h["replay_file"] is None
     write_replay(d / "late.wowsreplay", header())        # the replay turns up later: only named
     w.poll()
-    assert w.poll() == [("replay", {**h, "replay_file": "late.wowsreplay"})]
+    assert w.poll() == [("replay", {**h, "replay_file": "late.wowsreplay",
+                                    "replay_path": str(d / "late.wowsreplay")})]
 
 
 def test_watcher_ignores_a_stale_arena_file_at_startup(folder):

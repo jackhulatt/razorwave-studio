@@ -46,6 +46,7 @@ from .feed import Feed
 from .modes import MODE_CLASSES
 from .obs import ObsSwitcher
 from .replays.header import BATTLE_TYPES, DEFAULT_TYPES
+from .replays.reader import ReadError, read_results
 from .replays.watcher import WatcherThread
 from .session import BETWEEN, SHIP_RULES, Session, SessionError
 from .store import StateStore
@@ -85,7 +86,7 @@ DEFAULT_SETTINGS = {
     "obs": {"enabled": False, "host": "localhost", "port": 4455, "battle_scene": "", "between_scene": ""},
     # battles start and end by themselves from the WoWS replays folder (M1b; Q19, Q20). folder "" finds
     # it in the usual install places; types are header matchGroups (live/replays/header.py)
-    "replays": {"enabled": True, "folder": "", "types": list(DEFAULT_TYPES)},
+    "replays": {"enabled": True, "folder": "", "defs": "", "types": list(DEFAULT_TYPES)},
 }
 HUD_STYLES = ("synthwave", "flat")
 TOPIC_MODES = ("activity", "text")
@@ -183,6 +184,11 @@ def _clean_replays(raw, base: dict) -> dict:
         if len(folder) > 260 or any(c in folder for c in "\0\n\r"):
             raise ValueError("Replays folder: a folder path, e.g. D:\\Games\\World_of_Warships\\replays")
         out["folder"] = folder
+    if "defs" in raw:
+        defs = str(raw["defs"] or "").strip().strip('"')
+        if len(defs) > 260 or any(c in defs for c in "\0\n\r"):
+            raise ValueError("Game definitions: a folder path, e.g. C:\\wows-defs\\res")
+        out["defs"] = defs
     if "types" in raw:
         types = raw["types"]
         if not isinstance(types, list) or any(t not in BATTLE_TYPES for t in types):
@@ -363,6 +369,7 @@ class LiveApp:
         self.data_dir = data_dir
         self.notices: list[str] = []
         self.replay_note = ""
+        self.read_results = read_results          # tests swap in a stub
         self.calls: queue.SimpleQueue[_Call | tuple[str, dict]] = queue.SimpleQueue()
         self.feed = Feed({"chaos": CHAOS_PUSHED, "selector": SELECTOR_PUSHED})
         # the latest chat lines from Streamer.bot, for the chat overlay element (nothing is saved)
@@ -531,6 +538,8 @@ class LiveApp:
             self._end_battle()
         elif cmd in ("replay_start", "replay_end", "replay_replay"):
             self._replay_event(cmd.removeprefix("replay_"), p)
+        elif cmd == "replay_results":
+            self._replay_results(p)
         elif cmd == "battle_cancel":
             s.cancel_battle()
             self._obs_scene("between_scene")
@@ -616,6 +625,33 @@ class LiveApp:
                 s.attach_replay(info)
         elif kind == "replay":
             s.attach_replay(info)
+        if kind in ("end", "replay") and h.get("replay_path"):
+            self._read_results(h["replay_path"], h["replay_file"])
+
+    def _read_results(self, path: str, name: str) -> None:
+        """Result, survived, damage, kills and spotting from the finished replay, read off the main
+        loop (a child process with a time limit); the answer comes back as `replay_results`."""
+        defs = self.settings["replays"].get("defs", "")
+
+        def work():
+            try:
+                out = {"replay_file": name, "results": self.read_results(Path(path), defs)}
+            except ReadError as exc:
+                out = {"replay_file": name, "error": str(exc)}
+            except Exception as exc:          # never let the reader take the app down
+                out = {"replay_file": name, "error": f"couldn't read results: {exc}"}
+            self.calls.put(("replay_results", out))
+
+        threading.Thread(target=work, name="replay-results", daemon=True).start()
+
+    def _replay_results(self, payload: dict) -> None:
+        if payload.get("error"):
+            self.replay_note = f"Couldn't read results from {payload.get('replay_file')}: {payload['error']}"
+            self.log({"tool": "live", "mode": self.mode_id, "type": "replay_results_failed",
+                      "file": payload.get("replay_file"), "error": payload["error"]})
+            return
+        if self.session.game is not None:
+            self.session.attach_results(payload["replay_file"], payload.get("results") or {})
 
     def _ship_from_game(self, h: dict) -> dict:
         """The ship Jack is actually in. The selector's list gives the full card; the file's own name

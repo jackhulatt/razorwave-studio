@@ -34,6 +34,8 @@ DEFAULT_SHIPS = {"rule": "spin", "preset": None}
 BETWEEN = {"panels": "Panels", "selector": "Ship selector only", "nothing": "Nothing"}
 
 
+REPLAY_KEYS = ("outcome", "survived", "damage", "kills", "spotting", "finished")
+
 class SessionError(ValueError):
     """An action that doesn't make sense right now (the message is shown on the dashboard)."""
 
@@ -243,6 +245,20 @@ class Session:
                 b[k] = info[k]
         if ship and not b.get("ship"):
             b["ship"] = ship
+        self._changed()
+        return b
+
+    def attach_results(self, replay_file: str, results: dict) -> dict | None:
+        """Numbers read from a finished replay, onto the battle with that replay file (current or
+        saved) as `battle["replay"]`. They're a suggestion: the result Jack saves is never changed."""
+        current = self.game.get("current") if self.game else None
+        pool = ([current] if current else []) + list(reversed(self.battles))
+        b = next((x for x in pool if x.get("replay_file") == replay_file), None)
+        if b is None:
+            return None
+        b["replay"] = {k: results.get(k) for k in REPLAY_KEYS}
+        self._event("replay_results", n=b["n"], outcome=results.get("outcome"),
+                    survived=results.get("survived"), kills=results.get("kills"))
         self._changed()
         return b
 

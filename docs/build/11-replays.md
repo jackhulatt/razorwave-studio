@@ -80,7 +80,16 @@ Decided there: our own decoder from the `.def` files instead of a third-party pa
 - Restart mid-battle: if `tempArenaInfo.json` exists at startup and the saved game is in a battle, carry on; old replays (from before the app started) are never treated as new battles
 - `python -m live replay FILE` prints everything read from one file (for the spike, and for checking after a patch)
 
-### Step 2: results from the replay (best effort)
+### Step 2: results from the replay (best effort): **built** (11 Dec 2026), to test on Windows
+As built:
+- `live/replays/`: `stream.py` (read and decrypt: Blowfish from `cryptography`, already a dependency, so no `pycryptodome`), `defs.py` (the game's `.def` files), `results.py` (the packet walk and a pickle reader that refuses anything but plain data), `reader.py` (runs it in a child process, 60 s limit). The spike scripts were the reference; they aren't in the repo
+- No wows-constants file needed: the result comes from `BattleLogic.battleResult` (winner team against Jack's ship's team, -1 a draw) and damage/spotting from `Avatar.receiveDamageStat`, both in the `.def` files. Checked on Jack's six newest replays: spotting matches the game's results exactly, damage within 2
+- `battle["replay"] = {outcome, survived, damage, kills, spotting, finished}`, on the battle with that replay file (current, or already saved). The form fills in what Jack hasn't picked yet and says "Filled in from the replay: check and save"; nothing is saved without him. The battles table has a "From replay" column, red if it differs from the saved result
+- Settings → Replays → Game definitions (empty: `wows-defs/res` in the repo). Failures (no defs, new game version, damaged file, timeout) → a note on Settings → Replays and the form as in M1
+- `python -m live replay FILE --results` prints what's read
+- Q22 changed (Jack, 10–11 Dec): the Tonight panel shows damage · kills · spotting, and a "Last battle" card is planned (`13-overlay-panels.md`). Still nothing about other players
+
+Original plan:
 - Move the spike scripts into `live/replays/` (decrypt, packets, defs, results) with tests on synthetic packets. Defs folder is a setting (default `wows-defs/res/`); if it's missing or from another game version, only the header works
 - After the battle ends, decode the new replay in a separate process with a timeout
 - Fill in the result form: win/loss/draw and survived, plus a read-only stats line: **damage, kills, spotting** (Q21; citadels and ribbons stay in the stored data, not on the form). Results packet missing (Jack left early): damage and kills from the battle's own events, win/loss left for Jack. Fields filled from the replay are marked "from replay"; Jack can change any of them before saving
