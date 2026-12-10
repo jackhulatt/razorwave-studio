@@ -167,7 +167,22 @@ html.look-soft .frame { border: 0; border-radius: var(--radius); box-shadow: ins
 /* the bottom bar's career totals (before the first battle) */
 .topic .stat { flex: 1 1 0; }
 
-/* the spin, inside the ship card */
-.shipcard.spinning .reel { flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
-.shipcard.spinning .reel .nm { width: 100%; text-align: center; opacity: 0.55; }
-.shipcard.spinning .reel .nm.landed { opacity: 1; }
+/* the spin, inside the ship card: a strip scrolling behind a fixed centre line */
+.shipcard.spinning .reel { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden;
+  -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+          mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); }
+.shipcard.spinning .reel > .nm { height: 100%; display: flex; align-items: center; justify-content: center; }
+.shipcard.spinning .strip { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+.shipcard.spinning .rn { height: calc(var(--u) * 96); display: flex; align-items: center; justify-content: center;
+  white-space: nowrap; overflow: hidden; padding: 0 calc(var(--u) * 8);
+  font: var(--display-weight, 400) calc(var(--u) * 64)/1 var(--display); opacity: 0.35; }
+.shipcard.spinning .rn.near { opacity: 0.8; }
+/* landed: the other names go, the winner pops and is underlined in the accent colour */
+.shipcard.spinning.landed .reel { -webkit-mask-image: none; mask-image: none; }
+.shipcard.spinning.landed .rn:not(.win) { opacity: 0; transition: opacity 0.25s; }
+.shipcard.spinning.landed .rn.win { opacity: 1; color: var(--accent); animation: land-pop 0.45s ease-out; }
+.shipcard.spinning.landed .rn.win::after { content: ""; position: absolute; left: 20%; right: 20%;
+  bottom: 0; height: calc(var(--u) * 6); background: var(--accent); animation: land-line 0.5s ease-out; }
+.shipcard.spinning .rn.win { position: relative; }
+@keyframes land-pop { 0% { transform: scale(1); } 40% { transform: scale(1.14); } 100% { transform: scale(1); } }
+@keyframes land-line { from { transform: scaleX(0); } to { transform: scaleX(1); } }

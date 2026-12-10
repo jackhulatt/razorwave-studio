@@ -373,6 +373,8 @@ class LiveApp:
         # OBS scenes (started by the run functions, like the selector)
         self.obs = obs or ObsSwitcher(os.environ.get("OBS_WEBSOCKET_PASSWORD", ""), self._obs_status)
         self.obs.configure(self.settings["obs"]["host"], self.settings["obs"]["port"])
+        if self.settings["obs"]["enabled"]:          # new run, maybe new page code: refresh OBS's sources
+            self.obs.refresh_pages(port)
         self._stop = threading.Event()
         self.publish()
 
@@ -781,7 +783,9 @@ def _run_windows(profile: Profile, port: int, dry_run: bool, allow_non_admin: bo
     from chaos import win32
     from chaos.chat import StreamerBotClient
     from chaos.screen import MaskManager, use_brand_font
+    from live import console
 
+    console.guard()                   # a click in this window must never freeze the app
     win32.set_dpi_aware()
     if not win32.is_admin() and not allow_non_admin:
         print("The live app needs an elevated terminal (Run as administrator) so chaos effects can block\n"

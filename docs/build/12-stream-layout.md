@@ -33,10 +33,10 @@ The between-battles OBS scene ("WOWS Stream Port" on Jack's PC) shrinks the game
 
 | Part | First choice | Fallback |
 |---|---|---|
-| Ship card (`/el/card`) | the spun or locked ship, with its picture and stats | **Ship pool**: the pool's name, ship count and a bar per class (with the "pick" rule: "In port" and the classes Jack owns); while the ship spins: the spin itself, names slowing to the winner |
+| Ship card (`/el/card`) | the spun or locked ship, with its picture and stats | **Ship pool**: the pool's name, ship count and a bar per class (with the "pick" rule: "In port" and the classes Jack owns); while the ship spins: the spin itself, a strip of names scrolling and slowing to the winner, which then pops in the accent colour with an underline and "Next ship" for about 2 s before the full card (Jack, 11 Dec: the old reel seemed to hang on one name, then switch) |
 | Side panel (`/el/chat`) | chat, while someone has spoken in the last 5 minutes | facts that rotate every 15 s with dots: **How tonight works** (mode, ship rule, battle limit, chaos timer and whether chat votes), **Spins tonight**, **Most played** (top 5 and career totals), **Ship pool** (only when the card shows a ship) |
 | Corner (`/el/tonight`) | **Tonight**: "Tonight · n played · n% won", then as many of the latest battles as fit (number, Win/Loss/Draw, ship, "Survived"); tonight = this game's battles in the 12 hours up to the latest one | **Last stream** (day, played, won, W/L chips, most played ship), then **Career** (battles, ships, most played) with no saved games |
-| Bottom bar (`/el/topic`) | battle number, mode, next ship, results chips | before the first battle: the mode, the next ship and **Career battles / Won / Ships** |
+| Bottom bar (`/el/topic`) | battle number, mode, next ship, results chips | before the first battle: the mode and **Career battles / Won / Ships**; once a ship is locked, **Next ship**, **Picked from** (pool name, ship count) and **Spins tonight** in place of the career totals (Jack, 11 Dec) |
 
 Code: `selector/controller.py` `career()` and `class_counts()` (in the selector's state), `live/app.py` `summarise_game()` / `last_stream()` (in the live state), `live/web/elements.js` and `elements.css`.
 

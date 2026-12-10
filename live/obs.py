@@ -125,6 +125,13 @@ def scene_names(response: dict) -> list[str]:
     return [str(s.get("sceneName")) for s in ordered if s.get("sceneName")]
 
 
+def ours(url: str, app_port: int) -> bool:
+    """Is this browser source one of the app's pages (on this machine, on the app's port)?"""
+    rest = url.split("://", 1)[-1].split("/", 1)[0].lower()
+    host, _, port = rest.partition(":")
+    return host in ("localhost", "127.0.0.1", "[::1]") and port == str(app_port)
+
+
 class ObsSwitcher(threading.Thread):
     """Changes OBS's program scene in the background. ``switch`` never blocks the main loop; only the
     newest waiting scene is sent (a quick start-then-cancel ends on the right scene)."""
@@ -146,6 +153,12 @@ class ObsSwitcher(threading.Thread):
     def switch(self, scene: str) -> None:
         if scene:
             self._jobs.put(("scene", scene))
+
+    def refresh_pages(self, app_port: int) -> None:
+        """App started: refresh every browser source showing one of our pages, as OBS's own Refresh
+        button does. The pages also reload themselves on a restart, but inside OBS that didn't
+        always happen (Jack, 11 Dec 2026). Quiet: OBS not running is fine, it loads fresh pages."""
+        self._jobs.put(("refresh", app_port))
 
     def scenes(self, timeout: float = TIMEOUT + 2) -> dict:
         """Ask OBS for its scenes (dashboard "Check OBS"). Blocks the caller, not the main loop."""
@@ -214,6 +227,18 @@ class ObsSwitcher(threading.Thread):
                 hidden.append(str(item["sourceName"]))
         return {"added": added, "hidden": hidden}
 
+    def _refresh(self, app_port: int) -> list[str]:
+        inputs = self._do("GetInputList", {"inputKind": "browser_source"}).get("inputs") or []
+        done = []
+        for i in inputs:
+            name = str(i.get("inputName"))
+            url = str((self._do("GetInputSettings", {"inputName": name}).get("inputSettings") or {})
+                      .get("url") or "")
+            if ours(url, app_port):
+                self._do("PressInputPropertiesButton", {"inputName": name, "propertyName": "refreshnocache"})
+                done.append(name)
+        return done
+
     def stop(self) -> None:
         self._stop.set()
         self._jobs.put(("stop", None))
@@ -273,6 +298,11 @@ class ObsSwitcher(threading.Thread):
                 except Exception as exc:
                     self._drop()
                     self._report(state="error", error=f"Couldn't switch to {latest!r}: {exc}")
+            elif kind == "refresh":
+                try:
+                    self._refresh(data)
+                except Exception:
+                    self._drop()                          # OBS closed or no password yet: nothing to do
             elif kind in ("list", "add"):
                 args, box, done = data
                 try:

@@ -25,6 +25,13 @@ Update this at the end of every working session: date, milestone, what's done, w
 
 **Known loose ends:** the in-battle ship banner still uses the old synthwave look on stream; the chaos HUD and banner are full-canvas sources; overlay hotkeys not built (the hide-cam one needs a camera source setting again); chat shows once Streamer.bot sends messages (untested with real chat); no alerts yet; the bingo board spot is empty until M2.
 
+## 11 Dec 2026: console freeze, OBS refresh, spin landing, bar once locked (Claude Code, on `live-m1-shell`)
+- **Start/End battle stopped working (10 Dec, 23:2x):** the admin console was in select mode (a click in it), so the app's next `print` blocked the main loop and every command answered "The app is busy". Battle 1 that night (Harbin) was never saved. Fix: `live/console.py`: Quick Edit off and all console output through a background writer that never waits (lines are dropped, and counted, if the window stays paused). Test: `tests/test_console.py`.
+- **OBS sources didn't reload on restart:** the pages' own reload on a new boot id works in a normal browser, but OBS's didn't. The app now asks OBS to refresh every browser source that points at this app (localhost/127.0.0.1, our port) at startup, through the WebSocket (`ObsSwitcher.refresh_pages`). Quiet when OBS is closed. Tests in `tests/test_obs.py`.
+- **Spin landing:** a strip of names scrolls behind a centre line and slows to the winner; the winner pops in the accent colour, underlined, the heading changes to "Next ship", held ~2 s, then the full card.
+- **Bottom bar once a ship is locked:** career totals give way to "Picked from" (pool, ship count) and "Spins tonight". Career totals only show before anything else exists.
+- Still to test on Windows: all four of the above, then merge M1.
+
 ## 10 Dec 2026: spin in the card, chaos starts killed, bottom bar fits (Claude Code, on `live-m1-shell`)
 - Jack's test: kill switch hides chaos on stream (works); spin and lock work, but the spin never showed on stream, the card went blank while spinning, and the bottom bar squashed the career numbers ("3,…").
 - Chaos now starts **killed** (off, overlay hidden) until Start (Jack: "it should also be killed by default").

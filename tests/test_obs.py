@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import threading
+import time
 
 import pytest
 from websockets.sync.server import serve
@@ -31,6 +32,7 @@ class FakeObs:
         self.items = {"Port": [self._item(1, "WOWS"), self._item(2, "Intermission")],
                       "Battle": [self._item(3, "WOWS"), self._item(4, "Chaos Agent Masks")]}
         self.next_id = 10
+        self.refreshed: list[tuple[str, str]] = []
         self.transforms: dict[int, dict] = {}
         self.canvas = 1920                             # OBS canvas narrower than our 2560 stage
         self.server = serve(self._handle, "127.0.0.1", 0)
@@ -52,7 +54,12 @@ class FakeObs:
         if kind == "GetInputSettings":
             return True, {"inputSettings": {"url": self.inputs[rq["inputName"]][1]}}
         if kind == "GetInputList":
-            return True, {"inputs": [{"inputName": n} for n in self.inputs]}
+            want = rq.get("inputKind")
+            return True, {"inputs": [{"inputName": n} for n, (k, _) in self.inputs.items()
+                                     if want in (None, k)]}
+        if kind == "PressInputPropertiesButton":
+            self.refreshed.append((rq["inputName"], rq["propertyName"]))
+            return True, {}
         if kind in ("CreateInput", "CreateSceneItem"):
             name = rq.get("inputName") or rq["sourceName"]
             if kind == "CreateInput":
@@ -244,3 +251,27 @@ def test_adds_missing_sources_scaled_to_the_obs_canvas(obs):
             sw.add_sources("Gone", "battle", "http://localhost:8765")
     finally:
         sw.stop()
+
+
+def test_refreshes_only_our_browser_sources_on_start(obs):
+    obs.inputs["Other site"] = ("browser_source", "https://example.com/alerts")
+    obs.inputs["Other port"] = ("browser_source", "http://localhost:9000/el/card")
+    obs.inputs["Card"] = ("browser_source", "http://127.0.0.1:8765/el/card")
+    sw, _ = switcher(obs)
+    sw.refresh_pages(8765)
+    assert wait(lambda: len(obs.refreshed) == 3)
+    sw.stop()
+    assert sorted(obs.refreshed) == [("Card", "refreshnocache"), ("Chaos Agent Masks", "refreshnocache"),
+                                     ("Intermission", "refreshnocache")]
+
+
+def test_refresh_with_obs_closed_is_quiet():
+    seen = []
+    sw = ObsSwitcher("", seen.append)
+    sw.configure("127.0.0.1", 1)
+    sw.start()
+    sw.refresh_pages(8765)
+    sw.switch("")                                 # nothing queued after it; give it a moment
+    time.sleep(0.3)
+    sw.stop()
+    assert not [s for s in seen if s.get("state") == "error"]
