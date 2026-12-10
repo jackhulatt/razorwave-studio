@@ -30,6 +30,7 @@ Update this at the end of every working session: date, milestone, what's done, w
 - **OBS sources didn't reload on restart:** the pages' own reload on a new boot id works in a normal browser, but OBS's didn't. The app now asks OBS to refresh every browser source that points at this app (localhost/127.0.0.1, our port) at startup, through the WebSocket (`ObsSwitcher.refresh_pages`). Quiet when OBS is closed. Tests in `tests/test_obs.py`.
 - **Spin landing:** a strip of names scrolls behind a centre line and slows to the winner; the winner pops in the accent colour, underlined, the heading changes to "Next ship", held ~2 s, then the full card.
 - **Bottom bar spare room:** Jack's handles with the YouTube and Twitch logos (@RazorwaveTV for both, editable on the dashboard under "On stream between battles"). When only one fits they take turns every 8 s. Career totals are gone from the bar (still in the side panel's Most played page). Jack turned down "Picked from" / "Spins tonight".
+- Tonight panel: rows fill the panel (with 2 battles they used to stop at 80 px and leave a gap that looked cropped), tier and class under the ship name, and a second page of damage · kills · spotting that it turns to every 7 s once replays fill `battle.replay` (M1b).
 - Still to test on Windows: all four of the above, then merge M1.
 
 ## 10 Dec 2026: spin in the card, chaos starts killed, bottom bar fits (Claude Code, on `live-m1-shell`)

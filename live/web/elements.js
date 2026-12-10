@@ -127,10 +127,27 @@ const Elements = (() => {
     return `${esc(sh.name)}${bits.length ? `<small>${bits.join("<br>")}</small>` : ""}`;
   }
 
-  function rowsHtml(live, rows) {
+  // Tonight's rows take turns (Jack, 11 Dec 2026): the ship with its tier and class and whether
+  // Jack survived, then the battle's numbers. The numbers come from the replay (M1b, `battle.replay`:
+  // damage, kills, spotting); until a battle has them its row stays on the ship
+  const STATS_MS = 7000;
+  const short = v => v >= 1e6 ? `${(v / 1e6).toFixed(1)}m` : v >= 1e4 ? `${Math.round(v / 1e3)}k` : num(v);
+  function battleStats(b) {
+    const r = b.replay || {};
+    return [[r.damage, "damage"], [r.kills, r.kills === 1 ? "kill" : "kills"], [r.spotting, "spotting"]]
+      .filter(([v]) => typeof v === "number").map(([v, w]) => `<b>${short(v)}</b> ${w}`);
+  }
+  function shipSub(sh) {
+    if (!sh) return "";
+    const cls = CLASS[sh.class_short] || "";
+    const bits = [sh.tier_roman ? `Tier ${esc(sh.tier_roman)}` : "", cls].filter(Boolean).join(" ");
+    return bits ? `<small>${bits}</small>` : "";
+  }
+  function rowsHtml(live, rows, page = 0) {
     return rows.map(({ b, now }) => b
       ? `<div class="row ${b.outcome || ""}"><div class="n">${b.n}</div><div class="res">${WORD[b.outcome] || "—"}</div>
-          <div class="sh">${b.ship ? esc(b.ship.name) : ""}${b.survived === true ? '<span class="flat-tag tag">Survived</span>' : ""}</div></div>`
+          ${page && battleStats(b).length ? `<div class="sh stats">${battleStats(b).join("<i>·</i>")}</div>`
+            : `<div class="sh"><div class="l1">${b.ship ? esc(b.ship.name) : ""}${b.survived === true ? '<span class="flat-tag tag">Survived</span>' : ""}</div>${shipSub(b.ship)}</div>`}</div>`
       : `<div class="row now"><div class="n">${now.n}</div><div class="res">${live.phase === "result" ? "Ended" : "In battle"}</div>
           <div class="sh">${now.ship ? esc(now.ship.name) : ""}</div></div>`).join("");
   }
@@ -246,7 +263,7 @@ const Elements = (() => {
     // the camera's corner while there's no camera: tonight's latest battles; before the first one, the
     // last stream; with no past games either, the career totals. Never empty (Jack, 10 Dec)
     tonight: {
-      natural: 720, title: "Tonight",
+      natural: 720, title: "Tonight", tick: 1000,
       draw(el, live, sel, size) {
         if (!facts(live)) return false;
         const list = tonightList(live);
@@ -254,9 +271,11 @@ const Elements = (() => {
         el.style.height = `${size.h}px`;
         if (list.length) {
           const won = list.filter(b => b.outcome === "win").length;
+          const shown = list.slice(-12).reverse();
+          const page = shown.some(b => battleStats(b).length) ? Math.floor(Date.now() / STATS_MS) % 2 : 0;
           put(el, `<div class="head"><span class="flat-kicker">Tonight · ${list.length} played</span>` +
             `<span class="rate">${pct(won, list.length)} won</span></div>` +
-            `<div class="rows">${rowsHtml(live, list.slice(-12).reverse().map(b => ({ b })))}</div>`);
+            `<div class="rows">${rowsHtml(live, shown.map(b => ({ b })), page)}</div>`);
           requestAnimationFrame(() => {
             const rows = el.querySelector(".rows");
             while (rows && rows.children.length > 1 && rows.scrollHeight > rows.clientHeight + 1) rows.lastElementChild.remove();

@@ -63,7 +63,14 @@ iframe.crop[hidden] { display: none; }
 .tonight .flat-kicker { font-size: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tonight .rate { white-space: nowrap; flex: 0 0 auto; margin-left: 16px; }
 .tonight .rate { font: 800 30px/1 var(--sans); color: var(--ink-soft); }
-.tonight .row { grid-template-columns: 64px 170px 1fr; flex: 1 0 0; min-height: 60px; max-height: 80px; }
+.tonight .row { grid-template-columns: 64px 170px 1fr; flex: 1 0 0; min-height: 60px; }
+.tonight .row .sh { animation: row-in 0.5s ease-out; }
+.row .sh .l1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .sh small { display: block; font: 700 24px/1.1 var(--sans); color: var(--ink-soft); margin-top: 2px; }
+.tonight .row .sh.stats { font-weight: 700; color: var(--ink-soft); }
+.tonight .row .sh.stats b { font-weight: 800; color: var(--ink); }
+.tonight .row .sh.stats i { font-style: normal; margin: 0 12px; }
+@keyframes row-in { from { opacity: 0; } to { opacity: 1; } }
 .tonight .rows .row:first-child { border-top: 0; }
 
 /* the bottom bar: where the game is, the next ship, the results so far. Text follows the bar's
