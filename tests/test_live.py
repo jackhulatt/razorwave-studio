@@ -188,7 +188,7 @@ def test_app_battle_loop_saves_and_survives_restart(make_app, tmp_path):
     st = again.state()
     assert st["phase"] == "battle"                       # the game came back
     assert len(st["battles"]) == 1
-    assert again.ctrl.state()["run_state"] == "stopped"  # chaos never comes back running
+    assert again.ctrl.state()["run_state"] == "killed"   # chaos never comes back running
     assert not again.engine.active
     assert any("battle" in n for n in st["notices"])
 

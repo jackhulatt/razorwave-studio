@@ -31,7 +31,8 @@ TIMEOUT = 5.0
 STAGE_WIDTH = 2560                   # the overlay canvas the source boxes are drawn on
 # browser sources we add: see-through, sound through OBS (chaos sounds), reloaded when shown
 BROWSER_CSS = "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }"
-OLD_PAGES = ("/overlay", "/intermission")        # the whole-screen pages the sources replace
+# pages the sources replace (the ship spin plays in the ship card now)
+OLD_PAGES = ("/overlay", "/intermission", "/el/spin")
 
 
 class ObsError(RuntimeError):

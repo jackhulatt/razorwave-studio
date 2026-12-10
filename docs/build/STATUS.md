@@ -23,7 +23,14 @@ Update this at the end of every working session: date, milestone, what's done, w
 
 **Still open:** Q29 (chaos HUD), Q6–Q17 for later milestones.
 
-**Known loose ends:** the ship spin and ship banner still use the old synthwave look on stream; the chaos HUD and banner are full-canvas sources; overlay hotkeys not built (the hide-cam one needs a camera source setting again); chat shows once Streamer.bot sends messages (untested with real chat); no alerts yet; the bingo board spot is empty until M2.
+**Known loose ends:** the in-battle ship banner still uses the old synthwave look on stream; the chaos HUD and banner are full-canvas sources; overlay hotkeys not built (the hide-cam one needs a camera source setting again); chat shows once Streamer.bot sends messages (untested with real chat); no alerts yet; the bingo board spot is empty until M2.
+
+## 10 Dec 2026: spin in the card, chaos starts killed, bottom bar fits (Claude Code, on `live-m1-shell`)
+- Jack's test: kill switch hides chaos on stream (works); spin and lock work, but the spin never showed on stream, the card went blank while spinning, and the bottom bar squashed the career numbers ("3,…").
+- Chaos now starts **killed** (off, overlay hidden) until Start (Jack: "it should also be killed by default").
+- The spin plays **inside the ship card** in the flat style: "Spinning · pool", the names slow down and stop on the winner, then the card shows the ship. The old full-page spin source (`/el/spin`) is retired; "Add missing sources to OBS" hides "Overlay: ship spin" (Jack can delete it).
+- Bottom bar: the career numbers only fill spare room; any that don't fit whole are left off.
+- Checked at real source sizes against Jack's live data (fake spin fed to my browser only). 181 tests, ruff clean.
 
 ## 10 Dec 2026: M1 test on Windows, sources per part, dashboard rebuilt (Claude Code, on `live-m1-shell`)
 - **Jack's test:** launch, OBS switching, F1/F2/F3, result form, table edits and restart all work. In OBS, "WOWS Stream" had only the Intermission source, so the in-battle scene showed the port overlay: with Jack's OK, an "Overlay" (`/overlay`) source was added there over the OBS WebSocket and Intermission removed from that scene.

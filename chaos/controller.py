@@ -10,7 +10,8 @@ Modes:
           between those options and lands on a pick weighted by the votes (or a random pick if
           fewer than ``chat.min_voters`` people voted).
 
-Session: "stopped" (READY: nothing rolls; manual fires still work for testing) → Start → "running"
+Session: starts "killed" (off, overlay hidden) unless started straight away; "stopped" (READY: nothing
+rolls; manual fires still work for testing) → Start → "running"
 → Pause → "paused" (nothing enforced, every clock frozen: effect countdowns, cooldowns, the timer,
 an open vote, a spinning reel) → Resume picks up exactly where it left off. Stop clears everything
 and goes back to stopped; Reset clears effects and cooldowns and restarts the timer, keeping the state.
@@ -55,7 +56,7 @@ class Controller:
         self._next_focus_poll = 0.0
         self.post: Callable[[str], object] | None = None    # set by the app when chat posting is on
         engine.add_listener(self._announce)
-        self.run_state = "running" if start else "stopped"
+        self.run_state = "running" if start else "killed"   # off and hidden until Start (Jack, 10 Dec)
         self.paused_at: float | None = None
         self.base_profile = engine.profile
         self.settings_path = settings_path

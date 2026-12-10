@@ -44,7 +44,6 @@ SOURCES = [
     _src("card", "Overlay: ship card", "/el/card", ("between",), 1968, 24, 568, 469),
     # chat down the right-hand bar, under the ship card (Jack, 10 Dec)
     _src("chat", "Overlay: chat", "/el/chat", ("between",), 1968, 517, 568, 587),
-    _src("spin", "Overlay: ship spin", "/el/spin", ("between",), 574, 120, 820, 820),
     # whole-canvas pages
     _src("chaos", "Overlay: chaos", "/chaos/overlay", ("battle",), 0, 0, 2560, 1440),
     _src("banner", "Overlay: ship banner", "/banner?pos=tr", ("battle",), 0, 0, 2560, 1440),

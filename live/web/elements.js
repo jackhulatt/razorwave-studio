@@ -137,11 +137,44 @@ const Elements = (() => {
 
   // ---- the elements ---------------------------------------------------------------------------
   // draw(el, live, sel, size, chat, chaos) → false to hide. size: {w, h} of the room the element has, in its own pixels
+  // the spin plays inside the ship card (Jack, 10 Dec: the card went blank while the old spin page,
+  // over the game, didn't show). The names slow down and stop on the winner, like the selector's reel
+  let spinNow = null, reel = 0;
+  function stopReel() { cancelAnimationFrame(reel); reel = 0; }
+  function spinCard(el, sel) {
+    const sp = spinNow, label = sp ? sp.label : (sel.preset || {}).label;
+    const n = sp ? sp.pool_size : sel.pool_size;
+    put(el, `<div class="pnl shipcard spinning">
+      <div class="top"><span class="flat-kicker">Spinning${label ? ` · ${esc(label)}` : ""}</span>
+        ${n ? `<span class="tier">${num(n)} ships</span>` : ""}</div>
+      <div class="reel"><div class="nm">${sp ? "" : "…"}</div></div></div>`);
+    if (!sp || reel) return;
+    const names = sp.names || [], win = Math.max(0, Math.min(sp.winner_index ?? names.length - 1, names.length - 1));
+    const ms = Math.max(500, (sp.duration || 6) * 1000);
+    let shown = -1;
+    const step = now => {
+      const nm = el.querySelector(".reel .nm");
+      if (!nm || spinNow !== sp) { reel = 0; return; }
+      const t = Math.min(1, (now - sp.t0) / ms);
+      const i = Math.min(win, Math.floor(win * (1 - Math.pow(1 - t, 3)) + (t >= 1 ? 1 : 0)));
+      if (i !== shown) {
+        shown = i;
+        nm.textContent = names[i] || "";
+        nm.style.fontSize = "";
+        let fs = parseFloat(getComputedStyle(nm).fontSize);
+        while (nm.scrollWidth > nm.clientWidth + 1 && fs > 20) { fs -= 2; nm.style.fontSize = `${fs}px`; }
+        nm.classList.toggle("landed", t >= 1);
+      }
+      reel = t < 1 ? requestAnimationFrame(step) : 0;
+    };
+    reel = requestAnimationFrame(step);
+  }
+
   const DEFS = {
     widget: {
       natural: 430, title: "Battle widget",
       draw(el, live) { Widget.render(el, live, (live.settings || {}).hud || "flat"); },
-      event(ev) { Widget.event(ev); },
+      event(ev, m) { if (m === "live") Widget.event(ev); },
     },
 
     background: {
@@ -247,6 +280,14 @@ const Elements = (() => {
           ${next ? `<div><div class="flat-kicker">Next ship</div><div class="big">${esc(locked.name)}${locked.tier_roman ? `<small>Tier ${esc(locked.tier_roman)}</small>` : ""}</div></div>` : ""}
           ${played ? `<div class="results"><div class="flat-kicker">${esc(score)}</div><div class="boxes">${done.slice(-12)
             .map(b => `<span class="${b.outcome || ""}">${b.n}</span>`).join("")}</div></div>` : careerBlocks(sel)}</div>`;
+        // career numbers only fill spare room: drop them from the end until the rest fit whole
+        const cut = x => x.scrollWidth > x.clientWidth + 1;
+        const bar = el.querySelector(".topic");
+        let stats = bar.querySelectorAll(".stat");
+        while (stats.length && (cut(bar) || [...stats].some(st => [...st.children].some(cut)))) {
+          stats[stats.length - 1].remove();
+          stats = bar.querySelectorAll(".stat");
+        }
       },
     },
 
@@ -283,13 +324,19 @@ const Elements = (() => {
     // End battle clears it). Fills its source: name, tier and class, picture, and Jack's numbers in it
     card: {
       fill: true, title: "Ship card",
+      event(ev, m) {
+        if (m !== "selector") return;
+        if (ev.type === "ship_spin_start") spinNow = { ...ev, t0: performance.now() };
+        else if (ev.type === "ship_spin_result" || ev.type === "ship_cleared") spinNow = null;
+      },
       draw(el, live, sel, size) {
         if (!ships(live) || !sel || live.phase === "battle") return false;
         const c = sel.state !== "spinning" ? sel.result : null;
         el.className = "fill";
         el.style.setProperty("--u", `${Math.min(size.w / 568, size.h / 469)}px`);
+        if (sel.state === "spinning") { spinCard(el, sel); return; }
+        stopReel();
         if (!c) {                    // nothing spun yet: what the spin picks from (or the whole port)
-          if (sel.state === "spinning") return false;
           const pick = (live.ships || {}).rule === "pick";
           const counts = pick ? sel.owned_classes : sel.pool_classes;
           const n = pick ? (sel.owned || {}).count : sel.pool_size;
@@ -326,7 +373,6 @@ const Elements = (() => {
         });
       },
     },
-    spin: { crop: ["/spin", 870, 120, 820], title: "Ship spin", show: live => ships(live) },
   };
 
   function mount(root, name) {
@@ -369,7 +415,7 @@ const Elements = (() => {
     if (def.tick) setInterval(draw, def.tick);
     LiveBus.on((kind, m, data) => {
       if (kind === "ui") return draw();
-      if (kind === "ev" && m === "live" && def.event) { def.event(data); return draw(); }
+      if (kind === "ev" && def.event) { def.event(data, m); return draw(); }
       if (kind !== "st") return;
       if (m === "live") live = data;
       else if (m === "selector") sel = data;

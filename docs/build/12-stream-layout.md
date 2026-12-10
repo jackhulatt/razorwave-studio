@@ -27,14 +27,13 @@ The between-battles OBS scene ("WOWS Stream Port" on Jack's PC) shrinks the game
 | Overlay: chat | x 1968, y 517, 568×587 | Streamer.bot chat, newest at the bottom (10 Dec); nothing shows until someone chats |
 | Overlay: tonight | x 1816, y 1128, 720×288 | the camera's corner while there is no camera, level with the bottom bar (Jack, 10 Dec); it fills its source's height, so it can grow back to 720×405 |
 | Overlay: bottom bar | x 24, y 1128, 1776×288 | see below |
-| Overlay: ship spin | x 574, y 120, 820×820 | only while the ship spins |
 | Overlay: info, Overlay: mode panel | not added | the older two panels; add by hand from the addresses if wanted |
 
 **Never empty (Jack, 10 Dec: "there needs to be something in those gaps at all times and it needs to be visually interesting").** Each port part has a fallback order, built only from facts the app already has (the selector's stats snapshot, saved games, the game setup, chaos settings). No filler text and no fake activity:
 
 | Part | First choice | Fallback |
 |---|---|---|
-| Ship card (`/el/card`) | the spun or locked ship, with its picture and stats | **Ship pool**: the pool's name, ship count and a bar per class (with the "pick" rule: "In port" and the classes Jack owns); hidden only while the ship spins |
+| Ship card (`/el/card`) | the spun or locked ship, with its picture and stats | **Ship pool**: the pool's name, ship count and a bar per class (with the "pick" rule: "In port" and the classes Jack owns); while the ship spins: the spin itself, names slowing to the winner |
 | Side panel (`/el/chat`) | chat, while someone has spoken in the last 5 minutes | facts that rotate every 15 s with dots: **How tonight works** (mode, ship rule, battle limit, chaos timer and whether chat votes), **Spins tonight**, **Most played** (top 5 and career totals), **Ship pool** (only when the card shows a ship) |
 | Corner (`/el/tonight`) | **Tonight**: "Tonight · n played · n% won", then as many of the latest battles as fit (number, Win/Loss/Draw, ship, "Survived"); tonight = this game's battles in the 12 hours up to the latest one | **Last stream** (day, played, won, W/L chips, most played ship), then **Career** (battles, ships, most played) with no saved games |
 | Bottom bar (`/el/topic`) | battle number, mode, next ship, results chips | before the first battle: the mode, the next ship and **Career battles / Won / Ships** |
@@ -52,7 +51,7 @@ Jack, 10 Dec: the flat card felt "too corporate, too tryhard"; clarity matters m
 - **Font:** Fredoka headings + Nunito text (default, Jack's pick, 10 Dec). Also Inter, Anton + Inter (the old one, in capitals), Nunito, Lexend, Atkinson Hyperlegible, Rubik, Outfit. Headings are in capitals only with Anton. Inter, Anton, Fredoka and Nunito are bundled in `streamui/web/fonts/` (all OFL, licence texts alongside), so the stream needs no internet for them. The other trial fonts still load from Google Fonts.
 - **Framed port background:** slate, navy, plum or paper.
 
-Code: `live/web/look.css` (the soft style, as variables and a few overrides) and `live/web/look.js` (font list, applies the choice). Since 10 Dec the ship card (`/el/card`) is drawn by us in the flat style and fills its source; it shows from the spin landing until the battle starts. The spin (`/spin`) and the ship banner top right in battle still use the selector's synthwave style. No offset shadows on any overlay part (Jack, 10 Dec: they looked cluttered over the game).
+Code: `live/web/look.css` (the soft style, as variables and a few overrides) and `live/web/look.js` (font list, applies the choice). Since 10 Dec the ship card (`/el/card`) is drawn by us in the flat style and fills its source; it shows from the spin landing until the battle starts. The spin plays inside the card (since 10 Dec); the ship banner top right in battle still uses the selector's synthwave style. No offset shadows on any overlay part (Jack, 10 Dec: they looked cluttered over the game).
 
 ## OBS sources (one per overlay part; Jack, 10 Dec: "we dont need to rebuild controls obs already has")
 - Each part is a small page that draws only itself on a clear background and scales to whatever size its OBS source is given: `/el/widget`, `/el/card`, `/el/chat`, `/el/spin`, `/el/tonight`, `/el/topic`, `/el/background`, `/el/frame`, `/el/info`, `/el/panel`. Chaos keeps `/chaos/overlay` and `/masks` (full canvas: the covers must line up with the game), and the ship banner `/banner?pos=tr`.

@@ -20,7 +20,8 @@ def test_scenes_match_the_locked_layout():
     battle = [s["name"] for s in scene_sources("battle")]
     assert battle == ["widget", "chaos", "banner", "masks"]
     between = [s["name"] for s in scene_sources("between")]
-    assert between[0] == "background" and {"card", "spin", "topic", "tonight", "frame"} <= set(between)
+    assert between[0] == "background" and {"card", "topic", "tonight", "frame"} <= set(between)
+    assert "spin" not in between                         # the spin plays in the ship card
     frame = next(s for s in SOURCES if s["name"] == "frame")["box"]       # round the game, not over it
     assert frame["x"] < GAME_BOX["x"] and frame["x"] + frame["w"] > GAME_BOX["x"] + GAME_BOX["w"]
 

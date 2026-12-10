@@ -166,3 +166,8 @@ html.look-soft .frame { border: 0; border-radius: var(--radius); box-shadow: ins
 
 /* the bottom bar's career totals (before the first battle) */
 .topic .stat { flex: 1 1 0; }
+
+/* the spin, inside the ship card */
+.shipcard.spinning .reel { flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.shipcard.spinning .reel .nm { width: 100%; text-align: center; opacity: 0.55; }
+.shipcard.spinning .reel .nm.landed { opacity: 1; }
