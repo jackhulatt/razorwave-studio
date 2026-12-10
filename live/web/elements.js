@@ -375,29 +375,49 @@ const Elements = (() => {
         const cpages = played ? centrePages(done, score) : [];
         const centre = cpages[Math.floor(Date.now() / CENTRE_MS) % (cpages.length || 1)] || {};
         const fresh = cpages.length > 1 && el._ck !== undefined && el._ck !== centre.k ? " fresh" : "";
-        const base = `
+        const head = `
           <div class="where"><div class="flat-kicker">${esc(own ? (played ? kicker : live.mode_name || "Free play") : kicker)}</div><div class="big">${esc(own || live.mode_name || "Free play")}</div></div>
-          ${next ? `<div><div class="flat-kicker">Next ship</div><div class="big">${esc(locked.name)}${locked.tier_roman ? `<small>Tier ${esc(locked.tier_roman)}</small>` : ""}</div></div>` : ""}
-          ${played ? `<div class="results c-${centre.k}${fresh}">${centre.html}</div>` : ""}`;
+          ${next ? `<div><div class="flat-kicker">Next ship</div><div class="big">${esc(locked.name)}${locked.tier_roman ? `<small>Tier ${esc(locked.tier_roman)}</small>` : ""}</div></div>` : ""}`;
+        const cell = (pg, cls = "") => played ? `<div class="results c-${pg.k}${cls}">${pg.html}</div>` : "";
         // the handles only fill spare room: all of them if they fit, else one at a time taking turns
         // (Jack, 11 Dec 2026), else none, so the rest is never cut
         const handles = handleBlocks(live);
         const turn = handles.length ? Math.floor(Date.now() / HANDLE_MS) % handles.length : 0;
-        const key = `${base}|${handles.join("")}|${turn}`;
+        const one = i => handles[i].replace('class="stat handle"', 'class="stat handle turn"');
+        const th = Math.min(size.h * 0.75, size.w / 8);
+        const cut = x => x.scrollWidth > x.clientWidth + 1;
+        const squashed = bar => cut(bar) || [...bar.children].some(b => [...b.children].some(c => cut(c) || [...c.children].some(cut)));
+        // One layout for every page of the middle box and every handle turn, so a change never moves
+        // the other boxes (Jack, 11 Dec 2026: each page used to choose its own, and the bar jumped).
+        // Both handles, else one at a time, else none and smaller text down to 70%. Chosen again only
+        // when the pages' content, the handles or the room change
+        const lay = `${head}|${cpages.map(pg => pg.html).join("|")}|${handles.join("")}|${size.w}x${size.h}`;
+        if (el._lay !== lay) {
+          el._lay = lay;
+          const all = cpages.length ? cpages : [{}];
+          const fits = (extras, f) => {
+            el.style.setProperty("--th", th * f);
+            return all.every(pg => extras.every(extra => {
+              el.innerHTML = `<div class="pnl topic">${head}${cell(pg)}${extra}</div>`;
+              return !squashed(el.querySelector(".topic"));
+            }));
+          };
+          el._fit = { mode: "none", f: 0.7 };
+          if (handles.length && fits([handles.join("")], 1)) el._fit = { mode: "all", f: 1 };
+          else if (handles.length > 1 && fits(handles.map((_, i) => one(i)), 1)) el._fit = { mode: "one", f: 1 };
+          else {
+            for (let f = 1; f > 0.7 - 1e-9; f -= 0.05) if (fits([""], f)) { el._fit = { mode: "none", f }; break; }
+          }
+          el._html = null;
+        }
+        const fit = el._fit;
+        const extra = fit.mode === "all" ? handles.join("") : fit.mode === "one" ? one(turn) : "";
+        const key = `${lay}|${centre.k}${fresh}|${extra}`;
         if (el._html === key) return;               // nothing changed since the last tick
         el._ck = centre.k;
         el._html = key;
-        const cut = x => x.scrollWidth > x.clientWidth + 1;
-        const squashed = bar => cut(bar) || [...bar.children].some(b => [...b.children].some(c => cut(c) || [...c.children].some(cut)));
-        const tries = [handles.join(""), handles.length > 1 ? handles[turn].replace('class="stat handle"', 'class="stat handle turn"') : null, ""];
-        const th = Math.min(size.h * 0.75, size.w / 8);
-        el.style.setProperty("--th", th);
-        for (const extra of tries.filter(x => x !== null)) {
-          el.innerHTML = `<div class="pnl topic">${base}${extra}</div>`;
-          if (!extra || !squashed(el.querySelector(".topic"))) break;
-        }
-        // still cut with no handles (a long next ship beside the results): shrink the text, down to 70%
-        for (let f = 0.95; f >= 0.7 && squashed(el.querySelector(".topic")); f -= 0.05) el.style.setProperty("--th", th * f);
+        el.style.setProperty("--th", th * fit.f);
+        el.innerHTML = `<div class="pnl topic">${head}${cell(centre, fresh)}${extra}</div>`;
       },
     },
 
