@@ -7,7 +7,9 @@ from __future__ import annotations
 import json
 import pickle
 import struct
+import time
 import zlib
+from pathlib import Path
 
 import pytest
 from cryptography.hazmat.decrepit.ciphers.algorithms import Blowfish
@@ -315,6 +317,48 @@ def test_a_replay_still_being_written_is_read_again(make_app):  # noqa: F811
     st = app.state()
     assert len(tries) == 2 and st["current"]["replay"]["damage"] == 47599
     assert not st["replays"].get("note")
+
+
+def test_read_again_finds_the_replay_and_fills_a_saved_battle(make_app, tmp_path):  # noqa: F811
+    # Groningen, 11 Dec 2026: Jack saved the battle, then read its replay again from the table
+    app = make_app()
+    app.read_wait = 0
+    (tmp_path / "15.11.0.0").mkdir()
+    (tmp_path / "15.11.0.0" / "x.wowsreplay").write_bytes(b"replay")
+    drive(app, "settings", {"replays": {"folder": str(tmp_path)}})
+
+    def broken(path, defs):
+        raise ReadError("x.wowsreplay isn't a WoWS replay")
+    app.read_results = broken
+    app.read_tries = 1
+    finish_battle(app)
+    wait_for_results(app)
+    drive(app, "result", {"outcome": "win", "survived": True})
+    assert "replay" not in app.state()["battles"][-1]
+
+    seen = []
+    app.read_results = lambda path, defs: seen.append(Path(path)) or {
+        "outcome": "win", "survived": True, "damage": 47599, "kills": 1, "spotting": 51934, "finished": True}
+    drive(app, "replay_reread", {"n": 1})
+    assert not app.state()["replays"].get("note")
+    for _ in range(200):
+        app.step()
+        if app.state()["battles"][-1].get("replay"):
+            break
+        time.sleep(0.01)
+    b = app.state()["battles"][-1]
+    assert seen == [tmp_path / "15.11.0.0" / "x.wowsreplay"]
+    assert b["replay"]["damage"] == 47599 and b["outcome"] == "win"      # Jack's result untouched
+
+
+def test_read_again_says_why_it_cant(make_app, tmp_path):  # noqa: F811
+    app = make_app()
+    drive(app, "settings", {"replays": {"folder": str(tmp_path)}})
+    with pytest.raises(ValueError, match="no battle 3"):
+        drive(app, "replay_reread", {"n": 3})
+    finish_battle(app)
+    with pytest.raises(ValueError, match="couldn't find x.wowsreplay"):
+        drive(app, "replay_reread", {"n": 1})
 
 
 def test_defs_setting_is_checked(make_app):  # noqa: F811

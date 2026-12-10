@@ -47,7 +47,7 @@ from .modes import MODE_CLASSES
 from .obs import ObsSwitcher
 from .replays.header import BATTLE_TYPES, DEFAULT_TYPES
 from .replays.reader import ReadError, read_results
-from .replays.watcher import WatcherThread
+from .replays.watcher import WatcherThread, find_replays_folder
 from .session import BETWEEN, SHIP_RULES, Session, SessionError
 from .store import StateStore
 
@@ -541,6 +541,8 @@ class LiveApp:
             self._replay_event(cmd.removeprefix("replay_"), p)
         elif cmd == "replay_results":
             self._replay_results(p)
+        elif cmd == "replay_reread":
+            self._reread(int(p.get("n", 0)))
         elif cmd == "battle_cancel":
             s.cancel_battle()
             self._obs_scene("between_scene")
@@ -665,6 +667,38 @@ class LiveApp:
             self.calls.put(("replay_results", out))
 
         threading.Thread(target=work, name="replay-results", daemon=True).start()
+
+    def _replay_file(self, name: str) -> Path | None:
+        """A replay by file name, in the replays folder or one of its per-version folders."""
+        if not name or Path(name).name != name or not name.endswith(".wowsreplay"):
+            return None
+        folder = (self.settings["replays"].get("folder") or "").strip()
+        root = Path(folder) if folder else find_replays_folder()
+        if root is None or not root.is_dir():
+            return None
+        if (root / name).is_file():
+            return root / name
+        try:
+            subs = sorted((d for d in root.iterdir() if d.is_dir()), reverse=True)
+        except OSError:
+            return None
+        return next((d / name for d in subs if (d / name).is_file()), None)
+
+    def _reread(self, n: int) -> None:
+        """'Read again' on the battles table: the battle's replay, read like it was at the end."""
+        game = self.session.game or {}
+        pool = ([game["current"]] if game.get("current") else []) + list(game.get("battles") or [])
+        b = next((x for x in pool if x.get("n") == n), None)
+        if b is None:
+            raise ValueError(f"no battle {n} in this game")
+        name = b.get("replay_file")
+        if not name:
+            raise ValueError(f"battle {n} has no replay")
+        path = self._replay_file(name)
+        if path is None:
+            raise ValueError(f"couldn't find {name} in the replays folder")
+        self.replay_note = ""
+        self._read_results(str(path), name)
 
     def _replay_results(self, payload: dict) -> None:
         if payload.get("error"):

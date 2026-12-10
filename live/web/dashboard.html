@@ -377,6 +377,8 @@ function seg(n, field, value, opts) {
     `<button class="${String(value) === v ? "sel" : ""}" data-n="${n}" data-f="${field}" data-v="${v}">${label}</button>`).join("")}</div>`;
 }
 $("battles").addEventListener("click", ev => {
+  const rr = ev.target.closest("button[data-reread]");
+  if (rr) return liveCmd("replay_reread", { n: Number(rr.dataset.reread) }, "Reading the replay…");
   const b = ev.target.closest("button[data-f]");
   if (!b) return;
   const v = b.dataset.f === "survived" ? b.dataset.v === "true" : b.dataset.v;
@@ -397,7 +399,7 @@ function drawBattles() {
     <td><input data-ship="${b.n}" value="${esc(b.ship ? b.ship.name : "")}" maxlength="60" list="recentShips" placeholder="—"></td>
     <td>${seg(b.n, "outcome", b.outcome, [["win", "Win"], ["loss", "Loss"], ["draw", "Draw"]])}</td>
     <td>${seg(b.n, "survived", b.survived, [["true", "Yes"], ["false", "No"]])}</td>
-    <td class="soft">${replayCell(b)}</td>
+    <td class="soft">${replayCell(b)}${b.replay_file ? `<br><button class="link" data-reread="${b.n}" title="Read the numbers from this battle's replay again">Read again</button>` : ""}</td>
     <td class="soft">${mins(b.seconds)}${b.map ? `<br><small>${esc(b.map)}</small>` : ""}</td>
     <td><input data-note="${b.n}" value="${esc(b.note)}" maxlength="200" placeholder="—"></td></tr>`).join("");
   $("noBattles").hidden = rows.length > 0;
