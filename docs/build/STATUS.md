@@ -11,7 +11,9 @@ Step 1 tested by Jack with one random battle (11 Dec): started and ended by itse
 
 **M1b step 2 built** (`11-replays.md` → Step 2): after each battle the finished replay is read in a separate process, and the result form fills in win/loss/draw and survived with a line of damage · kills · spotting, for Jack to check and save. The battles table gets a "From replay" column. Needs `wows-defs/res` (present on Jack's PC) or Settings → Replays → Game definitions. Checked on Jack's real replays: Encounter (11 Dec) reads as loss, sunk, 139,538 damage, 3 kills, 12,241 spotting.
 
-**Still to test with Jack:** confirm the Encounter numbers; play a few random battles with no F1/F2: start, end and the form filled in; one battle left early (form waits for win/loss, stats still there); a co-op battle (ignored, note on Settings → Replays).
+Jack confirmed the Encounter numbers are right (11 Dec).
+
+**Still to test with Jack:** play a few random battles with no F1/F2: start, end and the form filled in; one battle left early (form waits for win/loss, stats still there); a co-op battle (ignored, note on Settings → Replays).
 
 **After each game patch:** re-extract the game definitions into `wows-defs/res/` (git-ignored), or results stop being read (the form still works).
 
