@@ -424,14 +424,28 @@ const Elements = (() => {
           }
           el._html = null;
         }
-        const key = `${lay}|${centre.k}${fresh}|${turn}`;
-        if (el._html === key) return;               // nothing changed since the last tick
-        const turned = el._turn !== undefined && el._turn !== turn && handles.length > 1 ? " turn" : "";
+        // Only the box that changed is swapped; the bar and the other two boxes stay put, so a turn
+        // never jolts the whole bar (Jack, 11 Dec 2026)
+        const parts = [left, mid(centre), right(turn)];
+        const bar = el.querySelector(".topic.thirds");
+        if (el._html === null || !bar || bar.children.length !== 3 || !el._parts) {
+          el.style.setProperty("--th", th * el._f);
+          el.innerHTML = `<div class="pnl topic thirds">${parts.join("")}</div>`;
+        } else {
+          const anim = [false, fresh !== "", el._turn !== turn && handles.length > 1];
+          parts.forEach((html, i) => {
+            if (el._parts[i] === html) return;
+            const t = document.createElement("template");
+            t.innerHTML = html;
+            const box = t.content.firstElementChild;
+            if (anim[i]) box.classList.add(i === 1 ? "fresh" : "turn");
+            bar.children[i].replaceWith(box);
+          });
+        }
+        el._parts = parts;
+        el._html = lay;
         el._ck = centre.k;
         el._turn = turn;
-        el._html = key;
-        el.style.setProperty("--th", th * el._f);
-        el.innerHTML = `<div class="pnl topic thirds">${left}${mid(centre, fresh)}${right(turn, turned)}</div>`;
       },
     },
 
