@@ -34,7 +34,8 @@ DEFAULT_SHIPS = {"rule": "spin", "preset": None}
 BETWEEN = {"panels": "Panels", "selector": "Ship selector only", "nothing": "Nothing"}
 
 
-REPLAY_KEYS = ("outcome", "survived", "damage", "kills", "spotting", "finished")
+REPLAY_KEYS = ("outcome", "survived", "damage", "kills", "spotting", "potential", "assists", "captures",
+               "finished")
 
 class SessionError(ValueError):
     """An action that doesn't make sense right now (the message is shown on the dashboard)."""

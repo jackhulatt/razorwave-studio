@@ -368,7 +368,11 @@ function fillFromReplay(r) {
 function replayStats(r) {
   if (!r) return "";
   const k = n => n == null ? "–" : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
-  return `${k(r.damage)} damage · ${r.kills ?? "–"} ${r.kills === 1 ? "kill" : "kills"} · ${k(r.spotting)} spotting`;
+  const more = [r.potential != null ? `${k(r.potential)} potential` : "",
+    r.assists != null ? `${r.assists} ${r.assists === 1 ? "assist" : "assists"}` : "",
+    r.captures != null ? `${r.captures} ${r.captures === 1 ? "cap" : "caps"}` : ""].filter(Boolean);
+  return [`${k(r.damage)} damage · ${r.kills ?? "–"} ${r.kills === 1 ? "kill" : "kills"} · ${k(r.spotting)} spotting`,
+    ...more].join(" · ");
 }
 
 // ---- live: battles table ------------------------------------------------------------------------
