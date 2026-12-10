@@ -105,10 +105,15 @@ def vehicle_name(vehicle: str) -> str:
     return rest.replace("-", " ").strip() or vehicle
 
 
+SMALL_WORDS = {"to", "of", "the", "de", "and", "in", "on"}
+
+
 def map_name(raw: str) -> str:
     """'54_Faroe' → 'Faroe', '18_NE_ice_islands' → 'Ice Islands',
-    'spaces/16_OC_bees_to_honey' → 'Bees To Honey'."""
+    'spaces/16_OC_bees_to_honey' → 'Bees to Honey', '57_RioDeJaneiro' → 'Rio de Janeiro'."""
     words = raw.rsplit("/", 1)[-1].split("_")
     while words and (words[0].isdigit() or re.fullmatch(r"[A-Z]{2}", words[0])):
         words = words[1:]
-    return " ".join(w.capitalize() for w in words if w) or raw
+    words = [part for w in words for part in re.findall(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])", w) or [w]]
+    out = [w.lower() if i and w.lower() in SMALL_WORDS else w.capitalize() for i, w in enumerate(words)]
+    return " ".join(out) or raw

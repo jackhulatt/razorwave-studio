@@ -13,6 +13,8 @@ Step 1 tested by Jack with one random battle (11 Dec): started and ended by itse
 
 Jack confirmed the Encounter numbers are right (11 Dec).
 
+**Tested by Jack, 11 Dec 2026 (night of the 10th):** 4 random battles with no F1/F2 (Belfast, Groningen, Prins van Oranje, Jutland). Every one started and ended by itself, OBS switched both ways, the right ship and map each time, and the form was filled in for 3 of 4 with the right result. Groningen failed: the replay was read a second before the game finished writing it (fixed: wait until the file settles, retry; plus "Read again" on the battles table). Still untested: leaving a battle early, a co-op battle.
+
 **Planned next on this branch:** potential damage, assists ("Assisted in destruction" ribbon) and captures ("Captured" + "Assisted in capture") on the Tonight panel's second line (`11-replays.md` → Step 2c).
 
 **Still to test with Jack:** play a few random battles with no F1/F2: start, end and the form filled in; one battle left early (form waits for win/loss, stats still there); a co-op battle (ignored, note on Settings → Replays).

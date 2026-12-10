@@ -91,7 +91,8 @@ def test_header_refuses_half_written_and_foreign_files(tmp_path):
 def test_names_from_the_game_files():
     assert vehicle_name("PRSC610-Smolensk") == "Smolensk"
     assert map_name("18_NE_ice_islands") == "Ice Islands"
-    assert map_name("spaces/16_OC_bees_to_honey") == "Bees To Honey"
+    assert map_name("spaces/16_OC_bees_to_honey") == "Bees to Honey"
+    assert map_name("57_RioDeJaneiro") == "Rio de Janeiro"          # Jack, 11 Dec 2026
 
 
 def test_follows_the_newest_version_folder(folder):
