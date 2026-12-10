@@ -105,21 +105,17 @@ const Elements = (() => {
     return pages;
   }
 
-  // before the first battle the bar's spare room holds Jack's career totals
-  function careerBlocks(sel) {
-    const c = sel && sel.career;
-    if (!c || !c.battles) return "";
-    return [["Career battles", num(c.battles)], ["Won", c.win_rate == null ? "–" : `${Math.round(c.win_rate)}%`],
-      ["Ships", num(c.ships_owned)]].map(([k, v]) => `<div class="stat"><div class="flat-kicker">${k}</div><div class="big">${v}</div></div>`).join("");
-  }
-
-  // once a ship is locked the card already shows its numbers, so the bar says how it was chosen
-  // instead of the career totals (Jack, 11 Dec 2026: "career battles isn't so important")
-  function pickBlocks(sel) {
-    const label = (sel.preset || {}).label, n = sel.pool_size, spins = (sel.history || []).length;
-    return [[label ? `Picked from · ${esc(label)}` : "Picked from", n ? `${num(n)} ships` : ""],
-      ["Spins tonight", spins ? num(spins) : ""]]
-      .filter(([, v]) => v).map(([k, v]) => `<div class="stat"><div class="flat-kicker">${k}</div><div class="big">${v}</div></div>`).join("");
+  // Jack's channel handles with the platform logos: they fill the bar's spare room at all times
+  // (Jack, 11 Dec 2026: in place of career totals and "picked from"). Logo paths: Simple Icons (CC0)
+  const LOGOS = {
+    youtube: ["YouTube", "#FF0000", "M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"],
+    twitch: ["Twitch", "#9146FF", "M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"],
+  };
+  function handleBlocks(live) {
+    const t = (live.settings || {}).topic || {};
+    return Object.entries(LOGOS).filter(([k]) => (t[k] || "").trim()).map(([k, [name, colour, d]]) =>
+      `<div class="stat handle"><div class="hd"><svg viewBox="0 0 24 24" role="img" aria-label="${name}"><path fill="${colour}" d="${d}"/></svg>` +
+      `<span>${esc(t[k].trim())}</span></div></div>`).join("");
   }
 
   function shipLine(sh) {
@@ -306,12 +302,13 @@ const Elements = (() => {
           <div class="where"><div class="flat-kicker">${esc(own ? (played ? kicker : live.mode_name || "Free play") : kicker)}</div><div class="big">${esc(own || live.mode_name || "Free play")}</div></div>
           ${next ? `<div><div class="flat-kicker">Next ship</div><div class="big">${esc(locked.name)}${locked.tier_roman ? `<small>Tier ${esc(locked.tier_roman)}</small>` : ""}</div></div>` : ""}
           ${played ? `<div class="results"><div class="flat-kicker">${esc(score)}</div><div class="boxes">${done.slice(-12)
-            .map(b => `<span class="${b.outcome || ""}">${b.n}</span>`).join("")}</div></div>` : next ? pickBlocks(sel) : careerBlocks(sel)}</div>`;
-        // career numbers only fill spare room: drop them from the end until the rest fit whole
+            .map(b => `<span class="${b.outcome || ""}">${b.n}</span>`).join("")}</div></div>` : ""}${handleBlocks(live)}</div>`;
+        // the handles only fill spare room: drop them from the end until the rest fit whole
         const cut = x => x.scrollWidth > x.clientWidth + 1;
         const bar = el.querySelector(".topic");
         let stats = bar.querySelectorAll(".stat");
-        while (stats.length && (cut(bar) || [...stats].some(st => [...st.children].some(cut)))) {
+        const squashed = () => cut(bar) || [...bar.children].some(b => [...b.children].some(c => cut(c) || [...c.children].some(cut)));
+        while (stats.length && squashed()) {
           stats[stats.length - 1].remove();
           stats = bar.querySelectorAll(".stat");
         }

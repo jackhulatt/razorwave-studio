@@ -29,7 +29,7 @@ Update this at the end of every working session: date, milestone, what's done, w
 - **Start/End battle stopped working (10 Dec, 23:2x):** the admin console was in select mode (a click in it), so the app's next `print` blocked the main loop and every command answered "The app is busy". Battle 1 that night (Harbin) was never saved. Fix: `live/console.py`: Quick Edit off and all console output through a background writer that never waits (lines are dropped, and counted, if the window stays paused). Test: `tests/test_console.py`.
 - **OBS sources didn't reload on restart:** the pages' own reload on a new boot id works in a normal browser, but OBS's didn't. The app now asks OBS to refresh every browser source that points at this app (localhost/127.0.0.1, our port) at startup, through the WebSocket (`ObsSwitcher.refresh_pages`). Quiet when OBS is closed. Tests in `tests/test_obs.py`.
 - **Spin landing:** a strip of names scrolls behind a centre line and slows to the winner; the winner pops in the accent colour, underlined, the heading changes to "Next ship", held ~2 s, then the full card.
-- **Bottom bar once a ship is locked:** career totals give way to "Picked from" (pool, ship count) and "Spins tonight". Career totals only show before anything else exists.
+- **Bottom bar spare room:** Jack's handles with the YouTube and Twitch logos (@RazorwaveTV for both, editable on the dashboard under "On stream between battles"). Career totals are gone from the bar (still in the side panel's Most played page). Jack turned down "Picked from" / "Spins tonight".
 - Still to test on Windows: all four of the above, then merge M1.
 
 ## 10 Dec 2026: spin in the card, chaos starts killed, bottom bar fits (Claude Code, on `live-m1-shell`)

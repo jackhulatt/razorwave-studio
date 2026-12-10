@@ -254,9 +254,12 @@ def test_app_settings_are_checked_and_saved(make_app):
 
 def test_bottom_bar_text_is_checked(make_app):
     app = make_app()
-    assert app.settings["topic"] == {"mode": "activity", "text": ""}
+    assert app.settings["topic"] == {"mode": "activity", "text": "",
+                                     "youtube": "@RazorwaveTV", "twitch": "@RazorwaveTV"}
     drive(app, "settings", {"topic": {"mode": "text", "text": "  Ranked\n grind "}})
-    assert app.settings["topic"] == {"mode": "text", "text": "Ranked grind"}
+    assert app.settings["topic"]["text"] == "Ranked grind"
+    drive(app, "settings", {"topic": {"twitch": " @Razor waveTV ", "youtube": ""}})
+    assert (app.settings["topic"]["twitch"], app.settings["topic"]["youtube"]) == ("@RazorwaveTV", "")
     for bad in ({"mode": "ticker"}, {"text": "x" * 61}, {"colour": 1}, "Ranked"):
         with pytest.raises(ValueError):
             drive(app, "settings", {"topic": bad})

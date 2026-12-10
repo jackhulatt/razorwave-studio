@@ -164,8 +164,13 @@ html.look-soft .frame { border: 0; border-radius: var(--radius); box-shadow: ins
 .tonight .body .boxes { --u: 0.85px; margin-top: 0; flex-wrap: nowrap; overflow: hidden; }
 .tonight .note { font: 700 26px/1.2 var(--sans); color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* the bottom bar's career totals (before the first battle) */
+/* the bottom bar's spare room: Jack's channel handles */
 .topic .stat { flex: 1 1 0; }
+.topic .handle { flex: 0 1 auto; }
+.topic .handle .hd { display: flex; align-items: center; gap: calc(var(--u) * 18); white-space: nowrap; overflow: hidden;
+  font: 800 calc(var(--u) * 46)/1 var(--sans); }
+.topic .handle svg { width: calc(var(--u) * 56); height: calc(var(--u) * 56); flex: none; }
+.topic .handle span { overflow: hidden; }
 
 /* the spin, inside the ship card: a strip scrolling behind a fixed centre line */
 .shipcard.spinning .reel { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden;

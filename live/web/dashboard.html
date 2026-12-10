@@ -87,7 +87,11 @@
           <div class="row"><select id="topicMode"><option value="activity">What I'm playing</option><option value="text">My own text</option></select>
             <input id="topicText" maxlength="60" placeholder="e.g. Ranked grind" class="grow">
             <button id="topicSave" class="small">Show</button></div></div>
-        <p class="muted" style="margin:0">Changes the stream straight away.</p>
+        <div><label for="handleYt">Handles in the bottom bar</label>
+          <div class="row"><span class="muted">YouTube</span><input id="handleYt" maxlength="30" placeholder="@handle" class="grow">
+            <span class="muted">Twitch</span><input id="handleTw" maxlength="30" placeholder="@handle" class="grow">
+            <button id="handleSave" class="small">Save</button></div></div>
+        <p class="muted" style="margin:0">Changes the stream straight away. Leave a handle empty to hide it.</p>
       </div>
     </div>
   </div>
@@ -376,10 +380,15 @@ const saveTopic = () => liveCmd("settings", { topic: { mode: $("topicMode").valu
 $("topicMode").onchange = saveTopic;
 $("topicSave").onclick = saveTopic;
 $("topicText").onkeydown = ev => { if (ev.key === "Enter") saveTopic(); };
+const saveHandles = () => liveCmd("settings", { topic: { youtube: $("handleYt").value, twitch: $("handleTw").value } }, "Handles updated");
+$("handleSave").onclick = saveHandles;
+for (const id of ["handleYt", "handleTw"]) $(id).onkeydown = ev => { if (ev.key === "Enter") saveHandles(); };
 function drawOnStream() {
   const t = (live.settings || {}).topic || {};
   if (document.activeElement !== $("topicMode")) $("topicMode").value = t.mode || "activity";
   if (document.activeElement !== $("topicText")) $("topicText").value = t.text || "";
+  if (document.activeElement !== $("handleYt")) $("handleYt").value = t.youtube || "";
+  if (document.activeElement !== $("handleTw")) $("handleTw").value = t.twitch || "";
   $("topicText").hidden = $("topicSave").hidden = $("topicMode").value !== "text";
   const sel = $("between"), opts = live.between_options || [];
   if (sel.options.length !== opts.length)

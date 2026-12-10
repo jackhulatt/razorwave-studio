@@ -75,7 +75,8 @@ DEFAULT_SETTINGS = {
     # Tried and saved in /preview (live/web/look.js has the fonts)
     "look": {"style": "flat", "font": "fredoka", "backdrop": "slate"},
     # the bottom bar between battles: the current activity, or Jack's own text ("Ranked grind")
-    "topic": {"mode": "activity", "text": ""},
+    # youtube/twitch: channel handles shown in the bottom bar with the platform's logo; empty hides one
+    "topic": {"mode": "activity", "text": "", "youtube": "@RazorwaveTV", "twitch": "@RazorwaveTV"},
     # OBS scene switching (Jack, 9 Dec: bigger facecam between battles). Off until Jack picks the scenes.
     # The password is OBS_WEBSOCKET_PASSWORD in .env, never here.
     # Each overlay element is its own OBS browser source (live/layout.py), placed in OBS by Jack.
@@ -84,6 +85,8 @@ DEFAULT_SETTINGS = {
 HUD_STYLES = ("synthwave", "flat")
 TOPIC_MODES = ("activity", "text")
 TOPIC_TEXT_MAX = 60
+HANDLE_KEYS = ("youtube", "twitch")
+HANDLE_MAX = 30
 LOOK_CHOICES = {"style": ("soft", "flat"),
                 "font": ("inter", "anton", "nunito", "lexend", "atkinson", "fredoka", "rubik", "outfit"),
                 "backdrop": ("slate", "navy", "plum", "paper")}
@@ -149,6 +152,12 @@ def _clean_topic(raw, base: dict) -> dict:
         if len(text) > TOPIC_TEXT_MAX:
             raise ValueError(f"Bottom bar text: {TOPIC_TEXT_MAX} characters at most")
         out["text"] = text
+    for key in HANDLE_KEYS:
+        if key in raw:
+            handle = "".join(str(raw[key]).split())         # a handle has no spaces
+            if len(handle) > HANDLE_MAX:
+                raise ValueError(f"{key.capitalize()} handle: {HANDLE_MAX} characters at most")
+            out[key] = handle
     return out
 
 
