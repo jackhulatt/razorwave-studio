@@ -171,6 +171,8 @@ html.look-soft .frame { border: 0; border-radius: var(--radius); box-shadow: ins
   font: 800 calc(var(--u) * 46)/1 var(--sans); }
 .topic .handle svg { width: calc(var(--u) * 56); height: calc(var(--u) * 56); flex: none; }
 .topic .handle span { overflow: hidden; }
+.topic .handle.turn .hd { animation: handle-in 0.6s ease-out; }
+@keyframes handle-in { from { opacity: 0; transform: translateY(calc(var(--u) * 12)); } to { opacity: 1; transform: none; } }
 
 /* the spin, inside the ship card: a strip scrolling behind a fixed centre line */
 .shipcard.spinning .reel { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden;

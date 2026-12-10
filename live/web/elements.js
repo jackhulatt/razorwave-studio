@@ -111,11 +111,12 @@ const Elements = (() => {
     youtube: ["YouTube", "#FF0000", "M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"],
     twitch: ["Twitch", "#9146FF", "M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"],
   };
+  const HANDLE_MS = 8000;              // when only one handle fits, they take turns
   function handleBlocks(live) {
     const t = (live.settings || {}).topic || {};
     return Object.entries(LOGOS).filter(([k]) => (t[k] || "").trim()).map(([k, [name, colour, d]]) =>
       `<div class="stat handle"><div class="hd"><svg viewBox="0 0 24 24" role="img" aria-label="${name}"><path fill="${colour}" d="${d}"/></svg>` +
-      `<span>${esc(t[k].trim())}</span></div></div>`).join("");
+      `<span>${esc(t[k].trim())}</span></div></div>`);
   }
 
   function shipLine(sh) {
@@ -285,7 +286,7 @@ const Elements = (() => {
 
     // the bottom bar: where the game is, the next ship, the results so far (or Jack's own text)
     topic: {
-      fill: true, title: "Bottom bar",
+      fill: true, title: "Bottom bar", tick: 1000,
       draw(el, live, sel, size) {
         const own = ownText(live);
         if (!(facts(live) || (ships(live) && own))) return false;
@@ -298,19 +299,24 @@ const Elements = (() => {
         const next = !finished && locked && (live.ships || {}).rule !== "pick";
         const score = [["wins", "won"], ["losses", "lost"], ["draws", "drawn"]]
           .filter(([k]) => s[k]).map(([k, w]) => `${s[k]} ${w}`).join(" · ");
-        el.innerHTML = `<div class="pnl topic">
+        const base = `
           <div class="where"><div class="flat-kicker">${esc(own ? (played ? kicker : live.mode_name || "Free play") : kicker)}</div><div class="big">${esc(own || live.mode_name || "Free play")}</div></div>
           ${next ? `<div><div class="flat-kicker">Next ship</div><div class="big">${esc(locked.name)}${locked.tier_roman ? `<small>Tier ${esc(locked.tier_roman)}</small>` : ""}</div></div>` : ""}
           ${played ? `<div class="results"><div class="flat-kicker">${esc(score)}</div><div class="boxes">${done.slice(-12)
-            .map(b => `<span class="${b.outcome || ""}">${b.n}</span>`).join("")}</div></div>` : ""}${handleBlocks(live)}</div>`;
-        // the handles only fill spare room: drop them from the end until the rest fit whole
+            .map(b => `<span class="${b.outcome || ""}">${b.n}</span>`).join("")}</div></div>` : ""}`;
+        // the handles only fill spare room: all of them if they fit, else one at a time taking turns
+        // (Jack, 11 Dec 2026), else none, so the rest is never cut
+        const handles = handleBlocks(live);
+        const turn = handles.length ? Math.floor(Date.now() / HANDLE_MS) % handles.length : 0;
+        const key = `${base}|${handles.join("")}|${turn}`;
+        if (el._html === key) return;               // nothing changed since the last tick
+        el._html = key;
         const cut = x => x.scrollWidth > x.clientWidth + 1;
-        const bar = el.querySelector(".topic");
-        let stats = bar.querySelectorAll(".stat");
-        const squashed = () => cut(bar) || [...bar.children].some(b => [...b.children].some(c => cut(c) || [...c.children].some(cut)));
-        while (stats.length && squashed()) {
-          stats[stats.length - 1].remove();
-          stats = bar.querySelectorAll(".stat");
+        const squashed = bar => cut(bar) || [...bar.children].some(b => [...b.children].some(c => cut(c) || [...c.children].some(cut)));
+        const tries = [handles.join(""), handles.length > 1 ? handles[turn].replace('class="stat handle"', 'class="stat handle turn"') : null, ""];
+        for (const extra of tries.filter(x => x !== null)) {
+          el.innerHTML = `<div class="pnl topic">${base}${extra}</div>`;
+          if (!extra || !squashed(el.querySelector(".topic"))) break;
         }
       },
     },
