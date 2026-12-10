@@ -6,6 +6,9 @@
         no hooks, masks or game: serves the pages with chaos in dry run (for checking pages, e.g. /preview)
   check
         load the content files and report any problems
+  replay FILE [--results]
+        what the app reads from a .wowsreplay or tempArenaInfo.json (ship, map, battle type);
+        --results also reads result, survived, damage, kills and spotting
 """
 
 from __future__ import annotations
@@ -29,7 +32,40 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("--allow-non-admin", action="store_true")
     check_p = sub.add_parser("check", help="check the content files")
     check_p.add_argument("--profile", default="wows")
+    replay_p = sub.add_parser("replay", help="show what the app reads from a replay")
+    replay_p.add_argument("file")
+    replay_p.add_argument("--results", action="store_true", help="also read the battle's results")
+    replay_p.add_argument("--defs", default="", help="game definitions folder (default wows-defs/res)")
+    replay_p.add_argument("--json", action="store_true", help="one line of JSON (for the app)")
     args = parser.parse_args(argv)
+
+    if args.command == "replay":
+        from pathlib import Path
+
+        from .replays.header import HeaderError, read_arena_info, read_replay_header
+        path = Path(args.file)
+        if args.results:
+            import json
+
+            from .replays.reader import ReadError, read_here
+            try:
+                out = read_here(path, args.defs)
+            except ReadError as exc:
+                out = {"error": str(exc)}
+            if args.json:
+                print(json.dumps(out))
+            else:
+                for k, v in out.items():
+                    print(f"  {k:12} {v}")
+            return 0 if "error" not in out else 1
+        try:
+            h = read_arena_info(path) if path.suffix == ".json" else read_replay_header(path)
+        except HeaderError as exc:
+            print(exc)
+            return 1
+        for k, v in h.items():
+            print(f"  {k:12} {v}")
+        return 0
 
     if args.command == "run":
         from .app import run

@@ -69,7 +69,8 @@ Decided there: our own decoder from the `.def` files instead of a third-party pa
 
 </details>
 
-### Step 1: folder watcher and automatic battle start/end (header only)
+### Step 1: folder watcher and automatic battle start/end (header only): **built** (11 Dec 2026), to test on Windows
+- As built: the ship comes from the selector's ship list by ship id (the full card), else the name in the file. The battle ends on the new finished replay once its size stops changing, or 10 s after `tempArenaInfo.json` goes without one (the replay is then named on the battle when it turns up). An arena file older than 25 min at startup is ignored. Battles of unticked types are left alone, with a note on Settings → Replays
 - New `live/replays/` package: `watcher.py` (polls the newest version subfolder once a second; no new dependency), `header.py` (reads `tempArenaInfo.json` and replay headers), the decoder (step 2)
 - Settings (dashboard Settings tab): replays folder (auto-detect common install paths, else typed in), "start and end battles automatically" (on/off, on by default; Q19), which battle types count (default: random and ranked; co-op, training and events off; Q20)
 - `tempArenaInfo.json` appears and the phase is between battles → start the battle with the ship filled in (ship id → name from the `wows` encyclopedia tables, falling back to the name in the file)
@@ -79,13 +80,28 @@ Decided there: our own decoder from the `.def` files instead of a third-party pa
 - Restart mid-battle: if `tempArenaInfo.json` exists at startup and the saved game is in a battle, carry on; old replays (from before the app started) are never treated as new battles
 - `python -m live replay FILE` prints everything read from one file (for the spike, and for checking after a patch)
 
-### Step 2: results from the replay (best effort)
+### Step 2: results from the replay (best effort): **built** (11 Dec 2026), to test on Windows
+As built:
+- `live/replays/`: `stream.py` (read and decrypt: Blowfish from `cryptography`, already a dependency, so no `pycryptodome`), `defs.py` (the game's `.def` files), `results.py` (the packet walk and a pickle reader that refuses anything but plain data), `reader.py` (runs it in a child process, 60 s limit). The spike scripts were the reference; they aren't in the repo
+- No wows-constants file needed: the result comes from `BattleLogic.battleResult` (winner team against Jack's ship's team, -1 a draw) and damage/spotting from `Avatar.receiveDamageStat`, both in the `.def` files. Checked on Jack's six newest replays: spotting matches the game's results exactly, damage within 2
+- `battle["replay"] = {outcome, survived, damage, kills, spotting, finished}`, on the battle with that replay file (current, or already saved). The form fills in what Jack hasn't picked yet and says "Filled in from the replay: check and save"; nothing is saved without him. The battles table has a "From replay" column, red if it differs from the saved result
+- Settings → Replays → Game definitions (empty: `wows-defs/res` in the repo). Failures (no defs, new game version, damaged file, timeout) → a note on Settings → Replays and the form as in M1
+- `python -m live replay FILE --results` prints what's read
+- Q22 changed (Jack, 10–11 Dec): the Tonight panel shows damage · kills · spotting, and a "Last battle" card is planned (`13-overlay-panels.md`). Still nothing about other players
+
+Original plan:
 - Move the spike scripts into `live/replays/` (decrypt, packets, defs, results) with tests on synthetic packets. Defs folder is a setting (default `wows-defs/res/`); if it's missing or from another game version, only the header works
 - After the battle ends, decode the new replay in a separate process with a timeout
 - Fill in the result form: win/loss/draw and survived, plus a read-only stats line: **damage, kills, spotting** (Q21; citadels and ribbons stay in the stored data, not on the form). Results packet missing (Jack left early): damage and kills from the battle's own events, win/loss left for Jack. Fields filled from the replay are marked "from replay"; Jack can change any of them before saving
 - Stats are stored on the battle (`battle["replay"]`) and kept in History. The dashboard battle table gets damage and kills columns
 - Parser fails, times out or doesn't know the game version → the form opens empty as in M1, with a notice "Couldn't read results from this replay (game version X)". Header data still works
 - Overlay and intermission: **nothing from replays on stream** (Q22). The data feeds bingo and other mode logic
+
+### Step 2c: potential damage, assists and captures (Jack, 11 Dec 2026): planned
+- Read **potential damage** (damage aimed at Jack's ship), **assists** (the "Assisted in destruction" ribbon) and **captures** ("Captured" plus "Assisted in capture" ribbons, shown as one number), stored in `battle["replay"]` beside damage, kills and spotting
+- Tonight panel, stats page, second line: "28k spotting · 1.2m potential · 2 assists · 1 cap" (the first line stays damage · kills). Four items may not fit at 720 px: shrink the text first; if it still doesn't fit, drop items from the end. Check at real size. Also in the dashboard's "From replay" column
+- Where they come from: potential damage is probably a `receiveDamageStat` category, like spotting (category 2); ribbons are probably a per-ribbon method call on Jack's Avatar during the battle (so they work when he leaves early), and are in the results packet when he stays to the end. Find each on Jack's replays and check against his results screen. Jack's own numbers only, never another player's
+- Same rules as step 2: a missing number is left out, never guessed; tests on synthetic packets
 
 ### Step 2b: live battle feed (new: the spike showed it works)
 - While a battle runs, read `temp.wowsreplay` every 1–2 s from the last whole packet; keep a running state (damage dealt, kills with reasons, fires, own HP, consumables, achievements, battle clock)

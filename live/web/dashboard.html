@@ -52,6 +52,7 @@
 
       <div class="panel result" id="resultPanel" hidden>
         <h3 id="resultTitle">How did battle … go?</h3>
+        <p id="replayLine" class="soft" hidden></p>
         <div class="field"><span>Result</span>
           <div class="seg" id="outcome"><button data-v="win">Win</button><button data-v="loss">Loss</button><button data-v="draw">Draw</button></div></div>
         <div class="field"><span>Survived</span>
@@ -68,7 +69,7 @@
       <div class="panel">
         <h2>Battles this game</h2>
         <div class="tablewrap"><table><thead><tr><th style="width:40px">#</th><th>Ship</th><th>Result</th>
-          <th>Survived</th><th>Length</th><th>Note</th></tr></thead>
+          <th>Survived</th><th>From replay</th><th>Length</th><th>Note</th></tr></thead>
           <tbody id="battles"></tbody></table></div>
         <p class="muted" id="noBattles" style="margin:8px 0 0">No battles yet. Press Start battle (Ctrl+Alt+F1) when the battle loads.</p>
       </div>
@@ -153,6 +154,23 @@
           <div class="row" style="margin-top:8px"><label>Host <input id="obsHost" style="width:140px"></label>
             <label>Port <input id="obsPort" type="number" min="1" max="65535" style="width:90px"></label>
             <button class="small" id="obsSaveConn">Save</button></div></details>
+      </div>
+
+      <div class="panel stack">
+        <h2>Replays</h2>
+        <p class="soft">Starts and ends battles by itself from the game's replays folder, with the ship you're in.
+          Turn on “Record replays” in the game's settings. The hotkeys and buttons still work.
+          After each battle the result form is filled in from the replay for you to check.</p>
+        <label><input type="checkbox" id="rpOn"> Start and end battles automatically</label>
+        <p id="rpState" class="soft"></p>
+        <div class="kv">
+          <label for="rpFolder">Folder</label>
+          <div class="row"><input id="rpFolder" class="grow" placeholder="Found automatically"><button class="small" id="rpSave">Save</button></div>
+          <label for="rpDefs">Game definitions</label>
+          <div class="row"><input id="rpDefs" class="grow" placeholder="wows-defs\res in this folder"><button class="small" id="rpDefsSave">Save</button></div>
+          <label>Counts</label>
+          <div class="row" id="rpTypes"></div>
+        </div>
       </div>
 
       <div class="panel stack">
@@ -298,11 +316,12 @@ function drawShipRow() {
 }
 
 // ---- live: result form --------------------------------------------------------------------------
-const form = { outcome: null, survived: null };
+const form = { outcome: null, survived: null, touched: {} };
 function pick(groupId, key) {
   $(groupId).addEventListener("click", ev => {
     const b = ev.target.closest("button"); if (!b) return;
     form[key] = key === "survived" ? b.dataset.v === "true" : b.dataset.v;
+    form.touched[key] = true;
     $(groupId).querySelectorAll("button").forEach(x => x.classList.toggle("sel", x === b));
   });
 }
@@ -322,7 +341,7 @@ function drawResult() {
   if (!inResult) return;
   const c = live.current;
   if (lastPhase !== "result") {                       // fresh form for a fresh battle
-    form.outcome = null; form.survived = null; $("note").value = "";
+    form.outcome = null; form.survived = null; form.touched = {}; $("note").value = "";
     $("shipName").value = c.ship ? c.ship.name : "";
     const names = [...new Set(live.battles.slice().reverse().map(b => b.ship && b.ship.name).filter(Boolean))].slice(0, 15);
     $("recentShips").innerHTML = names.map(n => `<option value="${esc(n)}">`).join("");
@@ -330,6 +349,26 @@ function drawResult() {
     if (location.hash !== "#live" && location.hash) location.hash = "#live";
   }
   $("resultTitle").textContent = `How did battle ${c.n} go?` + (c.seconds ? `  (${mins(c.seconds)})` : "");
+  fillFromReplay(c.replay);
+}
+// The replay's reading is a suggestion: it fills what Jack hasn't picked, and he still saves.
+function fillFromReplay(r) {
+  $("replayLine").hidden = !r;
+  if (!r) return;
+  for (const key of ["outcome", "survived"]) {
+    if (form.touched[key] || r[key] == null) continue;
+    form[key] = r[key];
+    $(key).querySelectorAll("button").forEach(x => x.classList.toggle("sel", x.dataset.v === String(r[key])));
+  }
+  const filled = ["outcome", "survived"].filter(k => r[k] != null && !form.touched[k]).length;
+  $("replayLine").textContent = [replayStats(r),
+    r.outcome == null ? "No result in the replay (left before the end?)" : filled ? "Filled in from the replay: check and save" : ""]
+    .filter(Boolean).join(" · ");
+}
+function replayStats(r) {
+  if (!r) return "";
+  const k = n => n == null ? "–" : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
+  return `${k(r.damage)} damage · ${r.kills ?? "–"} ${r.kills === 1 ? "kill" : "kills"} · ${k(r.spotting)} spotting`;
 }
 
 // ---- live: battles table ------------------------------------------------------------------------
@@ -338,6 +377,8 @@ function seg(n, field, value, opts) {
     `<button class="${String(value) === v ? "sel" : ""}" data-n="${n}" data-f="${field}" data-v="${v}">${label}</button>`).join("")}</div>`;
 }
 $("battles").addEventListener("click", ev => {
+  const rr = ev.target.closest("button[data-reread]");
+  if (rr) return liveCmd("replay_reread", { n: Number(rr.dataset.reread) }, "Reading the replay…");
   const b = ev.target.closest("button[data-f]");
   if (!b) return;
   const v = b.dataset.f === "survived" ? b.dataset.v === "true" : b.dataset.v;
@@ -358,9 +399,19 @@ function drawBattles() {
     <td><input data-ship="${b.n}" value="${esc(b.ship ? b.ship.name : "")}" maxlength="60" list="recentShips" placeholder="—"></td>
     <td>${seg(b.n, "outcome", b.outcome, [["win", "Win"], ["loss", "Loss"], ["draw", "Draw"]])}</td>
     <td>${seg(b.n, "survived", b.survived, [["true", "Yes"], ["false", "No"]])}</td>
-    <td class="soft">${mins(b.seconds)}</td>
+    <td class="soft">${replayCell(b)}${b.replay_file ? `<br><button class="link" data-reread="${b.n}" title="Read the numbers from this battle's replay again">Read again</button>` : ""}</td>
+    <td class="soft">${mins(b.seconds)}${b.map ? `<br><small>${esc(b.map)}</small>` : ""}</td>
     <td><input data-note="${b.n}" value="${esc(b.note)}" maxlength="200" placeholder="—"></td></tr>`).join("");
   $("noBattles").hidden = rows.length > 0;
+}
+function replayCell(b) {
+  const r = b.replay;
+  if (!r) return "—";
+  const label = { win: "Win", loss: "Loss", draw: "Draw" };
+  const differs = (r.outcome != null && b.outcome && r.outcome !== b.outcome)
+    || (r.survived != null && b.survived != null && r.survived !== b.survived);
+  const said = [r.outcome ? label[r.outcome] : "", r.survived == null ? "" : r.survived ? "survived" : "sunk"].filter(Boolean).join(", ");
+  return `${esc(replayStats(r))}${said ? `<br><small${differs ? ' class="warn" title="Differs from the saved result"' : ""}>${esc(said)}</small>` : ""}`;
 }
 function drawTonight() {
   const s = live.summary || {};
@@ -526,6 +577,26 @@ function drawObs(force) {
       : st.state === "ok" && st.scene ? `Last switch: “${st.scene}”.` : $("obsState").textContent;
   }
 }
+const rpSet = (body, ok) => liveCmd("settings", { replays: body }, ok);
+$("rpOn").onchange = () => rpSet({ enabled: $("rpOn").checked }, $("rpOn").checked ? "Automatic start and end on" : "Automatic start and end off");
+$("rpSave").onclick = () => rpSet({ folder: $("rpFolder").value }, "Saved");
+$("rpDefsSave").onclick = () => rpSet({ defs: $("rpDefs").value }, "Saved");
+$("rpTypes").onchange = () => rpSet({ types: [...$("rpTypes").querySelectorAll("input:checked")].map(i => i.value) }, "Saved");
+let rpDrawn = "";
+function drawReplays() {
+  const cfg = (live.settings || {}).replays || {}, st = live.replays || {};
+  $("rpOn").checked = !!cfg.enabled;
+  if (document.activeElement !== $("rpFolder")) $("rpFolder").value = cfg.folder || "";
+  if (document.activeElement !== $("rpDefs")) $("rpDefs").value = cfg.defs || "";
+  $("rpFolder").placeholder = st.folder && !cfg.folder ? `Found: ${st.folder}` : "Found automatically";
+  $("rpState").textContent = [st.message, st.note].filter(Boolean).join(" · ");
+  const key = JSON.stringify([cfg.types, st.types]);
+  if (key !== rpDrawn) {
+    rpDrawn = key;
+    $("rpTypes").innerHTML = (st.types || []).map(t => `<label><input type="checkbox" value="${esc(t.value)}"
+      ${(cfg.types || []).includes(t.value) ? "checked" : ""}> ${esc(t.label)}</label>`).join("");
+  }
+}
 let urlsDrawn = false;
 function drawUrls() {
   if (urlsDrawn || !live.sources) return;
@@ -544,7 +615,7 @@ const HOTKEY_NAMES = { battle_start: "Start battle", battle_end: "End battle", m
   ship_spin: "Spin ship", ship_lock: "Lock in ship", kill: "Chaos kill switch", session: "Chaos start / pause",
   spin: "Chaos roll now", timer: "Chaos timer", dry_run: "Chaos dry run", mode: "Chaos random / chat" };
 function drawSettings() {
-  drawObs(false); drawUrls();
+  drawObs(false); drawReplays(); drawUrls();
   const s = live.settings || {};
   $("hud").querySelectorAll("button").forEach(b => b.classList.toggle("sel", b.dataset.v === s.hud));
   $("ticks").querySelectorAll("button").forEach(b => b.classList.toggle("sel", b.dataset.v === s.ticks));

@@ -34,6 +34,8 @@ DEFAULT_SHIPS = {"rule": "spin", "preset": None}
 BETWEEN = {"panels": "Panels", "selector": "Ship selector only", "nothing": "Nothing"}
 
 
+REPLAY_KEYS = ("outcome", "survived", "damage", "kills", "spotting", "finished")
+
 class SessionError(ValueError):
     """An action that doesn't make sense right now (the message is shown on the dashboard)."""
 
@@ -228,6 +230,37 @@ class Session:
                 b["ship"] = None
             elif not b.get("ship") or b["ship"].get("name") != name:
                 b["ship"] = {"name": name}
+
+    def attach_replay(self, info: dict, ship: dict | None = None) -> dict | None:
+        """What the replays folder knows about a battle (map, battle type, replay file): onto the
+        battle in progress or waiting for its result, else the latest saved one that has none yet.
+        The ship only fills a gap; Jack's own choice is never replaced."""
+        b = self.game.get("current") if self.game else None
+        if b is None:
+            b = next((x for x in reversed(self.battles) if not x.get("replay_file")), None)
+        if b is None:
+            return None
+        for k in ("map", "battle_type", "replay_file"):
+            if info.get(k):
+                b[k] = info[k]
+        if ship and not b.get("ship"):
+            b["ship"] = ship
+        self._changed()
+        return b
+
+    def attach_results(self, replay_file: str, results: dict) -> dict | None:
+        """Numbers read from a finished replay, onto the battle with that replay file (current or
+        saved) as `battle["replay"]`. They're a suggestion: the result Jack saves is never changed."""
+        current = self.game.get("current") if self.game else None
+        pool = ([current] if current else []) + list(reversed(self.battles))
+        b = next((x for x in pool if x.get("replay_file") == replay_file), None)
+        if b is None:
+            return None
+        b["replay"] = {k: results.get(k) for k in REPLAY_KEYS}
+        self._event("replay_results", n=b["n"], outcome=results.get("outcome"),
+                    survived=results.get("survived"), kills=results.get("kills"))
+        self._changed()
+        return b
 
     def mark(self, note: str = "") -> dict:
         """'Mark a moment' (Ctrl+Alt+F3): a timestamp for the edit."""

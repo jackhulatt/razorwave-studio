@@ -45,6 +45,9 @@ from .content import Content, ContentError, chaos_effect_info, load_content
 from .feed import Feed
 from .modes import MODE_CLASSES
 from .obs import ObsSwitcher
+from .replays.header import BATTLE_TYPES, DEFAULT_TYPES
+from .replays.reader import ReadError, read_results
+from .replays.watcher import WatcherThread, find_replays_folder
 from .session import BETWEEN, SHIP_RULES, Session, SessionError
 from .store import StateStore
 
@@ -81,6 +84,9 @@ DEFAULT_SETTINGS = {
     # The password is OBS_WEBSOCKET_PASSWORD in .env, never here.
     # Each overlay element is its own OBS browser source (live/layout.py), placed in OBS by Jack.
     "obs": {"enabled": False, "host": "localhost", "port": 4455, "battle_scene": "", "between_scene": ""},
+    # battles start and end by themselves from the WoWS replays folder (M1b; Q19, Q20). folder "" finds
+    # it in the usual install places; types are header matchGroups (live/replays/header.py)
+    "replays": {"enabled": True, "folder": "", "defs": "", "types": list(DEFAULT_TYPES)},
 }
 HUD_STYLES = ("synthwave", "flat")
 TOPIC_MODES = ("activity", "text")
@@ -101,7 +107,9 @@ def clean_settings(raw: dict, base: dict) -> dict:
            "topic": {**DEFAULT_SETTINGS["topic"],
                      **(base.get("topic") if isinstance(base.get("topic"), dict) else {})},
            "obs": {**DEFAULT_SETTINGS["obs"],
-                   **(base.get("obs") if isinstance(base.get("obs"), dict) else {})}}
+                   **(base.get("obs") if isinstance(base.get("obs"), dict) else {})},
+           "replays": {**DEFAULT_SETTINGS["replays"],
+                       **(base.get("replays") if isinstance(base.get("replays"), dict) else {})}}
     if not isinstance(raw, dict):
         raise ValueError("Settings must be an object")
     if unknown := set(raw) - set(DEFAULT_SETTINGS):
@@ -125,6 +133,8 @@ def clean_settings(raw: dict, base: dict) -> dict:
         out["obs"] = _clean_obs(raw["obs"], out["obs"])
     if "topic" in raw:
         out["topic"] = _clean_topic(raw["topic"], out["topic"])
+    if "replays" in raw:
+        out["replays"] = _clean_replays(raw["replays"], out["replays"])
     if "look" in raw:
         if not isinstance(raw["look"], dict):
             raise ValueError("look must be an object")
@@ -158,6 +168,32 @@ def _clean_topic(raw, base: dict) -> dict:
             if len(handle) > HANDLE_MAX:
                 raise ValueError(f"{key.capitalize()} handle: {HANDLE_MAX} characters at most")
             out[key] = handle
+    return out
+
+
+def _clean_replays(raw, base: dict) -> dict:
+    out = dict(base)
+    if not isinstance(raw, dict):
+        raise ValueError("replays must be an object")
+    if unknown := set(raw) - set(DEFAULT_SETTINGS["replays"]):
+        raise ValueError(f"Unknown replays setting(s): {', '.join(sorted(unknown))}")
+    if "enabled" in raw:
+        out["enabled"] = bool(raw["enabled"])
+    if "folder" in raw:
+        folder = str(raw["folder"] or "").strip().strip('"')
+        if len(folder) > 260 or any(c in folder for c in "\0\n\r"):
+            raise ValueError("Replays folder: a folder path, e.g. D:\\Games\\World_of_Warships\\replays")
+        out["folder"] = folder
+    if "defs" in raw:
+        defs = str(raw["defs"] or "").strip().strip('"')
+        if len(defs) > 260 or any(c in defs for c in "\0\n\r"):
+            raise ValueError("Game definitions: a folder path, e.g. C:\\wows-defs\\res")
+        out["defs"] = defs
+    if "types" in raw:
+        types = raw["types"]
+        if not isinstance(types, list) or any(t not in BATTLE_TYPES for t in types):
+            raise ValueError(f"replays.types: any of {', '.join(BATTLE_TYPES)}")
+        out["types"] = [t for t in BATTLE_TYPES if t in types]
     return out
 
 
@@ -332,6 +368,9 @@ class LiveApp:
         self.profile, self.port, self.headless = profile, port, headless
         self.data_dir = data_dir
         self.notices: list[str] = []
+        self.replay_note = ""
+        self.read_results = read_results          # tests swap in a stub
+        self.read_tries, self.read_wait = 4, 2.0   # the game can still be writing the replay
         self.calls: queue.SimpleQueue[_Call | tuple[str, dict]] = queue.SimpleQueue()
         self.feed = Feed({"chaos": CHAOS_PUSHED, "selector": SELECTOR_PUSHED})
         # the latest chat lines from Streamer.bot, for the chat overlay element (nothing is saved)
@@ -384,6 +423,10 @@ class LiveApp:
         self.obs.configure(self.settings["obs"]["host"], self.settings["obs"]["port"])
         if self.settings["obs"]["enabled"]:          # new run, maybe new page code: refresh OBS's sources
             self.obs.refresh_pages(port)
+        # the replays folder (started by the run functions, like the selector)
+        self.replays = WatcherThread(lambda: self.settings["replays"],
+                                     lambda kind, h: self.calls.put((f"replay_{kind}", h)),
+                                     lambda rec: self.log({"tool": "live", "mode": self.mode_id, **rec}))
         self._stop = threading.Event()
         self.publish()
 
@@ -493,10 +536,13 @@ class LiveApp:
             s.start_battle(None if self._ship_rule() == "pick" else self._locked_ship())
             self._obs_scene("battle_scene")
         elif cmd == "battle_end":
-            s.end_battle()
-            if self._ship_rule() == "spin":         # the ship is on the battle already; spin afresh
-                self._selector_quiet("clear")
-            self._obs_scene("between_scene")
+            self._end_battle()
+        elif cmd in ("replay_start", "replay_end", "replay_replay"):
+            self._replay_event(cmd.removeprefix("replay_"), p)
+        elif cmd == "replay_results":
+            self._replay_results(p)
+        elif cmd == "replay_reread":
+            self._reread(int(p.get("n", 0)))
         elif cmd == "battle_cancel":
             s.cancel_battle()
             self._obs_scene("between_scene")
@@ -548,6 +594,146 @@ class LiveApp:
         else:
             raise LookupError(f"Unknown command {cmd!r}")
         return {}
+
+    def _end_battle(self) -> None:
+        self.session.end_battle()
+        if self._ship_rule() == "spin":             # the ship is on the battle already; spin afresh
+            self._selector_quiet("clear")
+        self._obs_scene("between_scene")
+
+    def _replay_event(self, kind: str, h: dict) -> None:
+        """From the replays folder. Whichever comes first, hotkey or replay, starts or ends the battle;
+        the other only adds what it knows (map, replay file). Battle types Jack hasn't ticked are
+        left alone."""
+        s = self.session
+        info = {"map": h.get("map"), "battle_type": h.get("battle_type"), "replay_file": h.get("replay_file")}
+        if h.get("match_group") not in self.settings["replays"]["types"]:
+            self.replay_note = (f"{h.get('battle_type')} battle on {h.get('map')}: "
+                                "not counted (Settings → Replays)")
+            return
+        self.replay_note = ""
+        if s.game is None:
+            return
+        if kind == "start":
+            ship = self._ship_from_game(h)
+            if s.phase in ("intermission", "result"):
+                s.start_battle(ship)
+                self._obs_scene("battle_scene")
+            s.attach_replay(info, ship)
+        elif kind == "end":
+            if s.phase == "battle":
+                s.attach_replay(info)
+                self._end_battle()
+            elif s.phase == "result":
+                s.attach_replay(info)
+        elif kind == "replay":
+            s.attach_replay(info)
+        if kind in ("end", "replay") and h.get("replay_path"):
+            self._read_results(h["replay_path"], h["replay_file"])
+
+    def _read_results(self, path: str, name: str) -> None:
+        """Result, survived, damage, kills and spotting from the finished replay, read off the main
+        loop (a child process with a time limit); the answer comes back as `replay_results`."""
+        defs = self.settings["replays"].get("defs", "")
+
+        def settled(f: Path) -> None:
+            """Wait (up to ~15 s) until the game stops writing the file: the replay can appear
+            a second before it's complete (Groningen, 11 Dec 2026)."""
+            last = None
+            for _ in range(int(15 / max(self.read_wait, 0.5)) if self.read_wait else 0):
+                try:
+                    size = f.stat().st_size
+                except OSError:
+                    return
+                if size == last:
+                    return
+                last = size
+                time.sleep(self.read_wait)
+
+        def work():
+            f = Path(path)
+            out = {"replay_file": name, "error": "couldn't read results"}
+            for attempt in range(self.read_tries):
+                settled(f)
+                try:
+                    out = {"replay_file": name, "results": self.read_results(f, defs)}
+                    break
+                except ReadError as exc:
+                    out = {"replay_file": name, "error": str(exc)}
+                except Exception as exc:          # never let the reader take the app down
+                    out = {"replay_file": name, "error": f"couldn't read results: {exc}"}
+                if attempt + 1 < self.read_tries:
+                    time.sleep(self.read_wait)
+            self.calls.put(("replay_results", out))
+
+        threading.Thread(target=work, name="replay-results", daemon=True).start()
+
+    def _replay_file(self, name: str) -> Path | None:
+        """A replay by file name, in the replays folder or one of its per-version folders."""
+        if not name or Path(name).name != name or not name.endswith(".wowsreplay"):
+            return None
+        folder = (self.settings["replays"].get("folder") or "").strip()
+        root = Path(folder) if folder else find_replays_folder()
+        if root is None or not root.is_dir():
+            return None
+        if (root / name).is_file():
+            return root / name
+        try:
+            subs = sorted((d for d in root.iterdir() if d.is_dir()), reverse=True)
+        except OSError:
+            return None
+        return next((d / name for d in subs if (d / name).is_file()), None)
+
+    def _reread(self, n: int) -> None:
+        """'Read again' on the battles table: the battle's replay, read like it was at the end."""
+        game = self.session.game or {}
+        pool = ([game["current"]] if game.get("current") else []) + list(game.get("battles") or [])
+        b = next((x for x in pool if x.get("n") == n), None)
+        if b is None:
+            raise ValueError(f"no battle {n} in this game")
+        name = b.get("replay_file")
+        if not name:
+            raise ValueError(f"battle {n} has no replay")
+        path = self._replay_file(name)
+        if path is None:
+            raise ValueError(f"couldn't find {name} in the replays folder")
+        self.replay_note = ""
+        self._read_results(str(path), name)
+
+    def _replay_results(self, payload: dict) -> None:
+        if payload.get("error"):
+            self.replay_note = f"Couldn't read results from {payload.get('replay_file')}: {payload['error']}"
+            self.log({"tool": "live", "mode": self.mode_id, "type": "replay_results_failed",
+                      "file": payload.get("replay_file"), "error": payload["error"]})
+            return
+        if self.session.game is not None:
+            self.session.attach_results(payload["replay_file"], payload.get("results") or {})
+
+    def _ship_from_game(self, h: dict) -> dict:
+        """The ship Jack is actually in. The selector's list gives the full card; the file's own name
+        is the fallback. A different ship from the locked one is a notice, never a block."""
+        ship_id = h.get("ship_id")
+        locked = self._locked_ship()
+        ship = None
+        if locked and locked.get("ship_id") == ship_id:
+            ship = locked
+        else:
+            app = self.selector.app
+            if app is not None and ship_id is not None:
+                try:
+                    with app.lock:
+                        found = app.ctl.ships.get(ship_id)
+                    if found is not None:
+                        card = found.to_card()
+                        ship = {k: card.get(k) for k in ("ship_id", "name", "tier", "tier_roman",
+                                                          "class_short", "nation_label")}
+                except Exception:                    # the selector's list is a nicety, not a need
+                    ship = None
+        ship = ship or {"ship_id": ship_id, "name": h.get("ship_name") or "Unknown ship"}
+        self.notices[:] = [n for n in self.notices if not n.startswith("Locked ")]
+        if locked and self._ship_rule() != "pick" and locked.get("ship_id") != ship_id:
+            self.notices.append(f"Locked {locked.get('name')}, but you're in {ship['name']}")
+        return ship
 
     def _archive(self, record: dict) -> None:
         if self.store.archive(record) is None:
@@ -629,6 +815,8 @@ class LiveApp:
             "between_options": [{"value": k, "label": v} for k, v in BETWEEN.items()],
             "selector": self.selector.info(),
             "obs": {**self.obs.status, "password_set": bool(getattr(self.obs, "password", ""))},
+            "replays": {**self.replays.status, "note": self.replay_note,
+                        "types": [{"value": k, "label": v} for k, v in BATTLE_TYPES.items()]},
             "notices": list(self.notices),
             "save_error": self.store.last_error,
             "hotkeys": {k: h.text for k, h in self.hotkeys.items()},
@@ -671,6 +859,7 @@ class LiveApp:
         self.filt.clear()
         self.selector.stop()
         self.obs.stop()
+        self.replays.stop()
         for eid in list(self.engine.active):
             self.engine.end(eid, "shutdown")
         if self.session.dirty:
@@ -844,6 +1033,7 @@ def _run_windows(profile: Profile, port: int, dry_run: bool, allow_non_admin: bo
     chat.start()
     app.selector.start()
     app.obs.start()
+    app.replays.start()
     app.engine.emit("session_start", profile=profile.name, dry_run=app.engine.dry_run, headless=False,
                     screen=list(screen), admin=win32.is_admin())
     _banner(app, port)
