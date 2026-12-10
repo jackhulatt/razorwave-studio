@@ -185,6 +185,8 @@ def make_handler(app, preview_dir: Path = PREVIEW_DIR):
                     reply = app.selector_command(cmd, payload)
                 elif module == "live" and cmd == "obs_scenes":
                     reply = app.obs_scenes()              # waits on OBS, not on the main loop
+                elif module == "live" and cmd == "obs_layout":
+                    reply = app.obs_layout(payload)       # the same
                 elif module == "live":
                     reply = app.call(cmd, payload)
                 else:

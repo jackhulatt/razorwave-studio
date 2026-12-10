@@ -6,6 +6,11 @@
 @font-face { font-family: "Anton"; src: url("/fonts/Anton-Regular.ttf") format("truetype"); }
 @font-face { font-family: "Inter"; src: url("/fonts/InterVariable.ttf") format("truetype");
   font-weight: 100 900; font-style: normal; }
+/* Jack's pick for the stream (10 Dec): Fredoka headings, Nunito text (live/web/look.js) */
+@font-face { font-family: "Fredoka"; src: url("/fonts/FredokaVariable.ttf") format("truetype");
+  font-weight: 300 700; font-style: normal; }
+@font-face { font-family: "Nunito"; src: url("/fonts/NunitoVariable.ttf") format("truetype");
+  font-weight: 200 1000; font-style: normal; }
 
 :root {
   --paper: #f3eee5;            /* off-white background, no textures */

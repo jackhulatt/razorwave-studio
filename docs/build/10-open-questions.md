@@ -3,25 +3,12 @@
 Ask before the milestone that needs the answer. Record the answer and date here. Proposed defaults in brackets.
 
 ## Before M1
-1. **Package/app name** [`live`, launcher `start_live.bat`; any plain name Jack prefers]
-2. **Does the in-battle HUD (chaos effects, reels) move to the flat printed-card style**, or keep synthwave while mode screens use the flat style? [Build mode UI flat with shared tokens; decide on the HUD after seeing both in preview]
-3. **Where does the in-battle mode widget sit?** [Right side, under the enemy team list; verify against a 1440p battle screenshot]
-4. **Hotkeys** for start battle / end battle / tick square [propose free Ctrl+Alt combinations that don't clash with F5–F12 already in use]
-5. **Screenshots for preview mode**: Jack to supply a few 1440p battle and port screenshots
+- None left (1–5 answered 9 Dec, see below)
 
 ## Before M1b (replays, see `11-replays.md`)
-19. **Automatic start/end**: start and end battles from the replays folder, or only fill in the ship and result? [automatic, with a setting to turn it off]
-20. **Which battle types count** [random, ranked, co-op; training rooms off]
-21. **Stats on the result form**: which ones matter (damage, kills, spotting, potential damage, ribbons…)? [damage and kills; more if the spike shows they're reliable]
-22. **Stats on stream**: show anything from replays on the overlay/intermission? [nothing at first; candidates: damage per battle box, game total]
-23. **Achievements via the Wargaming API**: probably not needed now (achievements are in the replay, live and in the results). [skip]
+- None left (answered 10 Dec)
 
 ## Before the stream layout (see `12-stream-layout.md`)
-24. **Facecam in-game**: on screen during battles? Where, and how big (or none)?
-25. **Chat**: what shows chat on stream today (a Streamer.bot overlay, a third-party widget, nothing)? Should ours replace it or just leave room?
-26. **Alerts**: what shows follows/subs/members/super chats today? Keep it (we leave space) or ours later?
-27. **Facecam between battles**: wanted on the between-battles screen? Which side?
-28. **Scenes**: which OBS scenes do you use (starting soon, break, ending, others)? Should they come from the app?
 29. **Chaos HUD**: move it to the flat style and make it movable like the widget? (This also settles the strip over team chat)
 
 
@@ -46,6 +33,18 @@ Ask before the milestone that needs the answer. Record the answer and date here.
 17. **Data retention** for viewer cards [30 days]
 
 ## Answered
+### Replays and stream layout (Jack, 10 Dec 2026)
+- **Q19 Automatic start/end:** yes, with a setting to turn it off
+- **Q20 Battle types:** random and ranked (the main two). Others (co-op, training, events) off by default, ticked on in Settings if wanted
+- **Q21 Result form:** result, damage, kills, spotting
+- **Q22 Replay stats on stream:** none for now. Replay data is for bingo and other mode logic
+- **Q23 Achievements via the WG API:** skip
+- **Q25 Chat:** nothing shows chat on stream today; Jack wants it. Ours, from Streamer.bot (already merges YouTube + Twitch)
+- **Q26 Alerts:** no alert source today; Jack wants alerts. Ours, from Streamer.bot events, flat cards (follow, sub, member, Super Chat)
+- **Q28 Scenes:** Jack makes Starting soon, Break and Ending scenes in OBS himself
+- **Q24 Facecam in battle (B2 in `mockups/stream-layouts.html`):** big cam in the left gap, 720×450 at x 8, y 604 (final numbers), covering the game's team chat. A hotkey and a dashboard button hide it for a few seconds to show team chat. No cam → viewer chat takes the cam's place. With the cam, viewer chat goes where the damage panels were; Jack moves the panels to the top right in game. Alerts under the battle timers. **Locked 10 Dec**; positions in `12-stream-layout.md` ("In-battle layout")
+- Q27 (facecam between battles; side and size): **framed port** (Jack, 10 Dec), rearranged by Jack the same day: game top left, right-hand bar with the ship card (bingo board in M2) above chat at half height, cam 720×405 bottom right overlapping the game's corner, bottom bar (activity or Jack's own text). Numbers in `12-stream-layout.md`; Jack fine-tunes it in the Preview layout editor
+- Look (Jack, 10 Dec): **flat card** with **Fredoka + Nunito** (bundled). The soft style stays as an option
 ### Replay spike (Jack, 9–10 Dec 2026; details in `11-replays.md`)
 - **Q18 / Q33 Replays folder:** recording is on. Files are in a per-version subfolder, `replays/15.11.0.0/`. Yes: `tempArenaInfo.json` appears at battle start, and `temp.wowsreplay` holds the battle live (readable, no lock); at the end the temp file goes to 0 bytes and the finished replay appears straight away
 - **Parser:** our own decoder from the game's `.def` files (extracted by Jack each patch into git-ignored `wows-defs/`), not a third-party parser

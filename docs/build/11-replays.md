@@ -71,7 +71,7 @@ Decided there: our own decoder from the `.def` files instead of a third-party pa
 
 ### Step 1: folder watcher and automatic battle start/end (header only)
 - New `live/replays/` package: `watcher.py` (polls the newest version subfolder once a second; no new dependency), `header.py` (reads `tempArenaInfo.json` and replay headers), the decoder (step 2)
-- Settings (dashboard Settings tab): replays folder (auto-detect common install paths, else typed in), "start and end battles automatically" (on/off), which battle types count (default: random, ranked, co-op; training rooms off)
+- Settings (dashboard Settings tab): replays folder (auto-detect common install paths, else typed in), "start and end battles automatically" (on/off, on by default; Q19), which battle types count (default: random and ranked; co-op, training and events off; Q20)
 - `tempArenaInfo.json` appears and the phase is between battles → start the battle with the ship filled in (ship id → name from the `wows` encyclopedia tables, falling back to the name in the file)
 - If a ship was locked in the selector and the game shows a different one: dashboard notice ("Locked Gearing, but you're in Shimakaze"), no blocking
 - `temp.wowsreplay` truncated to 0 / `tempArenaInfo.json` removed, and a new matching `.wowsreplay` appears → end the battle and open the result form. The battle stores the replay's file name, map and mode
@@ -82,19 +82,18 @@ Decided there: our own decoder from the `.def` files instead of a third-party pa
 ### Step 2: results from the replay (best effort)
 - Move the spike scripts into `live/replays/` (decrypt, packets, defs, results) with tests on synthetic packets. Defs folder is a setting (default `wows-defs/res/`); if it's missing or from another game version, only the header works
 - After the battle ends, decode the new replay in a separate process with a timeout
-- Fill in the result form: win/loss/draw, survived, plus a read-only stats line (damage, kills, spotting, citadels, ribbons). Results packet missing (Jack left early): damage and kills from the battle's own events, win/loss left for Jack. Fields filled from the replay are marked "from replay"; Jack can change any of them before saving
+- Fill in the result form: win/loss/draw and survived, plus a read-only stats line: **damage, kills, spotting** (Q21; citadels and ribbons stay in the stored data, not on the form). Results packet missing (Jack left early): damage and kills from the battle's own events, win/loss left for Jack. Fields filled from the replay are marked "from replay"; Jack can change any of them before saving
 - Stats are stored on the battle (`battle["replay"]`) and kept in History. The dashboard battle table gets damage and kills columns
 - Parser fails, times out or doesn't know the game version → the form opens empty as in M1, with a notice "Couldn't read results from this replay (game version X)". Header data still works
-- Overlay and intermission: show nothing new until Jack decides (Q22). Candidates: damage on each battle box, total damage for the game
+- Overlay and intermission: **nothing from replays on stream** (Q22). The data feeds bingo and other mode logic
 
 ### Step 2b: live battle feed (new: the spike showed it works)
 - While a battle runs, read `temp.wowsreplay` every 1–2 s from the last whole packet; keep a running state (damage dealt, kills with reasons, fires, own HP, consumables, achievements, battle clock)
 - Feeds bingo (M2) suggestions: "Kill with secondaries", "set 3 fires" and so on light up as **suggested** squares that Jack confirms; never ticked by themselves
-- Facts the overlay may show live (Q22): Jack's own damage and kills. Nothing about other players by name
+- Nothing from the live feed goes on stream for now (Q22); it only drives mode logic. Never anything about other players by name
 - Defs missing or wrong version → no live feed, a notice, everything else as before
 
-### Step 3 (optional, decide after step 2): achievements via the Wargaming API
-Probably not needed: achievements are in the replay (live and in the results).
+### Step 3: achievements via the Wargaming API: **skipped** (Q23). Achievements are in the replay if ever needed.
 
 - At battle end, snapshot the ship's API totals; compare with a later snapshot to get medals and other counters for that battle. Random battles only; delay unknown, so it fills in later and never blocks the form
 - Only if Jack wants medals on stream or for bingo suggestions; otherwise skip

@@ -27,6 +27,7 @@ from chaos.chat import auth_string
 
 DEFAULT_PORT = 4455
 TIMEOUT = 5.0
+STAGE_WIDTH = 2560                   # the overlay canvas the layout boxes are drawn on
 
 
 class ObsError(RuntimeError):
@@ -143,14 +144,45 @@ class ObsSwitcher(threading.Thread):
 
     def scenes(self, timeout: float = TIMEOUT + 2) -> dict:
         """Ask OBS for its scenes (dashboard "Check OBS"). Blocks the caller, not the main loop."""
+        return self._ask("list", None, timeout)
+
+    def place(self, scene: str, items: list[dict], timeout: float = TIMEOUT * 3 + 2) -> list[str]:
+        """Move and size sources in ``scene`` (/preview "Move OBS sources"). Each item is
+        ``{source, box: [x, y, w, h] on the 2560x1440 stage, show, crop}``; the boxes are scaled to
+        OBS's own canvas. Returns the sources moved. Blocks the caller, not the main loop."""
+        return self._ask("place", (scene, items), timeout)
+
+    def _ask(self, kind: str, data, timeout: float):
         box: dict = {}
         done = threading.Event()
-        self._jobs.put(("list", (box, done)))
+        self._jobs.put((kind, (data, box, done)))
         if not done.wait(timeout):
             raise TimeoutError("OBS didn't answer in time")
         if "error" in box:
             raise ValueError(box["error"])
         return box["reply"]
+
+    def _place(self, scene: str, items: list[dict]) -> list[str]:
+        video = self._do("GetVideoSettings")
+        k = float(video.get("baseWidth") or STAGE_WIDTH) / STAGE_WIDTH
+        done = []
+        for item in items:
+            source = item["source"]
+            try:
+                found = self._do("GetSceneItemId", {"sceneName": scene, "sourceName": source})
+            except ObsError:
+                raise ObsError(f"There's no source called “{source}” in the scene “{scene}”") from None
+            sid = found["sceneItemId"]
+            x, y, w, h = (round(v * k, 1) for v in item["box"])
+            self._do("SetSceneItemTransform", {"sceneName": scene, "sceneItemId": sid, "sceneItemTransform": {
+                "positionX": x, "positionY": y, "alignment": 5, "rotation": 0,
+                "boundsType": "OBS_BOUNDS_SCALE_OUTER" if item.get("crop") else "OBS_BOUNDS_SCALE_INNER",
+                "boundsAlignment": 0, "boundsWidth": w, "boundsHeight": h,
+                "cropToBounds": bool(item.get("crop"))}})
+            self._do("SetSceneItemEnabled", {"sceneName": scene, "sceneItemId": sid,
+                                             "sceneItemEnabled": bool(item.get("show", True))})
+            done.append(source)
+        return done
 
     def stop(self) -> None:
         self._stop.set()
@@ -211,12 +243,15 @@ class ObsSwitcher(threading.Thread):
                 except Exception as exc:
                     self._drop()
                     self._report(state="error", error=f"Couldn't switch to {latest!r}: {exc}")
-            elif kind == "list":
-                box, done = data
+            elif kind in ("list", "place"):
+                args, box, done = data
                 try:
-                    reply = self._do("GetSceneList")
-                    box["reply"] = {"scenes": scene_names(reply),
-                                    "current": reply.get("currentProgramSceneName")}
+                    if kind == "list":
+                        reply = self._do("GetSceneList")
+                        box["reply"] = {"scenes": scene_names(reply),
+                                        "current": reply.get("currentProgramSceneName")}
+                    else:
+                        box["reply"] = self._place(*args)
                     self._report(state="ok", error=None)
                 except Exception as exc:
                     self._drop()

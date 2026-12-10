@@ -96,6 +96,11 @@
         <p class="muted" style="margin-top:14px">Starting a new game saves the current one to History.</p>
         <div class="row" style="margin-top:18px"><label>On screen between battles <select id="between"></select></label></div>
         <p class="muted">Changes the stream straight away, and carries over to the next game.</p>
+        <div class="row" style="margin-top:14px"><label>Bottom bar <select id="topicMode">
+          <option value="activity">Current activity</option><option value="text">My own text</option></select></label>
+          <input id="topicText" maxlength="60" placeholder="e.g. Ranked grind" style="width:220px">
+          <button id="topicSave">Show</button></div>
+        <p class="muted">The bar under the game between battles. Own text replaces the activity until you switch back.</p>
       </div>
       <div class="card">
         <h3>Battles</h3>
@@ -184,6 +189,12 @@
           <button class="small" data-obs-now="battle_scene">Switch now</button></div>
         <div class="row"><label>Between battles <select id="obsBetween"></select></label>
           <button class="small" data-obs-now="between_scene">Switch now</button></div>
+        <p class="muted" style="margin-top:12px">For <b>Preview → Edit layout → Save and move OBS camera/game</b>:
+          the names of your camera and game capture sources, as they appear in OBS. Leave one empty to
+          place it yourself.</p>
+        <div class="row"><label>Camera source <input id="obsCam" style="width:180px"></label>
+          <label>Game capture source <input id="obsGame" style="width:180px"></label>
+          <button class="small" id="obsSaveSources">Save</button></div>
         <details style="margin-top:10px"><summary class="muted">Connection</summary>
           <div class="row" style="margin-top:8px"><label>Host <input id="obsHost" style="width:140px"></label>
             <label>Port <input id="obsPort" type="number" min="1" max="65535" style="width:90px"></label>
@@ -281,7 +292,19 @@ $("newGame").onclick = () => {
   liveCmd("new_game", { mode: $("modeSel").value, options, ships }, "New game started");
 };
 $("between").onchange = () => liveCmd("between", { value: $("between").value }, "Saved");
+function saveTopic() {
+  liveCmd("settings", { topic: { mode: $("topicMode").value, text: $("topicText").value } }, "Bottom bar updated");
+}
+$("topicMode").onchange = saveTopic;
+$("topicSave").onclick = saveTopic;
+$("topicText").onkeydown = ev => { if (ev.key === "Enter") saveTopic(); };
+function drawTopic() {
+  const t = (live.settings || {}).topic || {};
+  if (document.activeElement !== $("topicMode")) $("topicMode").value = t.mode || "activity";
+  if (document.activeElement !== $("topicText")) $("topicText").value = t.text || "";
+}
 function drawBetween() {
+  drawTopic();
   const sel = $("between"), opts = live.between_options || [];
   if (sel.options.length !== opts.length)
     sel.innerHTML = opts.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("");
@@ -394,6 +417,7 @@ $("obsOn").onchange = () => obsSet({ enabled: $("obsOn").checked }, $("obsOn").c
 $("obsBattle").onchange = () => obsSet({ battle_scene: $("obsBattle").value }, "Saved");
 $("obsBetween").onchange = () => obsSet({ between_scene: $("obsBetween").value }, "Saved");
 $("obsSaveConn").onclick = () => obsSet({ host: $("obsHost").value, port: Number($("obsPort").value) }, "Saved");
+$("obsSaveSources").onclick = () => obsSet({ camera_source: $("obsCam").value, game_source: $("obsGame").value }, "Saved");
 document.querySelectorAll("[data-obs-now]").forEach(b => b.onclick = () => liveCmd("obs_scene", { which: b.dataset.obsNow }, "Sent to OBS"));
 $("obsCheck").onclick = async () => {
   $("obsState").textContent = "Asking OBS…";
@@ -410,6 +434,8 @@ function drawObs(force) {
   $("obsOn").checked = !!o.enabled;
   if (document.activeElement !== $("obsHost")) $("obsHost").value = o.host || "";
   if (document.activeElement !== $("obsPort")) $("obsPort").value = o.port || "";
+  if (document.activeElement !== $("obsCam")) $("obsCam").value = o.camera_source || "";
+  if (document.activeElement !== $("obsGame")) $("obsGame").value = o.game_source || "";
   const key = JSON.stringify([obsScenes, o.battle_scene, o.between_scene]);
   if (force || key !== obsDrawn) {
     obsDrawn = key;

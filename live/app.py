@@ -18,7 +18,6 @@ on the dashboard instead of stopping anything.
 
 from __future__ import annotations
 
-import copy
 import os
 import queue
 import random
@@ -40,6 +39,7 @@ from chaos.keys import parse_hotkey
 from chaos.server import PUSHED_EVENTS as CHAOS_PUSHED
 from chaos.triggers import RandomTimer, Wheel
 
+from . import layout
 from .content import Content, ContentError, chaos_effect_info, load_content
 from .feed import Feed
 from .modes import MODE_CLASSES
@@ -67,73 +67,47 @@ SELECTOR_PUSHED = {"ship_spin_start", "ship_spin_result", "ship_locked", "ship_c
 
 # Overlay settings (positions and looks), saved in data/live/settings.json.
 DEFAULT_SETTINGS = {
-    "widget": {"x": 24, "y": 24, "scale": 1.0},   # top-left: the ship banner sits top-right
     "hud": "flat",                                # flat | synthwave (Jack chose flat, 9 Dec)
     "ticks": "stamp",                             # stamp | fill | cross (decided in preview)
     "sounds": True,
-    # between battles: flat panels over the port, placed in /preview. The defaults are placeholders in
-    # the side margins until Jack drags them over his own port screenshot. "panel" belongs to the mode.
-    "layout": {"intermission": {"info": {"x": 40, "y": 200, "scale": 1.0},
-                                "panel": {"x": 1880, "y": 200, "scale": 1.0}}},
+    # the stream look (Jack, 10 Dec: clearer, less corporate): soft | flat, font, framed-port backdrop.
+    # Tried and saved in /preview (live/web/look.js has the fonts)
+    "look": {"style": "flat", "font": "fredoka", "backdrop": "slate"},
+    # the bottom bar between battles: the current activity, or Jack's own text ("Ranked grind")
+    "topic": {"mode": "activity", "text": ""},
+    # where everything sits, per scene (live/layout.py), arranged in /preview's layout editor
+    "layout": layout.default_layout(),
     # OBS scene switching (Jack, 9 Dec: bigger facecam between battles). Off until Jack picks the scenes.
     # The password is OBS_WEBSOCKET_PASSWORD in .env, never here.
-    "obs": {"enabled": False, "host": "localhost", "port": 4455, "battle_scene": "", "between_scene": ""},
+    # camera_source / game_source: OBS source names that "Move OBS sources" (in /preview) places.
+    "obs": {"enabled": False, "host": "localhost", "port": 4455, "battle_scene": "", "between_scene": "",
+            "camera_source": "", "game_source": ""},
 }
-LAYOUT_SLOTS = {"intermission": ("info", "panel")}
 HUD_STYLES = ("synthwave", "flat")
+TOPIC_MODES = ("activity", "text")
+TOPIC_TEXT_MAX = 60
+LOOK_CHOICES = {"style": ("soft", "flat"),
+                "font": ("inter", "anton", "nunito", "lexend", "atkinson", "fredoka", "rubik", "outfit"),
+                "backdrop": ("slate", "navy", "plum", "paper")}
 TICK_STYLES = ("stamp", "fill", "cross")
-
-
-def _clean_pos(raw, base: dict, label: str) -> dict:
-    """{x, y, scale} on the 2560x1440 stage, merged into ``base`` (a fresh dict is returned)."""
-    out = dict(base)
-    if not isinstance(raw, dict):
-        raise ValueError(f"{label} must be {{x, y, scale}}")
-    for key, lo, hi in (("x", 0, STAGE[0]), ("y", 0, STAGE[1]), ("scale", 0.5, 2.0)):
-        if key in raw:
-            try:
-                v = float(raw[key])
-            except (TypeError, ValueError):
-                raise ValueError(f"{label} {key} must be a number") from None
-            if not lo <= v <= hi:
-                raise ValueError(f"{label} {key} must be between {lo} and {hi}")
-            out[key] = round(v, 2) if key == "scale" else int(v)
-    return out
-
-
-def _full_layout(base) -> dict:
-    """The saved layout with every slot present (older settings files have none)."""
-    out = copy.deepcopy(DEFAULT_SETTINGS["layout"])
-    for scene, slots in (base if isinstance(base, dict) else {}).items():
-        if scene in out and isinstance(slots, dict):
-            for slot, pos in slots.items():
-                if slot in out[scene] and isinstance(pos, dict):
-                    out[scene][slot].update({k: pos[k] for k in ("x", "y", "scale") if k in pos})
-    return out
 
 
 def clean_settings(raw: dict, base: dict) -> dict:
     """Merge ``raw`` into ``base`` after checking it; raises ValueError with a readable message."""
-    out = {**base, "widget": dict(base.get("widget", DEFAULT_SETTINGS["widget"])),
-           "layout": _full_layout(base.get("layout")),
+    out = {**base, "layout": layout.full_layout(base.get("layout"), base.get("widget")),
+           "look": {**DEFAULT_SETTINGS["look"],
+                    **(base.get("look") if isinstance(base.get("look"), dict) else {})},
+           "topic": {**DEFAULT_SETTINGS["topic"],
+                     **(base.get("topic") if isinstance(base.get("topic"), dict) else {})},
            "obs": {**DEFAULT_SETTINGS["obs"],
                    **(base.get("obs") if isinstance(base.get("obs"), dict) else {})}}
     if not isinstance(raw, dict):
         raise ValueError("Settings must be an object")
     if unknown := set(raw) - set(DEFAULT_SETTINGS):
         raise ValueError(f"Unknown setting(s): {', '.join(sorted(unknown))}")
-    if "widget" in raw:
-        out["widget"] = _clean_pos(raw["widget"], out["widget"], "widget")
+    out.pop("widget", None)                    # before the layout editor: now layout.battle.widget
     if "layout" in raw:
-        if not isinstance(raw["layout"], dict):
-            raise ValueError("layout must be an object")
-        for scene, slots in raw["layout"].items():
-            if scene not in LAYOUT_SLOTS or not isinstance(slots, dict):
-                raise ValueError(f"layout: unknown screen {scene!r}")
-            for slot, pos in slots.items():
-                if slot not in LAYOUT_SLOTS[scene]:
-                    raise ValueError(f"layout: {scene} has no {slot!r}")
-                out["layout"][scene][slot] = _clean_pos(pos, out["layout"][scene][slot], f"{scene} {slot}")
+        out["layout"] = layout.clean_layout(raw["layout"], out["layout"])
     if "hud" in raw:
         if raw["hud"] not in HUD_STYLES:
             raise ValueError(f"hud must be one of {', '.join(HUD_STYLES)}")
@@ -146,6 +120,35 @@ def clean_settings(raw: dict, base: dict) -> dict:
         out["sounds"] = bool(raw["sounds"])
     if "obs" in raw:
         out["obs"] = _clean_obs(raw["obs"], out["obs"])
+    if "topic" in raw:
+        out["topic"] = _clean_topic(raw["topic"], out["topic"])
+    if "look" in raw:
+        if not isinstance(raw["look"], dict):
+            raise ValueError("look must be an object")
+        for key, value in raw["look"].items():
+            if key not in LOOK_CHOICES:
+                raise ValueError(f"Unknown look setting: {key}")
+            if value not in LOOK_CHOICES[key]:
+                raise ValueError(f"look.{key} must be one of {', '.join(LOOK_CHOICES[key])}")
+            out["look"][key] = value
+    return out
+
+
+def _clean_topic(raw, base: dict) -> dict:
+    out = dict(base)
+    if not isinstance(raw, dict):
+        raise ValueError("topic must be an object")
+    if unknown := set(raw) - set(DEFAULT_SETTINGS["topic"]):
+        raise ValueError(f"Unknown bottom bar setting(s): {', '.join(sorted(unknown))}")
+    if "mode" in raw:
+        if raw["mode"] not in TOPIC_MODES:
+            raise ValueError(f"topic.mode must be one of {', '.join(TOPIC_MODES)}")
+        out["mode"] = raw["mode"]
+    if "text" in raw:
+        text = " ".join(str(raw["text"]).split())          # one line, no stray spaces or control characters
+        if len(text) > TOPIC_TEXT_MAX:
+            raise ValueError(f"Bottom bar text: {TOPIC_TEXT_MAX} characters at most")
+        out["text"] = text
     return out
 
 
@@ -170,7 +173,7 @@ def _clean_obs(raw, base: dict) -> dict:
         if not 1 <= port <= 65535:
             raise ValueError("OBS port must be between 1 and 65535")
         out["port"] = port
-    for key in ("battle_scene", "between_scene"):
+    for key in ("battle_scene", "between_scene", "camera_source", "game_source"):
         if key in raw:
             out[key] = str(raw[key] or "").strip()[:100]
     return out
@@ -553,6 +556,22 @@ class LiveApp:
         """The scene names in OBS, for the dashboard's pickers (runs on the server thread)."""
         return self.obs.scenes()
 
+    def obs_layout(self, payload: dict) -> dict:
+        """/preview "Move OBS sources": put the camera (and the game capture between battles) where
+        the saved layout says, in that scene. Runs on the server thread; waits on OBS only."""
+        scene = str(payload.get("scene", ""))
+        if scene not in layout.SCENES:
+            raise ValueError("scene: battle or between")
+        cfg = self.settings["obs"]
+        scene_name = cfg["battle_scene" if scene == "battle" else "between_scene"]
+        if not scene_name:
+            raise ValueError("Pick the OBS scene for this screen first (dashboard, Settings → OBS scenes)")
+        items = layout.obs_items(self.settings["layout"], scene, cfg["camera_source"], cfg["game_source"])
+        if not items:
+            raise ValueError("Name your camera source first (dashboard, Settings → OBS scenes)")
+        placed = self.obs.place(scene_name, items)
+        return {"message": f"Moved {', '.join(placed)} in “{scene_name}”"}
+
     def _locked_ship(self) -> dict | None:
         locked = self.feed.state("selector").get("locked")
         if not isinstance(locked, dict):
@@ -575,6 +594,7 @@ class LiveApp:
             "hotkeys": {k: h.text for k, h in self.hotkeys.items()},
             "headless": self.headless,
             "stage": list(STAGE),
+            "layout_defaults": layout.DEFAULT_LAYOUT,
         }
 
     def publish(self) -> None:

@@ -1,0 +1,23 @@
+/* The boxes every stream page shares (layout.js): camera frame, chat, alert. Flat style (flat.css). */
+.lay { position: absolute; box-sizing: border-box; }
+
+/* the camera comes from OBS underneath; we only draw its frame */
+.lay-cam { border: var(--border) solid var(--ink); box-shadow: var(--shadow); }
+.lay-cam.sample { background: repeating-linear-gradient(45deg, #2b2b2b 0 24px, #333 24px 48px);
+  display: grid; place-items: center; }
+.lay-cam span { font: var(--display-weight, 400) 64px/var(--display-lh, 1) var(--display); color: #8a8a8a; text-transform: var(--display-case, uppercase); letter-spacing: .04em; }
+
+/* chat grows up from the bottom of its box; nothing is drawn while it's empty */
+.lay-chat { display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
+.lay-chat .msgs { background: var(--white); border: var(--border) solid var(--ink); box-shadow: var(--shadow);
+  margin: 0 10px 10px 0; padding: 6px 0; }
+.lay-chat .msg { font: 600 28px/1.25 var(--sans); padding: 8px 20px; color: var(--ink); overflow-wrap: anywhere; }
+.lay-chat .msg b { font-weight: 900; }
+.lay-chat.big .msg { font-size: 34px; }
+.lay-chat.empty .msgs { display: none; }
+
+.lay-alert { display: flex; flex-direction: column; justify-content: center; background: var(--white);
+  border: var(--border) solid var(--ink); box-shadow: var(--shadow); padding: 0 28px; overflow: hidden; }
+.lay-alert .kind { font: 900 24px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.lay-alert .who { font: var(--display-weight, 400) 54px/var(--display-lh, 1.1) var(--display); text-transform: var(--display-case, uppercase); margin-top: 6px; }
+.lay-alert.empty { display: none !important; }

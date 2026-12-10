@@ -2,13 +2,72 @@
 
 Update this at the end of every working session: date, milestone, what's done, what's left, decisions made (also copy decisions into `10-open-questions.md`), anything Jack needs to do.
 
+## Handover: start here (10 Dec 2026, end of the Mac session)
+**Where things are.** Branch `live-m1-shell` (pushed to GitHub). Everything below is committed. M1 (the shell) is built but **not yet tested on Windows**, so it is not merged to `main`. Nothing has been run against real OBS, the real selector, or a real game yet.
+
+**Next session is on Jack's Windows PC.** Suggested order:
+1. `git fetch` then `git switch live-m1-shell`, `uv sync`, `uv run pytest` (181 pass on the Mac), `uv run ruff check .`.
+2. Run the app (`start_live.bat`, or `uv run python -m live run`): dashboard `http://localhost:8765/`, preview `/preview`, OBS sources `/overlay` (in battle) and `/intermission` (between battles).
+3. Jack's M1 test, with Claude fixing what breaks:
+   - Hotkeys Ctrl+Alt+F1 / F2 start and end a battle; the result form; restart keeps state.
+   - Chaos and the ship selector from the new dashboard; New game with "Spin every battle" and a ship pool (the pool is set and the lock clears at each End battle).
+   - OBS: Tools → WebSocket Server Settings → enable; password in `.env` as `OBS_WEBSOCKET_PASSWORD`; make the in-battle and between-battles scenes; dashboard Settings → OBS scenes → Check OBS, pick both, switch on; enter the camera and game capture source names. In the between-battles scene the camera source sits **above** the game capture.
+   - Preview → Edit layout: arrange both screens over the screenshots, Use on stream, then "Save and move OBS camera/game".
+   - In game: move the damage panels to the top right (the in-battle chat goes in their old spot).
+4. When Jack is happy: merge `live-m1-shell` into `main`.
+5. Then (Jack's call on order): M1b replays (`11-replays.md`; first move Jack's spike scripts into `live/replays/`, which he has to copy into the repo folder) and the stream layout steps (`12-stream-layout.md` → Steps: overlay hotkeys, chat and alerts from Streamer.bot, chaos HUD). M2 Bingo needs Jack's paper test results (Q6) first.
+
+**Files Claude Code needs that are not in git** (on purpose): `.env` (OBS password, API keys), `data/` (settings, saved games, Jack's screenshots `data/live/preview/battle_latouche.png` and `port_vampire.png`: they show other players' names, never commit them), `wows-defs/` (Wargaming's files). On Windows, `data/live/preview/` will be empty until Jack copies the screenshots over or adds new `battle_*.png` / `port_*.png` at 2560×1440; Preview falls back to a plain grid.
+
+**Key decisions so far** (details in `10-open-questions.md` → Answered): in-battle layout locked; between battles is the framed port with a right-hand bar; flat look with Fredoka + Nunito; chat and alerts are ours, via Streamer.bot; replays start and end battles automatically (random and ranked), the result form shows result, damage, kills and spotting, and no replay stats go on stream.
+
+**Still open:** Q29 (chaos HUD style and position), Q6–Q17 for later milestones.
+
+**Known loose ends:** the selector card, ship spin and ship banner still use the old synthwave look; the chaos HUD and ship banner have no layout boxes yet; overlay hotkeys (hide cam, cam to corner, hide overlay) not built; the bingo board slot is empty until M2. The mockup page `docs/build/mockups/stream-layouts.html` shows the screenshots only when served over http from the repo folder (`uv run python -m http.server 8790`).
+
+## 10 Dec 2026: Jack's picks: flat + Fredoka, right-hand bar, bottom bar text (Claude Code, on `live-m1-shell`)
+- Look: Jack prefers the **flat card** with **Fredoka + Nunito**; that's now the default (headings in normal case; only Anton is in capitals). Soft is still an option.
+- Framed port rearranged: game top left, a bar down the right with the ship card (bingo board while Bingo runs) above chat at half the bar, a bigger cam (720×405) bottom right overlapping the game's corner, the bottom bar beside it. Bingo board has a box in the editor now; it fills in with M2.
+- Bottom bar: **Current activity** or **My own text** (up to 60 characters), set on the dashboard's Game tab. "Battle n of N" only appears when the game has a battle limit.
+- Later for the bottom bar: Gauntlet challenge (M3), chat bingo link (M5).
+- Fredoka and Nunito are bundled in `streamui/web/fonts/` (variable fonts from Google's fonts repository on GitHub, OFL, licence texts alongside); the stream loads nothing from Google with the default look.
+- **Jack:** in OBS, keep the camera source above the game capture in the between-battles scene (they overlap at the corner).
+- Tests 181, ruff clean, checked in the browser.
+
+## 10 Dec 2026: softer look and font trial (Claude Code, on `live-m1-shell`)
+- New `settings.look` (style, font, framed-port background), picked in Preview under **Look**. Default is the new **soft** style: no hard shadows or thick borders, rounded white cards, normal-case headings, bigger chat text. The old flat card is still there as an option.
+- Font trial in Preview: Inter, the old Anton, and six from Google Fonts (Nunito, Lexend, Atkinson Hyperlegible, Fredoka + Nunito, Rubik, Outfit). **Jack:** pick one; then it gets bundled so the stream doesn't need Google.
+- Framed port default reworked: chat down the whole left column, cam under it, a taller topic strip beside the cam; the ship card is off by default.
+- Chat only shows whole messages (drops the oldest that don't fit). Topic strip text scales with its height.
+- Not yet following the look: selector card/spin and the in-battle ship banner (still synthwave).
+- Tests 180, ruff clean. Checked in the browser on both screenshots.
+
+## 10 Dec 2026: layout editor (Claude Code, on `live-m1-shell`)
+- **Layout editor in `/preview`** ("Edit layout"): every box on both screens can be picked, dragged, resized (8 handles, Shift keeps shape), snapped (screen edges/middle and other boxes; Alt off), nudged with the arrow keys, typed in exactly, or switched off. "Use on stream" saves; "Undo changes" / "Defaults". Details in `12-stream-layout.md` ("Layout editor")
+- New `live/layout.py`: one layout per screen (`battle`, `between`), checked and merged with defaults; old settings (widget and the two panel spots) move over only if Jack had dragged them. `live/web/layout.js` / `layout.css` place everything; `drag.js` removed
+- **Framed port is the between-battles default**: game hole at x 616, y 24, 1920×1080, ship card and chat in the left column, cam bottom left, topic strip under the game (battle n of N, mode, next ship, W/L boxes). In battle: the locked layout (widget, cam frame, chat space, alerts)
+- On stream the camera frame shows; chat and alerts stay empty until those steps land. Preview shows samples
+- **OBS:** "Save and move OBS camera/game" places the camera (and between battles the game capture) in the matching scene to the boxes, scaled to the OBS canvas. Source names go in dashboard → Settings → OBS scenes. Tested against the fake OBS; **unverified against real OBS until Windows**
+- Tests: 179 pass, ruff clean. Checked in the browser: drag, resize, undo, save, framed port with both screenshots, real pages show no samples
+- **Jack to do (Windows):** in OBS, name the camera and game capture sources on the dashboard, set the between-battles scene, then lay out both screens in Preview and press "Save and move OBS camera/game"
+- Not done yet: boxes for the chaos HUD (Q29) and the ship banner; the overlay hotkeys (hide cam, cam to corner, hide overlay)
+
+## 10 Dec 2026: answers and layout mockups (Claude Code)
+- Answered: Q19–23 (replays: automatic start/end with a setting; random and ranked; form shows result, damage, kills, spotting; nothing from replays on stream; achievements skipped), Q25/Q26 (Jack has no chat or alerts on stream and wants both: ours, from Streamer.bot), Q28 (Jack makes Starting soon / Break / Ending scenes himself)
+- Layout concepts in `docs/build/mockups/stream-layouts.html`: B1–B5 in battle, P1–P4 between battles (facecam, chat, alerts)
+- **In-battle layout locked (Jack):** cam 720×450 over team chat (hotkey hides it ~10 s); chat in the damage panels' old spot (Jack moves the panels top right in game); no cam → chat in the cam's slot; alerts below the battle timers. Numbers in `12-stream-layout.md` ("In-battle layout"); mockup cut to these three states. **Jack to do:** move the damage panels in game. Next: between battles
+- **Between battles drafted** on Jack's port screenshot (`data/live/preview/port_vampire.png`, not committed): after Jack's feedback (P1's cam smaller, P2's chat spot, keep it uncluttered): P1 cam on (800×450 at x 8, y 122 with the battle list under it; info panel and chat in the gap by the ship stats panel), P2 cam off (panels left), P3 ship selector only. Chat sits in the same spot in all three. Stats panel (x 2145+, height changes) and carousel kept clear. **Jack to confirm**
+- **Between battles, round 3:** P1 quieter (battle list folded into the info panel, chat fades after ~1 min). New P2 'framed port': game capture scaled to 1920×1080 in the between-battles OBS scene, chat column left, cam bottom left, topic strip bottom; nothing covers the game. Overlay hotkeys planned for both scenes: hide cam, cam to corner, hide overlay (`12-stream-layout.md` step 2). **Jack picked P2 (framed port)**; he wants to arrange it himself (drag/resize in Preview, e.g. chat half height with the ship selector above it, bingo board on top)
+- Battle HUD re-measured on Jack's 1440p Latouche-Tréville screenshot (saved as `data/live/preview/battle_latouche.png`, git-ignored: it shows other players' names). Bottom left is not free (own ship, speed, damage panels); the only clear space is the left gap between our team list and team chat (about 530×270). `/preview` zones updated to match. Kill feed and team chat lines weren't in that shot. Still need a port screenshot for P1–P4
+- The mockup only shows the screenshot when served over http (it uses relative paths): `uv run python -m http.server 8790` in the repo folder, then `/docs/build/mockups/stream-layouts.html`
+
 ## 10 Dec 2026: replay spike done (planning chat; recorded by Claude Code)
 - Findings in `11-replays.md` (client 15.11, five randoms). Live reading works: `temp.wowsreplay` can be polled during a battle (within about 2 s); damage, kills and spotting match the results within 1 point. The post-battle results (ribbons, citadels, XP, winner) are only in the finished replay, and only if Jack stays to the end
 - Q18 and Q33 answered (folder is `replays/<version>/`). Plan updated: step 2 now moves the spike scripts into `live/replays/`; new step 2b is a live battle feed for bingo suggestions (suggested, never ticked by itself)
 - `wows-defs/` added to `.gitignore` (Wargaming's extracted files; the repo is public)
 - **Jack to do:** get the spike scripts into the repo folder (they're only in the cloud workspace); delete `replays/_live_test*` (about 270 MB) from the game folder when done with them
 
-## 9 Dec 2026: ship rule, shared between-battles screen, stream layout planned (Claude Code, on `live-m1-shell`, not committed)
+## 9 Dec 2026: ship rule, shared between-battles screen, stream layout planned (Claude Code, on `live-m1-shell`)
 - Flat card is the default widget style (Jack's choice). Between-battles text made much bigger (nothing under 30px at 2560) and ships split over lines
 - Between battles: the "no rules, just playing" line is gone. The info panel is shared by every mode; the second panel is chosen by the mode (battles now, the Bingo board in M2)
 - **Ship rule at New game** (any mode): My pick / Spin every battle (lock clears at End battle) / Spin once, keep the ship, plus a ship pool (selector preset, applied only at game start). My pick ignores the selector and adds a Ship field to the result form; ships can also be typed or corrected in the battles table. If the selector isn't running or the pool is missing, the game still starts, with a notice

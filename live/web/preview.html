@@ -5,6 +5,7 @@
 <title>Live preview</title>
 <!-- A bus fed with fake data: nothing here talks to the game, chaos or the real session. -->
 <script src="/live/web/bus.js" data-preview="1"></script>
+<script src="/live/web/look.js"></script>
 <link rel="stylesheet" href="/flat.css">
 <link rel="stylesheet" href="/live/web/live.css">
 <style>
@@ -20,10 +21,45 @@
   .check { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-weight: 700; }
   main { position: relative; background: #2a2723; overflow: hidden; }
   #frame { position: absolute; left: 50%; top: 50%; transform-origin: 50% 50%; box-shadow: 0 0 0 3px var(--ink), 0 20px 60px rgba(0,0,0,.5);
-    background-color: #3a4652; background-size: cover; background-position: center; }
-  #frame.grid { background-image: linear-gradient(rgba(255,255,255,.07) 2px, transparent 2px),
+    background-color: #3a4652; overflow: hidden; }
+  /* the game screenshot: the whole canvas, or shrunk into the game box on the framed port */
+  #shot { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-color: #3a4652;
+    background-size: 100% 100%; }
+  #shot.grid { background-image: linear-gradient(rgba(255,255,255,.07) 2px, transparent 2px),
     linear-gradient(90deg, rgba(255,255,255,.07) 2px, transparent 2px); background-size: 160px 160px; }
   #frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; }
+
+  /* the layout editor: a 2560x1440 layer over the page, in stage pixels like everything else */
+  #edit { position: absolute; left: 0; top: 0; width: 2560px; height: 1440px; transform-origin: 0 0; display: none; }
+  #edit.on { display: block; }
+  #edit { --px: 1px; }
+  .ebox { position: absolute; box-sizing: border-box; border: calc(var(--px) * 2) dashed rgba(255,47,160,.9); cursor: move;
+    background: rgba(255,47,160,.06); }
+  .ebox.off { border-style: dotted; border-color: rgba(255,255,255,.35); background: none; }
+  .ebox.off:not(.sel) .tag { opacity: .6; }
+  .ebox.sel { border: calc(var(--px) * 3) solid var(--accent); background: rgba(255,47,160,.12); z-index: 5; }
+  .ebox .tag { position: absolute; left: 0; top: 0; background: var(--accent); color: #fff; font: 800 calc(var(--px) * 11)/1 var(--sans);
+    padding: calc(var(--px) * 3) calc(var(--px) * 5); white-space: nowrap; pointer-events: none; }
+  .ebox.off .tag { background: #666; }
+  .ebox .h { --hs: calc(var(--px) * 10); position: absolute; width: var(--hs); height: var(--hs); background: #fff;
+    border: calc(var(--px) * 2) solid var(--accent); box-sizing: border-box; display: none; }
+  .ebox.sel .h { display: block; }
+  .h.nw, .h.n, .h.ne { top: calc(var(--hs) / -2); } .h.sw, .h.s, .h.se { bottom: calc(var(--hs) / -2); }
+  .h.nw, .h.w, .h.sw { left: calc(var(--hs) / -2); } .h.ne, .h.e, .h.se { right: calc(var(--hs) / -2); }
+  .h.n, .h.s { left: calc(50% - var(--hs) / 2); } .h.w, .h.e { top: calc(50% - var(--hs) / 2); }
+  .h.nw, .h.se { cursor: nwse-resize; } .h.ne, .h.sw { cursor: nesw-resize; }
+  .h.n, .h.s { cursor: ns-resize; } .h.w, .h.e { cursor: ew-resize; }
+  .guide { position: absolute; background: #19c37d; pointer-events: none; z-index: 6; }
+  .guide.v { width: calc(var(--px) * 1.5); top: 0; height: 1440px; } .guide.hz { height: calc(var(--px) * 1.5); left: 0; width: 2560px; }
+  .els { display: grid; gap: 2px; margin-top: 6px; }
+  .els label { display: flex; gap: 8px; align-items: center; padding: 5px 6px; cursor: pointer; font-weight: 700; font-size: 14px; }
+  .els label.sel { background: var(--ink); color: var(--white); }
+  .els input { margin: 0; }
+  .boxf { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
+  .boxf label { font-size: 12px; font-weight: 800; color: var(--ink-muted); }
+  .boxf input { width: 100%; box-sizing: border-box; padding: 4px; border: 2px solid var(--ink); }
+  #layMsg { font-size: 13px; min-height: 1.2em; margin-top: 6px; }
+  #layDirty { color: var(--accent); font-weight: 800; }
   #zones { position: absolute; inset: 0; pointer-events: none; display: none; }
   #zones.on { display: block; }
   .zone { position: absolute; border: 3px dashed #ffd23f; background: rgba(255,210,63,.12);
@@ -52,6 +88,14 @@
     <p class="muted" style="font-size:13px">Put game screenshots in <code>data/live/preview/</code>
       (<code>battle_*.png</code>, <code>port_*.png</code>) to see the overlay over your real HUD.</p></div>
 
+  <div class="block"><span class="label">Look</span>
+    <div class="choice" id="lookStyle"><button data-v="flat">Flat card</button><button data-v="soft">Soft</button></div>
+    <span class="label" style="margin-top:10px">Font</span><select id="lookFont"></select>
+    <span class="label" style="margin-top:10px">Framed port background</span>
+    <div class="choice" id="lookBg"><button data-v="slate">Slate</button><button data-v="navy">Navy</button><button data-v="plum">Plum</button><button data-v="paper">Paper</button></div>
+    <div class="row" style="margin-top:8px"><button class="small primary" id="lookSave">Use this look on stream</button></div>
+    <p class="muted" id="lookMsg" style="font-size:13px">Fonts other than Inter and Anton load from Google Fonts while we try them.</p></div>
+
   <div class="block"><span class="label">In-battle style</span>
     <div class="choice" id="hud"><button data-v="flat">Flat card</button><button data-v="synthwave">Synthwave</button></div></div>
 
@@ -60,27 +104,55 @@
 
   <div class="block">
     <label class="check"><input type="checkbox" id="zonesOn"> Show game HUD zones (rough)</label>
-    <label class="check"><input type="checkbox" id="drag"> Move widget and panels</label>
-    <div id="dragInfo" class="muted" style="font-size:13px" hidden>Drag them on the preview: the widget
-      in battle, the two panels between battles. Nothing changes on stream until you save.
-      <div class="row" style="margin-top:6px"><span id="pos"></span>
-        <button class="small primary" id="savePos">Use this spot on stream</button></div></div>
+    <label class="check"><input type="checkbox" id="samplesOn" checked> Sample chat, alert and camera</label>
+    <label class="check"><input type="checkbox" id="editOn"> Edit layout</label>
+  </div>
+
+  <div class="block" id="layout" hidden>
+    <span class="label">Layout: <span id="layScene"></span> <span id="layDirty"></span></span>
+    <p class="muted" style="font-size:13px;margin:0">Click a box to pick it. Drag to move, drag the
+      handles to resize. Shift keeps the shape, Alt stops snapping, arrow keys nudge (Shift: 10).
+      Nothing changes on stream until you save.</p>
+    <label class="check" id="framedRow"><input type="checkbox" id="framed"> Framed port (game in a frame)</label>
+    <div class="els" id="els"></div>
+    <div id="selBox" hidden>
+      <div class="boxf">
+        <div><label>X</label><input type="number" data-k="x"></div><div><label>Y</label><input type="number" data-k="y"></div>
+        <div><label>Width</label><input type="number" data-k="w"></div><div><label>Height</label><input type="number" data-k="h"></div>
+      </div>
+      <div class="row"><button class="small" id="wide">Make 16:9</button><span class="muted" id="selNote" style="font-size:12px"></span></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="small primary" id="laySave">Use on stream</button>
+      <button class="small" id="layUndo">Undo changes</button>
+      <button class="small" id="layReset">Defaults</button>
+    </div>
+    <div class="row" style="margin-top:8px"><button class="small" id="layObs">Save and move OBS camera/game</button></div>
+    <div id="layMsg" class="muted"></div>
   </div>
 </aside>
 <main id="main">
-  <div id="frame" class="grid">
+  <div id="frame">
+    <div id="shot" class="grid"></div>
     <iframe id="view" title="preview"></iframe>
     <div id="zones">
-      <!-- WoWS HUD areas at 2560x1440, from Jack's battle screenshots (9 Dec); x widths are rough -->
-      <div class="zone free" style="left:20px;top:20px;width:440px;height:170px">Widget (free)</div>
-      <div class="zone" style="left:2140px;top:0;width:420px;height:190px">Ship banner</div>
-      <div class="zone" style="left:0;top:205px;width:440px;height:385px">Our team</div>
-      <div class="zone" style="left:2120px;top:205px;width:440px;height:385px">Enemy team</div>
-      <div class="zone" style="left:2120px;top:590px;width:440px;height:270px">Kill feed</div>
-      <div class="zone" style="left:2000px;top:860px;width:560px;height:580px">Minimap</div>
-      <div class="zone" style="left:0;top:950px;width:700px;height:70px">Team chat</div>
-      <div class="zone" style="left:860px;top:1200px;width:840px;height:240px">Ammo / consumables</div>
+      <!-- WoWS HUD areas at 2560x1440, measured on Jack's Latouche-Tréville screenshot (10 Dec).
+           Kill feed and team chat lines weren't in that shot: positions from the 9 Dec notes.
+           Facecam / chat: the locked in-battle layout (12-stream-layout.md) -->
+      <div class="zone free" style="left:8px;top:8px;width:440px;height:150px">Widget (over FPS readout)</div>
+      <div class="zone free" style="left:8px;top:604px;width:720px;height:450px">Facecam</div>
+      <div class="zone free" style="left:445px;top:1070px;width:415px;height:360px">Chat</div>
+      <div class="zone" style="left:745px;top:0;width:1065px;height:195px">Ships left / score / caps</div>
+      <div class="zone" style="left:0;top:165px;width:530px;height:430px">Our team</div>
+      <div class="zone" style="left:2055px;top:165px;width:505px;height:430px">Enemy team</div>
+      <div class="zone" style="left:2055px;top:600px;width:505px;height:230px">Kill feed</div>
+      <div class="zone" style="left:1975px;top:835px;width:585px;height:605px">Minimap</div>
+      <div class="zone" style="left:0;top:880px;width:700px;height:150px">Team chat</div>
+      <div class="zone" style="left:0;top:1065px;width:435px;height:375px">Own ship / speed</div>
+      <div class="zone" style="left:1830px;top:0;width:380px;height:160px">Damage panels (moved)</div>
+      <div class="zone" style="left:870px;top:1270px;width:830px;height:170px">Ammo / consumables</div>
     </div>
+    <div id="edit"></div>
   </div>
   <div id="res"></div>
 </main>
@@ -89,9 +161,11 @@
 const $ = id => document.getElementById(id);
 const bus = window.LiveBus;
 const ui = bus.ui;
-Object.assign(ui, { page: "overlay", hud: "flat", canvas: 2560, move: false });
+Object.assign(ui, { page: "overlay", hud: "flat", canvas: 2560, samples: true });
 let states = null;                    // the scenario's {live, chaos, selector}
-let settings = null;                  // preview's own copy of the overlay settings
+let settings = null;                  // preview's own copy of the overlay settings (the layout is edited here)
+let saved = null;                     // the layout as saved for the stream
+let defaults = null;                  // live/layout.py DEFAULT_LAYOUT
 let timer = null;
 
 function choice(id, key, after) {
@@ -114,39 +188,13 @@ function pushStates(st) {
 function withSettings(m, s) {
   if (m !== "live") return s;
   settings = settings || JSON.parse(JSON.stringify(s.settings));
-  return { ...s, settings: { ...settings, hud: ui.hud } };
+  defaults = defaults || s.layout_defaults;
+  return { ...s, settings: { ...settings, hud: ui.hud }, layout_defaults: defaults };
 }
 function pushEvents(evs) { for (const { m, e } of evs || []) bus.deliver("ev", m, e); }
 function refreshLive() { if (states) bus.deliver("st", "live", withSettings("live", states.live)); bus.deliver("ui", null, ui); }
 
-// the overlay's drag ends in a settings post: keep it here, offer to save it for real
-bus.onPreviewPost = async (module, cmd, body) => {
-  if (module === "live" && cmd === "settings" && (body.widget || body.layout)) {
-    if (body.widget) settings.widget = { ...settings.widget, ...body.widget };
-    const im = body.layout && body.layout.intermission;
-    if (im) {
-      settings.layout = settings.layout || {};
-      settings.layout.intermission = { ...(settings.layout.intermission || {}) };
-      for (const [slot, pos] of Object.entries(im))
-        settings.layout.intermission[slot] = { ...(settings.layout.intermission[slot] || {}), ...pos };
-    }
-    showPos(); refreshLive();
-    return { ok: true };
-  }
-  throw new Error("Preview: nothing is sent");
-};
-function showPos() {
-  if (!settings) return;
-  if (ui.page === "overlay") { const w = settings.widget; $("pos").textContent = `Widget: x ${w.x}, y ${w.y}`; return; }
-  const im = (settings.layout || {}).intermission || {};
-  $("pos").textContent = ["info", "panel"].filter(k => im[k]).map(k => `${k === "info" ? "Info" : "Panel"}: x ${im[k].x}, y ${im[k].y}`).join(" · ");
-}
-$("savePos").onclick = async () => {
-  const r = await fetch("/api/live/settings", { method: "POST",
-    headers: { "X-Live": "1", "Content-Type": "application/json" }, body: JSON.stringify({ widget: settings.widget, ...(settings.layout ? { layout: settings.layout } : {}) }) });
-  $("savePos").textContent = r.ok ? "Saved for the stream" : "Couldn't save";
-  setTimeout(() => $("savePos").textContent = "Use this spot on stream", 2000);
-};
+bus.onPreviewPost = async () => { throw new Error("Preview: nothing is sent"); };
 
 async function loadScenario(id) {
   stop();
@@ -171,6 +219,7 @@ async function play() {
 function stop() { clearInterval(timer); timer = null; }
 
 // ---- the frame --------------------------------------------------------------------------------
+let editK = 1;                         // screen pixels per stage pixel (the layout editor)
 function layout() {
   const w = ui.canvas, h = w === 2560 ? 1440 : 1080;
   const f = $("frame");
@@ -181,6 +230,9 @@ function layout() {
   // HUD zones are drawn for 2560x1440
   $("zones").style.transform = `scale(${w / 2560})`; $("zones").style.transformOrigin = "0 0";
   $("zones").style.width = "2560px"; $("zones").style.height = "1440px";
+  $("edit").style.transform = `scale(${w / 2560})`;
+  editK = k * w / 2560;                        // screen pixels per stage pixel
+  $("edit").style.setProperty("--px", (1 / editK).toFixed(3) + "px");
   $("res").textContent = `${w}×${h} shown at ${Math.round(k * 100)}%`;
 }
 addEventListener("resize", layout);
@@ -189,7 +241,7 @@ function loadPage() {
   const src = ui.page === "overlay" ? "/overlay" : "/intermission";
   const v = $("view");
   if (v.getAttribute("src") !== src) v.src = src;          // new page: the bus replays the states to it
-  pickBg(); showPos();
+  pickBg(); drawEdit();
   // the battle HUD zones mean nothing over the port
   $("zonesOn").closest("label").hidden = ui.page !== "overlay";
   if (ui.page !== "overlay") $("zones").classList.remove("on"); else $("zones").classList.toggle("on", $("zonesOn").checked);
@@ -210,9 +262,17 @@ function pickBg() {
     const match = Array.from(sel.options).find(o => o.dataset.kind === want);
     sel.value = match ? match.value : "";
   }
-  const url = sel.value, f = $("frame");
-  f.style.backgroundImage = url ? `url("${url}")` : "";
-  f.classList.toggle("grid", !url);
+  const url = sel.value, shot = $("shot");
+  shot.style.backgroundImage = url ? `url("${url}")` : "";
+  shot.classList.toggle("grid", !url);
+  placeShot();
+}
+// framed port: the screenshot goes where OBS will put the game
+function placeShot() {
+  const lay = settings && settings.layout && settings.layout.between, shot = $("shot");
+  const g = ui.page !== "overlay" && lay && lay.framed && lay.game.show ? lay.game : null, f = ui.canvas / 2560;
+  Object.assign(shot.style, g ? { left: g.x * f + "px", top: g.y * f + "px", width: g.w * f + "px", height: g.h * f + "px" }
+    : { left: "0", top: "0", width: "100%", height: "100%" });
 }
 $("bg").onchange = () => { $("bg")._touched = true; pickBg(); };
 
@@ -221,18 +281,248 @@ choice("page", "page", loadPage);
 choice("hud", "hud", refreshLive);
 choice("canvas", "canvas", layout);
 $("zonesOn").onchange = () => $("zones").classList.toggle("on", $("zonesOn").checked);
-$("drag").onchange = () => { ui.move = $("drag").checked; $("dragInfo").hidden = !ui.move; showPos(); refreshLive(); };
+$("samplesOn").onchange = () => { ui.samples = $("samplesOn").checked; refreshLive(); };
+$("editOn").onchange = () => { $("layout").hidden = !$("editOn").checked; $("edit").classList.toggle("on", $("editOn").checked); drawEdit(); };
 $("scenario").onchange = () => loadScenario($("scenario").value);
 $("play").onclick = play;
 $("stop").onclick = stop;
+
+// ---- the layout editor --------------------------------------------------------------------------
+// Works on preview's copy of settings.layout; every change redraws the page in the frame through the
+// bus. "Use on stream" saves the scene's layout (POST /api/live/settings).
+let selected = null;                   // element name
+const ELEMENTS = {
+  battle: [["widget", "Widget"], ["cam", "Camera"], ["chat", "Chat"], ["alert", "Alerts"]],
+  between: [["game", "Game (framed)"], ["card", "Ship card"], ["bingo", "Bingo board"], ["spin", "Ship spin"], ["chat", "Chat"],
+    ["cam", "Camera"], ["topic", "Topic strip"], ["alert", "Alerts"], ["info", "Info panel"], ["panel", "Mode panel"]],
+};
+const NOTES = {
+  widget: "Scales with the width; the height is room to grow.", info: "Scales with the width; the height is room to grow.",
+  panel: "Scales with the width; the height is room to grow.", card: "Scales with the width.",
+  spin: "Shows while the ship spins. Scales with the width.", chat: "Grows up from the bottom. Not on stream yet.",
+  alert: "Shows for a few seconds. Not on stream yet.", cam: "Your OBS camera goes here (Move OBS camera).",
+  game: "Your OBS game capture goes here (Move OBS game).", topic: "Current activity, or your own text (dashboard).",
+  bingo: "Your bingo board, while Bingo runs (comes with Bingo). It can share the ship card's spot.",
+};
+const STAGE_W = 2560, STAGE_H = 1440, MIN = 40, SNAP = 10;   // SNAP: screen pixels
+const scene = () => ui.page === "overlay" ? "battle" : "between";
+const lay = () => settings.layout[scene()];
+const names = () => ELEMENTS[scene()].filter(([n]) => n !== "game" || lay().framed);
+
+function changed() {
+  $("layDirty").textContent = JSON.stringify(settings.layout) === saved ? "" : "· not saved";
+  placeShot(); refreshLive(); drawEdit();
+}
+
+function drawEdit() {
+  if (!settings || !settings.layout) return;
+  $("layScene").textContent = scene() === "battle" ? "in battle" : "between battles";
+  $("framedRow").hidden = scene() !== "between";
+  $("framed").checked = !!lay().framed;
+  if (selected && !names().some(([n]) => n === selected)) selected = null;
+  $("els").innerHTML = names().map(([n, label]) =>
+    `<label class="${n === selected ? "sel" : ""}" data-n="${n}">${n === "game" ? "<span style=\"width:13px\"></span>"   // the Framed port box switches it
+      : `<input type="checkbox" data-show="${n}" ${lay()[n].show ? "checked" : ""}>`} ${label}</label>`).join("");
+  const ed = $("edit");
+  if (!ed.classList.contains("on")) return;
+  ed.innerHTML = names().map(([n, label]) => {
+    const b = lay()[n];
+    return `<div class="ebox${b.show ? "" : " off"}${n === selected ? " sel" : ""}" data-n="${n}"
+      style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px"><span class="tag">${label}${b.show ? "" : " (off)"}</span>
+      ${["nw", "n", "ne", "e", "se", "s", "sw", "w"].map(h => `<i class="h ${h}" data-h="${h}"></i>`).join("")}</div>`;
+  }).join("");
+  // the selected box sits on top so its handles can be grabbed
+  const sel = ed.querySelector(".ebox.sel"); if (sel) ed.appendChild(sel);
+  showFields();
+}
+
+function showFields() {
+  $("selBox").hidden = !selected;
+  if (!selected) return;
+  const b = lay()[selected];
+  document.querySelectorAll(".boxf input").forEach(i => { if (document.activeElement !== i) i.value = b[i.dataset.k]; });
+  $("wide").hidden = !["cam", "game"].includes(selected);
+  $("selNote").textContent = NOTES[selected] || "";
+}
+
+function select(n) { selected = n; drawEdit(); }
+
+$("els").addEventListener("click", ev => {
+  const show = ev.target.dataset && ev.target.dataset.show;
+  if (show) { lay()[show].show = ev.target.checked; changed(); return; }
+  const row = ev.target.closest("label[data-n]"); if (row) { ev.preventDefault(); select(row.dataset.n); }
+});
+$("framed").onchange = () => { lay().framed = $("framed").checked; changed(); };
+document.querySelectorAll(".boxf input").forEach(i => i.onchange = () => {
+  const b = lay()[selected], v = Math.round(Number(i.value));
+  if (!Number.isFinite(v)) return showFields();
+  b[i.dataset.k] = v; clamp(b, i.dataset.k === "x" || i.dataset.k === "y"); changed();
+});
+$("wide").onclick = () => { const b = lay()[selected]; b.h = Math.round(b.w * 9 / 16); clamp(b, false); changed(); };
+
+// keep a box on the stage. move: shift it back; otherwise: cut it to fit
+function clamp(b, move) {
+  b.w = Math.max(MIN, Math.min(STAGE_W, b.w)); b.h = Math.max(MIN, Math.min(STAGE_H, b.h));
+  if (move) { b.x = Math.max(0, Math.min(STAGE_W - b.w, b.x)); b.y = Math.max(0, Math.min(STAGE_H - b.h, b.y)); return; }
+  b.x = Math.max(0, b.x); b.y = Math.max(0, b.y);
+  b.w = Math.min(b.w, STAGE_W - b.x); b.h = Math.min(b.h, STAGE_H - b.y);
+}
+
+// edges to snap to: the screen's edges and middle, and every other box that's on
+function targets(skip) {
+  const xs = [0, STAGE_W / 2, STAGE_W], ys = [0, STAGE_H / 2, STAGE_H];
+  for (const [n] of names()) {
+    const b = lay()[n];
+    if (n === skip || !b.show) continue;
+    xs.push(b.x, b.x + b.w, b.x + b.w / 2); ys.push(b.y, b.y + b.h, b.y + b.h / 2);
+  }
+  return { xs, ys };
+}
+// the smallest shift (within SNAP) that puts one of `mine` on one of `theirs`
+function nearest(mine, theirs) {
+  let best = null;
+  for (const m of mine) for (const t of theirs) {
+    const d = t - m;
+    if (Math.abs(d) <= SNAP / Math.max(editK, 0.1) && (best === null || Math.abs(d) < Math.abs(best.d))) best = { d, at: t };
+  }
+  return best;
+}
+function guides(gx, gy) {
+  const ed = $("edit");
+  ed.querySelectorAll(".guide").forEach(g => g.remove());
+  if (gx !== null) ed.insertAdjacentHTML("beforeend", `<div class="guide v" style="left:${gx}px"></div>`);
+  if (gy !== null) ed.insertAdjacentHTML("beforeend", `<div class="guide hz" style="top:${gy}px"></div>`);
+}
+
+let drag = null;
+$("edit").addEventListener("pointerdown", ev => {
+  const box = ev.target.closest(".ebox"); if (!box) { select(null); return; }
+  const n = box.dataset.n;
+  if (n !== selected) select(n);
+  const b = lay()[n];
+  drag = { n, h: ev.target.dataset.h || null, x0: ev.clientX, y0: ev.clientY, start: { ...b } };
+  $("edit").setPointerCapture(ev.pointerId);
+  ev.preventDefault();
+});
+$("edit").addEventListener("pointermove", ev => {
+  if (!drag) return;
+  const b = lay()[drag.n], s0 = drag.start;
+  const dx = (ev.clientX - drag.x0) / editK, dy = (ev.clientY - drag.y0) / editK;
+  const snap = !ev.altKey, t = snap ? targets(drag.n) : null;
+  let gx = null, gy = null;
+  if (!drag.h) {                                         // move
+    b.x = Math.round(s0.x + dx); b.y = Math.round(s0.y + dy);
+    if (snap) {
+      const sx = nearest([b.x, b.x + b.w, b.x + b.w / 2], t.xs), sy = nearest([b.y, b.y + b.h, b.y + b.h / 2], t.ys);
+      if (sx) { b.x = Math.round(b.x + sx.d); gx = sx.at; }
+      if (sy) { b.y = Math.round(b.y + sy.d); gy = sy.at; }
+    }
+    clamp(b, true);
+  } else {                                               // resize from a handle
+    const h = drag.h;
+    let L = s0.x, T = s0.y, R = s0.x + s0.w, B = s0.y + s0.h;
+    if (h.includes("w")) L += dx; if (h.includes("e")) R += dx;
+    if (h.includes("n")) T += dy; if (h.includes("s")) B += dy;
+    if (snap) {
+      if (h.includes("w")) { const s = nearest([L], t.xs); if (s) { L += s.d; gx = s.at; } }
+      if (h.includes("e")) { const s = nearest([R], t.xs); if (s) { R += s.d; gx = s.at; } }
+      if (h.includes("n")) { const s = nearest([T], t.ys); if (s) { T += s.d; gy = s.at; } }
+      if (h.includes("s")) { const s = nearest([B], t.ys); if (s) { B += s.d; gy = s.at; } }
+    }
+    if (ev.shiftKey && h.length === 2) {                 // keep the shape: width leads
+      const ratio = s0.h / s0.w, hh = (R - L) * ratio;
+      if (h.includes("n")) T = B - hh; else B = T + hh;
+      gy = null;
+    }
+    if (R - L < MIN) { if (h.includes("w")) L = R - MIN; else R = L + MIN; }
+    if (B - T < MIN) { if (h.includes("n")) T = B - MIN; else B = T + MIN; }
+    Object.assign(b, { x: Math.round(L), y: Math.round(T), w: Math.round(R - L), h: Math.round(B - T) });
+    clamp(b, false);
+  }
+  const el = $("edit").querySelector(`.ebox[data-n="${drag.n}"]`);
+  Object.assign(el.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px" });
+  guides(gx, gy);
+  showFields();
+  refreshLive();
+});
+$("edit").addEventListener("pointerup", () => { if (!drag) return; drag = null; guides(null, null); changed(); });
+
+addEventListener("keydown", ev => {
+  if (!selected || !$("editOn").checked || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const step = ev.shiftKey ? 10 : 1, b = lay()[selected];
+  const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[ev.key];
+  if (!d) return;
+  ev.preventDefault();
+  b.x += d[0]; b.y += d[1]; clamp(b, true); changed();
+});
+
+function layMsg(text) { $("layMsg").textContent = text; }
+async function saveLayout() {
+  const r = await fetch("/api/live/settings", { method: "POST", headers: { "X-Live": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ layout: { [scene()]: lay() } }) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok || data.ok === false) throw new Error(data.error || `HTTP ${r.status}`);
+  const real = await fetch("/live/state").then(r => r.json());
+  saved = JSON.stringify(real.settings.layout);
+  settings.layout[scene()] = JSON.parse(JSON.stringify(real.settings.layout[scene()]));
+  changed();
+}
+$("laySave").onclick = async () => {
+  try { await saveLayout(); layMsg(`Saved: the stream uses this ${scene() === "battle" ? "in-battle" : "between-battles"} layout now.`); }
+  catch (e) { layMsg(`Couldn't save: ${e.message}`); }
+};
+$("layUndo").onclick = () => { settings.layout[scene()] = JSON.parse(saved)[scene()]; layMsg("Back to the saved layout."); changed(); };
+$("layReset").onclick = () => {
+  if (!defaults) return;
+  settings.layout[scene()] = JSON.parse(JSON.stringify(defaults[scene()]));
+  layMsg("Defaults shown. Use on stream to keep them."); changed();
+};
+$("layObs").onclick = async () => {
+  try {
+    await saveLayout();
+    layMsg("Asking OBS…");
+    const r = await fetch("/api/live/obs_layout", { method: "POST", headers: { "X-Live": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({ scene: scene() }) });
+    const data = await r.json().catch(() => ({}));
+    layMsg(r.ok && data.ok !== false ? data.message : `OBS: ${data.error || r.status}`);
+  } catch (e) { layMsg(`Couldn't save: ${e.message}`); }
+};
+
+// the look: tried here straight away, saved with "Use this look on stream"
+let savedLook = "";
+function look() { return settings.look = { ...StreamLook.DEFAULT, ...(settings.look || {}) }; }
+function showLook() {
+  mark("lookStyle", look().style); mark("lookBg", look().backdrop); $("lookFont").value = look().font;
+  $("lookMsg").textContent = JSON.stringify(look()) === savedLook ? "This is the look on stream now."
+    : "Not saved: only this preview shows it.";
+}
+function setLook(key, value) { look()[key] = value; showLook(); refreshLive(); }
+function setupLook() {
+  $("lookFont").innerHTML = Object.entries(StreamLook.FONTS).map(([id, f]) => `<option value="${id}">${f.name}</option>`).join("");
+  savedLook = JSON.stringify(look());
+  $("lookStyle").onclick = ev => ev.target.dataset.v && setLook("style", ev.target.dataset.v);
+  $("lookBg").onclick = ev => ev.target.dataset.v && setLook("backdrop", ev.target.dataset.v);
+  $("lookFont").onchange = () => setLook("font", $("lookFont").value);
+  $("lookSave").onclick = async () => {
+    const r = await fetch("/api/live/settings", { method: "POST", headers: { "X-Live": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({ look: look() }) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || data.ok === false) { $("lookMsg").textContent = `Couldn't save: ${data.error || r.status}`; return; }
+    savedLook = JSON.stringify(look()); showLook();
+  };
+  showLook();
+}
 
 (async () => {
   // start from the overlay settings the stream uses now
   const real = await fetch("/live/state").then(r => r.json()).catch(() => null);
   if (real && real.settings) {
     settings = JSON.parse(JSON.stringify(real.settings));
+    saved = JSON.stringify(settings.layout);
+    defaults = real.layout_defaults;
     ui.hud = settings.hud || ui.hud;
     mark("hud", ui.hud);
+    setupLook();
   }
   const list = await fetch("/preview/scenarios").then(r => r.json());
   $("scenario").innerHTML = list.map(s => `<option value="${s.id}">${s.name}</option>`).join("");

@@ -120,10 +120,12 @@ class Sandbox:
 
     def live_state(self, settings: dict | None = None) -> dict:
         from .app import DEFAULT_SETTINGS, mode_list
+        from .layout import DEFAULT_LAYOUT
         return {**self.session.snapshot(), "settings": settings or DEFAULT_SETTINGS,
                 "content": self.content.summary(), "modes": mode_list(self.content),
                 "selector": {"status": "ready", "error": None}, "notices": [], "save_error": None,
-                "hotkeys": {}, "headless": True, "stage": list(STAGE), "preview": True}
+                "hotkeys": {}, "headless": True, "stage": list(STAGE), "preview": True,
+                "layout_defaults": DEFAULT_LAYOUT}
 
     def states(self) -> dict:
         return {"live": self.live_state(), "chaos": self.ctrl.state(), "selector": self.selector_state()}

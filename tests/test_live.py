@@ -3,7 +3,6 @@ No hooks, no network beyond localhost, temp data folders."""
 
 from __future__ import annotations
 
-import copy
 import json
 import shutil
 import threading
@@ -15,7 +14,7 @@ import urllib.request
 import pytest
 
 from chaos.config import load_profile
-from live.app import DEFAULT_SETTINGS, LIVE_HOTKEYS, LiveApp, clean_settings, live_hotkeys
+from live.app import LIVE_HOTKEYS, LiveApp, live_hotkeys
 from live.content import CONTENT_DIR, POOLS, ContentError, chaos_effect_info, load_content
 from live.feed import Feed
 from live.server import start_server
@@ -214,34 +213,35 @@ def test_app_rejects_bad_commands(make_app):
 
 def test_app_settings_are_checked_and_saved(make_app):
     app = make_app()
-    drive(app, "settings", {"widget": {"x": 100, "y": 50, "scale": 1.2}, "hud": "flat"})
-    assert app.settings["widget"] == {"x": 100, "y": 50, "scale": 1.2}
-    assert json.loads(app.store.settings_path.read_text())["hud"] == "flat"
+    drive(app, "settings", {"layout": {"battle": {"widget": {"x": 100, "y": 50}}}, "hud": "flat"})
+    assert app.settings["layout"]["battle"]["widget"]["x"] == 100
+    saved = json.loads(app.store.settings_path.read_text())
+    assert saved["hud"] == "flat" and saved["layout"]["battle"]["widget"]["y"] == 50
+    assert app.state()["settings"]["layout"]["between"]["framed"] is True
     with pytest.raises(ValueError):
         drive(app, "settings", {"hud": "neon"})
+    with pytest.raises(ValueError):
+        drive(app, "settings", {"widget": {"x": 1}})          # the old shape is refused
 
 
-def test_between_battles_panel_positions_are_checked_merged_and_saved():
-    pristine = copy.deepcopy(DEFAULT_SETTINGS)
-    out = clean_settings({"layout": {"intermission": {"panel": {"x": 2000, "y": 300}}}}, DEFAULT_SETTINGS)
-    assert out["layout"]["intermission"]["panel"] == {"x": 2000, "y": 300, "scale": 1.0}
-    assert out["layout"]["intermission"]["info"] == DEFAULT_SETTINGS["layout"]["intermission"]["info"]
-    assert DEFAULT_SETTINGS == pristine                       # the defaults are never changed in place
-    # an older settings file has no layout: every slot gets its default
-    old = clean_settings({}, {"widget": {"x": 5, "y": 5, "scale": 1.0}, "hud": "flat"})
-    assert old["layout"] == DEFAULT_SETTINGS["layout"] and old["widget"]["x"] == 5
-    for bad in ({"layout": {"battle": {}}}, {"layout": {"intermission": {"chat": {"x": 1}}}},
-                {"layout": {"intermission": {"info": {"x": 99999}}}}, {"layout": "left"}):
-        with pytest.raises(ValueError):
-            clean_settings(bad, DEFAULT_SETTINGS)
-
-
-def test_panel_positions_are_saved_with_the_settings(make_app):
+def test_bottom_bar_text_is_checked(make_app):
     app = make_app()
-    drive(app, "settings", {"layout": {"intermission": {"info": {"x": 60, "y": 900, "scale": 0.8}}}})
-    saved = json.loads(app.store.settings_path.read_text())
-    assert saved["layout"]["intermission"]["info"] == {"x": 60, "y": 900, "scale": 0.8}
-    assert app.state()["settings"]["layout"]["intermission"]["panel"]["x"] == 1880
+    assert app.settings["topic"] == {"mode": "activity", "text": ""}
+    drive(app, "settings", {"topic": {"mode": "text", "text": "  Ranked\n grind "}})
+    assert app.settings["topic"] == {"mode": "text", "text": "Ranked grind"}
+    for bad in ({"mode": "ticker"}, {"text": "x" * 61}, {"colour": 1}, "Ranked"):
+        with pytest.raises(ValueError):
+            drive(app, "settings", {"topic": bad})
+
+
+def test_look_is_checked_and_merged(make_app):
+    app = make_app()
+    assert app.settings["look"] == {"style": "flat", "font": "fredoka", "backdrop": "slate"}
+    drive(app, "settings", {"look": {"font": "nunito"}})
+    assert app.settings["look"] == {"style": "flat", "font": "nunito", "backdrop": "slate"}
+    for bad in ({"font": "comic"}, {"colour": "red"}, "soft"):
+        with pytest.raises(ValueError):
+            drive(app, "settings", {"look": bad})
 
 
 def test_selector_that_exits_does_not_take_the_app_down(make_app):

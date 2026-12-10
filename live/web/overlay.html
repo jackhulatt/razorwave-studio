@@ -7,14 +7,15 @@
 <link rel="stylesheet" href="/flat.css">
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/live/web/widget.css">
+<link rel="stylesheet" href="/live/web/layout.css">
+<link rel="stylesheet" href="/live/web/look.css">
+<script src="/live/web/look.js"></script>
 <style>
   html, body { margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: transparent; }
   /* Drawn at 2560x1440 (Jack's stream canvas) and scaled to the browser source. */
   #stage { position: absolute; left: 0; top: 0; width: 2560px; height: 1440px; transform-origin: 0 0; }
   #stage > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0;
     background: transparent; pointer-events: none; }
-  body.moving #widget { cursor: grab; outline: 3px dashed var(--accent); outline-offset: 8px; }
-  body.moving #widget.dragging { cursor: grabbing; }
 </style>
 </head>
 <body>
@@ -22,10 +23,14 @@
   <!-- the chaos HUD (effects, reel, votes) and the ship banner, unchanged, on the same feed -->
   <iframe id="chaos" src="/chaos/overlay" title="chaos HUD"></iframe>
   <iframe id="banner" src="/banner?pos=tr" title="ship banner"></iframe>
+  <!-- where things sit comes from the layout (live/layout.py), arranged in /preview -->
+  <div id="cam" class="lay lay-cam"></div>
+  <div id="chat" class="lay lay-chat"></div>
+  <div id="alert" class="lay lay-alert"></div>
   <div id="widget" class="widget hidden"></div>
 </div>
 <script src="/live/web/widget.js"></script>
-<script src="/live/web/drag.js"></script>
+<script src="/live/web/layout.js"></script>
 <script>
 const stage = document.getElementById("stage");
 const widget = document.getElementById("widget");
@@ -44,24 +49,19 @@ LiveBus.on((kind, m, data) => {
   else if (kind === "ui") draw();
 });
 
+const WIDGET_WIDTH = 430;            // the widget's own width at scale 1 (same as live/layout.py)
+
 function draw() {
   if (!live) return;
   const s = live.settings || {};
-  const w = s.widget || { x: 24, y: 24, scale: 1 };
-  if (!LiveDrag.dragging(widget)) {
-    widget.style.left = w.x + "px";
-    widget.style.top = w.y + "px";
-  }
-  widget.style.transform = `scale(${w.scale || 1})`;
+  StreamLook.apply(live);
+  const lay = StreamLayout.scene(live, "battle");
+  StreamLayout.scaled(widget, lay.widget, WIDGET_WIDTH);
   Widget.render(widget, live, s.hud || "flat");
-  document.body.classList.toggle("moving", LiveDrag.enabled());
+  StreamLayout.cam(document.getElementById("cam"), lay.cam);
+  StreamLayout.chat(document.getElementById("chat"), lay.chat, lay.chat && lay.chat.w >= 600);
+  StreamLayout.alert(document.getElementById("alert"), lay.alert);
 }
-
-// Moving the widget: only in /preview with "Move widget and panels" on. Preview keeps the spot until saved.
-LiveDrag.attach(widget, stage, (x, y) => {
-  const scale = ((live.settings || {}).widget || {}).scale || 1;
-  LiveBus.post("live", "settings", { widget: { x, y, scale } }).catch(e => console.warn(e.message));
-});
 </script>
 </body>
 </html>

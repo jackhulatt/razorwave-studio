@@ -5,34 +5,38 @@
 <title>Intermission</title>
 <script src="/live/web/bus.js"></script>
 <link rel="stylesheet" href="/flat.css">
+<link rel="stylesheet" href="/live/web/layout.css">
+<link rel="stylesheet" href="/live/web/look.css">
+<script src="/live/web/look.js"></script>
 <style>
-  /* Between battles: two flat panels over the port (game capture underneath in OBS). Transparent page,
-     no dimming. Facts only (rule 2b): nothing is drawn for what hasn't happened yet. */
+  /* Between battles: flat cards over the port (game capture underneath in OBS), placed from the layout
+     (live/layout.py). Framed: the page is a plain background with a hole where OBS puts the shrunk game.
+     Facts only (rule 2b): nothing is drawn for what hasn't happened yet. */
   html, body { margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: transparent; }
   #stage { position: absolute; left: 0; top: 0; width: 2560px; height: 1440px; transform-origin: 0 0;
     background: transparent; color: var(--ink); font-family: var(--sans); }
-  #stage > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent;
-    pointer-events: none; }
+  #stage > iframe { position: absolute; left: 0; top: 0; width: 2560px; height: 1440px; border: 0;
+    background: transparent; pointer-events: none; }
+  /* the framed port: the box-shadow paints the background everywhere except the game */
+  #game { box-shadow: 0 0 0 4000px var(--backdrop, var(--paper)); outline: var(--border) solid var(--ink); }
 
   .pnl { position: absolute; transform-origin: 0 0; background: var(--white);
     border: var(--border) solid var(--ink); box-shadow: var(--shadow); }
   .pnl[hidden], #info [hidden] { display: none; }
-  body.moving .pnl { cursor: grab; outline: 3px dashed var(--accent); outline-offset: 8px; }
-  body.moving .pnl.dragging { cursor: grabbing; }
 
   /* sized for a 2560 canvas that viewers often watch at 1080p or smaller: text 30px and up */
   #info { width: 560px; padding: 32px 36px 0; }
   #info .flat-kicker { font-size: 32px; }
-  #info h1 { font: 400 96px/0.92 var(--display); margin: 10px 0 24px; text-transform: uppercase; }
+  #info h1 { font: var(--display-weight, 400) 96px/var(--display-lh, 0.92) var(--display); margin: 10px 0 24px; text-transform: var(--display-case, uppercase); }
   #info .flat-label { font-size: 30px; margin: 0 0 10px; display: block; }
-  .ship { font: 400 64px/0.95 var(--display); text-transform: uppercase; overflow-wrap: anywhere; }
+  .ship { font: var(--display-weight, 400) 64px/var(--display-lh, 0.95) var(--display); text-transform: var(--display-case, uppercase); overflow-wrap: anywhere; }
   .ship small { display: block; font: 700 30px/1.2 var(--sans); color: var(--ink-soft); margin-top: 10px;
     text-transform: none; }
   #next { padding: 24px 0 28px; border-top: var(--rule) solid var(--ink); }
   .score { display: flex; margin: 0 -36px; border-top: var(--border) solid var(--ink); }
   .score div { flex: 1; padding: 18px 0 16px; text-align: center; border-left: var(--rule) solid var(--ink); }
   .score div:first-child { border-left: 0; }
-  .score b { display: block; font: 400 88px/1 var(--display); }
+  .score b { display: block; font: var(--display-weight, 400) 88px/var(--display-lh, 1) var(--display); }
   .score span { font: 800 30px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); }
   #info > :last-child:not(.score) { margin-bottom: 32px; }
 
@@ -44,7 +48,7 @@
   .more + .row, .row:first-child { border-top: 0; }
   .row .n { font: 800 30px/1 var(--sans); color: var(--ink-soft); text-align: center; }
   .row .res { align-self: stretch; display: flex; align-items: center; padding: 0 18px;
-    font: 400 46px/1 var(--display); text-transform: uppercase; border-left: var(--rule) solid var(--ink);
+    font: var(--display-weight, 400) 46px/var(--display-lh, 1) var(--display); text-transform: var(--display-case, uppercase); border-left: var(--rule) solid var(--ink);
     border-right: var(--rule) solid var(--ink); }
   .row.win .res { background: var(--win); } .row.loss .res { background: var(--loss); } .row.draw .res { background: var(--draw); }
   .row .sh { padding: 10px 18px; font: 800 32px/1.1 var(--sans); min-width: 0; overflow: hidden;
@@ -53,10 +57,31 @@
   .row.now { background: var(--ink); color: var(--white); }
   .row.now .n { color: var(--accent); }
   .row.now .res { font-size: 36px; border-color: var(--white); }
+
+  /* the topic strip under the framed game: where the game is, the next ship, the results so far.
+     Text sizes follow the strip's height (--th, set from the layout) so it reads on a phone */
+  #topic { --u: calc(var(--th, 180) * 1px / 180); display: flex; align-items: stretch; background: var(--white); border: var(--border) solid var(--ink);
+    box-shadow: var(--shadow); overflow: hidden; }
+  #topic > div { display: flex; flex-direction: column; justify-content: center; padding: 0 calc(var(--u) * 36); min-width: 0;
+    border-left: var(--rule) solid var(--ink); }
+  #topic > div:first-child { border-left: 0; }
+  #topic .flat-kicker { font-size: calc(var(--u) * 28); white-space: nowrap; }
+  #topic .big { font: var(--display-weight, 400) calc(var(--u) * 72)/var(--display-lh, 1) var(--display); text-transform: var(--display-case, uppercase); white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; margin-top: calc(var(--u) * 8); }
+  #topic .big small { font: 700 calc(var(--u) * 30)/1 var(--sans); text-transform: none; color: var(--ink-soft); margin-left: 14px; }
+  #tResults { flex: 1 0 auto; }
+  #topic.own #tNext, #topic.own #tResults, #topic.own #tKicker { display: none; }
+  #topic.own #tWhere { flex: 1; }
+  #topic.own .big { font-size: calc(var(--u) * 84); white-space: normal; }
+  .boxes { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 8); margin-top: calc(var(--u) * 12); }
+  .boxes span { width: calc(var(--u) * 54); height: calc(var(--u) * 54); box-sizing: border-box; border: var(--rule) solid var(--ink);
+    display: grid; place-items: center; font: 900 calc(var(--u) * 26)/1 var(--sans); }
+  .boxes .win { background: var(--win); } .boxes .loss { background: var(--loss); } .boxes .draw { background: var(--draw); }
 </style>
 </head>
 <body>
 <div id="stage">
+  <div id="game" class="lay"></div>
   <div class="pnl" id="info">
     <div class="flat-kicker" id="kicker"></div>
     <h1 id="title">Free play</h1>
@@ -64,11 +89,19 @@
     <div class="score" id="score"></div>
   </div>
   <div class="pnl" id="panel" hidden></div>
-  <!-- ship spin and ship card (selector), on the same feed -->
-  <iframe src="/spin" title="ship spin"></iframe>
-  <iframe src="/card" title="ship card"></iframe>
+  <div id="topic" class="lay">
+    <div id="tWhere"><div class="flat-kicker" id="tKicker"></div><div class="big" id="tMode"></div></div>
+    <div id="tNext"><div class="flat-kicker">Next ship</div><div class="big" id="tShip"></div></div>
+    <div id="tResults"><div class="flat-kicker" id="tScore"></div><div class="boxes" id="tBoxes"></div></div>
+  </div>
+  <div id="cam" class="lay lay-cam"></div>
+  <div id="chat" class="lay lay-chat"></div>
+  <!-- ship spin and ship card (selector), on the same feed, moved into their boxes -->
+  <iframe id="spin" src="/spin" title="ship spin"></iframe>
+  <iframe id="card" src="/card" title="ship card"></iframe>
+  <div id="alert" class="lay lay-alert"></div>
 </div>
-<script src="/live/web/drag.js"></script>
+<script src="/live/web/layout.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const stage = $("stage");
@@ -81,9 +114,10 @@ addEventListener("resize", fit); fit();
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WORD = { win: "Win", loss: "Loss", draw: "Draw" };
 const CLASS = { DD: "destroyer", CA: "cruiser", CL: "cruiser", BB: "battleship", CV: "carrier", SS: "submarine" };
-const SLOTS = ["info", "panel"];
-// placeholders in the side margins until Jack drags them over his port (same as DEFAULT_SETTINGS)
-const DEFAULT_LAYOUT = { info: { x: 40, y: 200, scale: 1 }, panel: { x: 1880, y: 200, scale: 1 } };
+// each card's own width at scale 1 (same as live/layout.py), and where the selector pages draw
+// theirs on their own 2560x1440 page: the card top right (card.html), the spin top centre (spin.html)
+const NATURAL = { info: 560, panel: 640 };
+const CARD_RECT = [1880, 150, 620], SPIN_RECT = [870, 120, 820];
 const PANELS = {};          // mode kind -> fills #panel (see draw). Bingo adds PANELS.bingo (its board)
 
 let live = null, sel = null;
@@ -103,19 +137,9 @@ function shipLine(sh) {
   return `${esc(sh.name)}${bits.length ? `<small>${bits.join("<br>")}</small>` : ""}`;
 }
 
-function place() {
-  const lay = ((live.settings || {}).layout || {}).intermission || {};
-  for (const slot of SLOTS) {
-    const el = $(slot), p = { ...DEFAULT_LAYOUT[slot], ...(lay[slot] || {}) };
-    if (!LiveDrag.dragging(el)) { el.style.left = p.x + "px"; el.style.top = p.y + "px"; }
-    el.style.transform = `scale(${p.scale || 1})`;
-  }
-  document.body.classList.toggle("moving", LiveDrag.enabled());
-}
-
 function draw() {
   if (!live) return;
-  place();
+  StreamLook.apply(live);
   const done = live.battles || [], limit = live.battle_limit || 0, s = live.summary || {};
   const finished = live.phase === "finished";
   // facts only: where the game is, what's next, the score. No commentary (Jack, 9 Dec)
@@ -135,11 +159,48 @@ function draw() {
   const kind = (live.mode_state || {}).kind;
   (PANELS[kind] || battlesPanel)($("panel"), done);
 
-  // Between battles (dashboard): Panels / Ship selector only / Nothing
-  const show = live.between || "panels";
-  if (show !== "panels") { $("info").hidden = true; $("panel").hidden = true; }
-  else $("info").hidden = false;
-  document.querySelectorAll("#stage > iframe").forEach(f => { f.style.display = show === "nothing" ? "none" : ""; });
+  topic(done, limit, s, finished, locked);
+  place();
+}
+
+// Jack's own bottom-bar text (dashboard), or "" for the current activity
+function ownText() {
+  const t = (live.settings || {}).topic || {};
+  return t.mode === "text" ? (t.text || "").trim() : "";
+}
+
+// where everything goes. Between battles (dashboard) still decides what's on: Panels / Ship selector
+// only / Nothing; the layout says where, and which boxes Jack switched off
+function place() {
+  const lay = StreamLayout.scene(live, "between"), show = live.between || "panels";
+  const facts = show === "panels", ships = show !== "nothing";
+  const off = (box, on) => box && { ...box, show: box.show && on };
+  StreamLayout.filled($("game"), off(lay.game, !!lay.framed));
+  StreamLayout.scaled($("info"), off(lay.info, facts), NATURAL.info);
+  StreamLayout.scaled($("panel"), off(lay.panel, facts), NATURAL.panel);   // [hidden] still wins when empty
+  StreamLayout.filled($("topic"), off(lay.topic, facts || (show !== "nothing" && !!ownText())));
+  if (lay.topic) $("topic").style.setProperty("--th", Math.min(lay.topic.h * 0.75, lay.topic.w / 8));
+  StreamLayout.framed($("card"), off(lay.card, ships), CARD_RECT);
+  StreamLayout.framed($("spin"), off(lay.spin, ships), SPIN_RECT);
+  StreamLayout.cam($("cam"), lay.cam);
+  StreamLayout.chat($("chat"), lay.chat, lay.chat && lay.chat.w >= 540);
+  StreamLayout.alert($("alert"), lay.alert);
+}
+
+function topic(done, limit, s, finished, locked) {
+  const played = done.length, own = ownText();
+  $("topic").classList.toggle("own", !!own);
+  if (own) { $("tKicker").textContent = ""; $("tMode").textContent = own; return; }
+  $("tKicker").textContent = finished ? "Final score" : limit ? `Battle ${Math.min(live.battle_no || 1, limit)} of ${limit}`
+    : played ? `${played} played` : "Starting";
+  $("tMode").textContent = live.mode_name || "Free play";
+  $("tNext").style.display = finished || !locked || (live.ships || {}).rule === "pick" ? "none" : "";
+  $("tShip").innerHTML = locked ? `${esc(locked.name)}${locked.tier_roman ? `<small>Tier ${esc(locked.tier_roman)}</small>` : ""}` : "";
+  $("tResults").style.display = played ? "" : "none";
+  $("tScore").textContent = [["wins", "won"], ["losses", "lost"], ["draws", "drawn"]]
+    .filter(([k]) => s[k]).map(([k, w]) => `${s[k]} ${w}`).join(" · ");
+  const last = done.slice(-12);
+  $("tBoxes").innerHTML = last.map(b => `<span class="${b.outcome || ""}">${b.n}</span>`).join("");
 }
 
 function battlesPanel(el, done) {
@@ -156,14 +217,6 @@ function battlesPanel(el, done) {
           <div class="sh">${now.ship ? esc(now.ship.name) : ""}</div></div>`).join("");
 }
 
-// moving the panels: only in /preview with "Move widget and panels" on
-for (const slot of SLOTS) {
-  LiveDrag.attach($(slot), stage, (x, y) => {
-    const cur = (((live.settings || {}).layout || {}).intermission || {})[slot] || DEFAULT_LAYOUT[slot];
-    LiveBus.post("live", "settings", { layout: { intermission: { [slot]: { x, y, scale: cur.scale || 1 } } } })
-      .catch(e => console.warn(e.message));
-  });
-}
 </script>
 </body>
 </html>

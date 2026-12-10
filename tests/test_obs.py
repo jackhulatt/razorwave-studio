@@ -24,6 +24,10 @@ class FakeObs:
         self.current = "Port"
         self.switched: list[str] = []
         self.connections = 0
+        self.sources = {"Port": {"Camera": 1, "Game": 2}, "Battle": {"Camera": 3}}
+        self.transforms: dict[int, dict] = {}
+        self.enabled: dict[int, bool] = {}
+        self.canvas = 1920                             # OBS canvas narrower than our 2560 stage
         self.server = serve(self._handle, "127.0.0.1", 0)
         self.port = self.server.socket.getsockname()[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -57,6 +61,16 @@ class FakeObs:
                 data = {"currentProgramSceneName": self.current,
                         "scenes": [{"sceneName": s, "sceneIndex": n - 1 - i}
                                    for i, s in enumerate(self.scenes)]}
+            elif d["requestType"] == "GetVideoSettings":
+                data = {"baseWidth": self.canvas, "baseHeight": self.canvas * 9 // 16}
+            elif d["requestType"] == "GetSceneItemId":
+                rq = d["requestData"]
+                sid = self.sources.get(rq["sceneName"], {}).get(rq["sourceName"])
+                ok, data = sid is not None, {"sceneItemId": sid}
+            elif d["requestType"] == "SetSceneItemTransform":
+                self.transforms[d["requestData"]["sceneItemId"]] = d["requestData"]["sceneItemTransform"]
+            elif d["requestType"] == "SetSceneItemEnabled":
+                self.enabled[d["requestData"]["sceneItemId"]] = d["requestData"]["sceneItemEnabled"]
             status = {"result": ok, "code": 100 if ok else 600}
             if not ok:
                 status["comment"] = "No source was found by the name of `x`."
@@ -160,3 +174,21 @@ def test_obs_settings_are_checked():
     for bad in ({"obs": {"port": 0}}, {"obs": {"host": "ws://x"}}, {"obs": {"password": "x"}}, {"obs": []}):
         with pytest.raises(ValueError):
             clean_settings(bad, DEFAULT_SETTINGS)
+
+
+def test_places_sources_scaled_to_the_obs_canvas(obs):
+    sw, _ = switcher(obs)
+    try:
+        placed = sw.place("Port", [
+            {"source": "Camera", "box": [24, 1096, 568, 320], "show": False, "crop": True},
+            {"source": "Game", "box": [616, 24, 1920, 1080], "show": True, "crop": False}])
+        assert placed == ["Camera", "Game"]
+        cam, game = obs.transforms[1], obs.transforms[2]
+        assert (cam["positionX"], cam["boundsWidth"], cam["boundsHeight"]) == (18, 426, 240)
+        assert cam["boundsType"] == "OBS_BOUNDS_SCALE_OUTER" and cam["cropToBounds"] is True
+        assert (game["positionX"], game["positionY"], game["boundsWidth"]) == (462, 18, 1440)
+        assert obs.enabled == {1: False, 2: True}
+        with pytest.raises(ValueError, match="no source called “Webcam”"):
+            sw.place("Battle", [{"source": "Webcam", "box": [0, 0, 100, 100], "show": True, "crop": True}])
+    finally:
+        sw.stop()
