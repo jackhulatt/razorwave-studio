@@ -15,6 +15,8 @@ Jack confirmed the Encounter numbers are right (11 Dec).
 
 **Tested by Jack, 11 Dec 2026 (night of the 10th):** 4 random battles with no F1/F2 (Belfast, Groningen, Prins van Oranje, Jutland). Every one started and ended by itself, OBS switched both ways, the right ship and map each time, and the form was filled in for 3 of 4 with the right result. Groningen failed: the replay was read a second before the game finished writing it (fixed: wait until the file settles, retry; plus "Read again" on the battles table). Still untested: leaving a battle early, a co-op battle.
 
+**M1b step 2c built** (branch `live-m1b-2c`): the replay reader also gives potential damage (damage-stat category 3), assists ("Assisted in destruction", ribbon 54) and captures (ribbons 10 + 11, one number), from the Avatar's `privateVehicleState.ribbons` via nested property updates. Ribbon 5 (destroyed) equals the kills in all six of Jack's replays, which checks the decoder; 54 as the assist ribbon is still to confirm against a results screen. Tonight's numbers view: damage and kills, then spotting and potential, then assists and caps (only when there are some).
+
 **Planned next on this branch:** potential damage, assists ("Assisted in destruction" ribbon) and captures ("Captured" + "Assisted in capture") on the Tonight panel's second line (`11-replays.md` → Step 2c).
 
 **Still to test with Jack:** play a few random battles with no F1/F2: start, end and the form filled in; one battle left early (form waits for win/loss, stats still there); a co-op battle (ignored, note on Settings → Replays).

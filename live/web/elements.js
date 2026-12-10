@@ -129,19 +129,25 @@ const Elements = (() => {
 
   // Tonight's rows take turns (Jack, 11 Dec 2026): the ship with its tier and class and whether
   // Jack survived, then the battle's numbers. The numbers come from the replay (M1b, `battle.replay`:
-  // damage, kills, spotting); until a battle has them its row stays on the ship
+  // damage, kills, spotting, potential, assists, captures); until a battle has them its row stays on the ship
   const STATS_MS = 7000;
   const TONIGHT_ROWS = 2;                               // what fits the 720×288 corner
   const short = v => v >= 1e6 ? `${(v / 1e6).toFixed(1)}m` : v >= 1e4 ? `${Math.round(v / 1e3)}k` : num(v);
   function battleStats(b) {
     const r = b.replay || {};
-    return [[r.damage, "damage"], [r.kills, r.kills === 1 ? "kill" : "kills"], [r.spotting, "spotting"]]
+    const n = (v, one, many) => v === 1 ? one : many;
+    // assists and captures only when there are some: a row of zeros says nothing (step 2c)
+    return [[r.damage, "damage"], [r.kills, n(r.kills, "kill", "kills")], [r.spotting, "spotting"],
+      [r.potential, "potential"], [r.assists || null, n(r.assists, "assist", "assists")],
+      [r.captures || null, n(r.captures, "cap", "caps")]]
       .filter(([v]) => typeof v === "number").map(([v, w]) => `<b>${short(v)}</b> ${w}`);
   }
   // two lines like the ship page (Jack, 11 Dec): damage and kills big, the rest underneath
   function statsCell(bits) {
     const [top, rest] = [bits.slice(0, 2), bits.slice(2)];
-    return `<div class="sh stats"><div class="l1">${top.join("<i>·</i>")}</div>${rest.length ? `<small>${rest.join("<i>·</i>")}</small>` : ""}</div>`;
+    // then spotting and potential; assists and caps on a third line (step 2c: one line didn't fit)
+    const line = bits => bits.length ? `<small>${bits.map(b => `<span>${b}</span>`).join("<i>·</i>")}</small>` : "";
+    return `<div class="sh stats"><div class="l1">${top.join("<i>·</i>")}</div>${line(rest.slice(0, 2))}${line(rest.slice(2))}</div>`;
   }
   function shipSub(sh) {
     if (!sh) return "";
@@ -298,6 +304,13 @@ const Elements = (() => {
           requestAnimationFrame(() => {
             const rows = el.querySelector(".rows");
             while (rows && rows.children.length > 1 && rows.scrollHeight > rows.clientHeight + 1) rows.lastElementChild.remove();
+            // a second line too long for the panel loses items from its end, never cut mid-word
+            for (const small of el.querySelectorAll(".sh.stats small")) {
+              while (small.children.length > 1 && small.scrollWidth > small.clientWidth + 1) {
+                small.lastElementChild.remove();
+                if (small.lastElementChild && small.lastElementChild.tagName === "I") small.lastElementChild.remove();
+              }
+            }
           });
           return;
         }

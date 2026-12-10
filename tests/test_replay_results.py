@@ -29,7 +29,16 @@ DEFS = {
     "entities.xml": ("<root><ClientServerEntities><Avatar/><Vehicle/><BattleLogic/>"
                      "</ClientServerEntities></root>"),
     "entity_defs/alias.xml": "<root><SHIP_ID>INT32</SHIP_ID></root>",
-    "entity_defs/Avatar.def": """<root><ClientMethods>
+    "entity_defs/Avatar.def": """<root><Properties>
+        <teamId><Type>INT8</Type><Flags>OWN_CLIENT</Flags></teamId>
+        <privateVehicleState><Type>FIXED_DICT<Properties>
+          <buffs><Type>UINT8</Type></buffs>
+          <rageMode><Type>UINT8</Type></rageMode>
+          <ribbons><Type>ARRAY<of>FIXED_DICT<Properties>
+            <ribbonId><Type>INT8</Type></ribbonId><count><Type>UINT16</Type></count>
+          </Properties></of><AllowNone>true</AllowNone></Type></ribbons>
+        </Properties><AllowNone>true</AllowNone></Type><Flags>OWN_CLIENT</Flags></privateVehicleState>
+      </Properties><ClientMethods>
         <receiveDamageStat><Arg>BLOB</Arg></receiveDamageStat>
         <receiveVehicleDeath><Arg>SHIP_ID</Arg><Arg>SHIP_ID</Arg><Arg>UINT32</Arg></receiveVehicleDeath>
       </ClientMethods></root>""",
@@ -94,6 +103,22 @@ def call(defs, name, args: bytes) -> bytes:
     return packet(0x08, struct.pack("<III", AVATAR, method_index(defs, name), len(args)) + args)
 
 
+def nested(steps: list[tuple[int, int]], value: bytes, is_slice=False) -> bytes:
+    """A nested property update on the Avatar: `steps` are (value, bits) pairs, most significant first."""
+    bits = "".join(format(v, f"0{n}b") if n else "" for v, n in steps)
+    bits += "0" * (-len(bits) % 8)
+    payload = int(bits, 2).to_bytes(len(bits) // 8, "big") + value if bits else value
+    return packet(0x23, struct.pack("<IBI", AVATAR, int(is_slice), len(payload)) + payload)
+
+
+# privateVehicleState is the Avatar's second client property (1 bit); ribbons its third field (2 bits)
+RIBBONS = [(1, 1), (1, 1), (1, 1), (2, 2)]
+
+
+def ribbon(rid: int, count: int) -> bytes:
+    return struct.pack("<bH", rid, count)
+
+
 def blob(data: bytes) -> bytes:
     return bytes([len(data)]) + data if len(data) < 0xFF else b"\xff" + len(data).to_bytes(3, "little") + data
 
@@ -142,7 +167,26 @@ def test_missing_defs_are_a_plain_error(tmp_path):
 def test_summarise_a_won_battle(defs):
     out = summarise(battle(defs), defs, packets)
     assert out == {"outcome": "win", "survived": True, "damage": 2301, "kills": 1, "spotting": 500,
-                   "finished": True}
+                   "potential": 0, "assists": None, "captures": None, "finished": True}
+
+
+def test_potential_damage_assists_and_captures(defs):
+    data = battle(defs)
+    data += damage_stat(defs, {(1, 3): [4, 9000.0], (32, 3): [2, 1000.0]})
+    data += nested(RIBBONS + [(0, 1), (0, 0), (0, 0)], ribbon(10, 1), is_slice=True)   # captured, at 0
+    data += nested(RIBBONS + [(0, 1), (1, 1), (1, 1)], ribbon(54, 1), is_slice=True)   # assist, at 1
+    data += nested(RIBBONS + [(1, 1), (1, 1), (0, 1), (1, 1)], struct.pack("<H", 2))   # assist count → 2
+    data += nested(RIBBONS + [(0, 1), (2, 2), (2, 2)], ribbon(11, 3), is_slice=True)   # capture assist
+    data += nested([(1, 1), (0, 1)], struct.pack("<b", 1))                               # other property
+    out = summarise(data, defs, packets)
+    assert out["potential"] == 10000 and out["assists"] == 2 and out["captures"] == 4
+
+
+def test_ribbons_with_no_assists_are_zero_and_a_bad_update_is_skipped(defs):
+    data = battle(defs) + nested(RIBBONS + [(0, 1), (0, 0), (0, 0)], ribbon(5, 1), is_slice=True)
+    data += nested(RIBBONS + [(1, 1), (0, 0)], b"")                                     # value cut off
+    out = summarise(data, defs, packets)
+    assert out["assists"] == 0 and out["captures"] == 0
 
 
 def test_summarise_loss_sunk_draw_and_left_early(defs):
@@ -262,14 +306,15 @@ def test_app_fills_the_form_from_the_replay(make_app):  # noqa: F811
     seen = []
     app.read_results = lambda path, defs: seen.append(str(path)) or {
         "outcome": "win", "survived": False, "damage": 61234, "kills": 2, "spotting": 9000,
-        "finished": True, "version": "15.11.0.1"}
+        "potential": 1200000, "assists": 1, "captures": 0, "finished": True, "version": "15.11.0.1"}
     finish_battle(app)
     wait_for_results(app)
     st = app.state()
     assert seen == ["D:\\replays\\x.wowsreplay"] or seen == ["D:/replays/x.wowsreplay"]
     assert st["phase"] == "result"
     assert st["current"]["replay"] == {"outcome": "win", "survived": False, "damage": 61234, "kills": 2,
-                                       "spotting": 9000, "finished": True}
+                                       "spotting": 9000, "potential": 1200000, "assists": 1, "captures": 0,
+                                       "finished": True}
     assert st["current"].get("outcome") is None                 # a suggestion: Jack still saves
     drive(app, "result", {"outcome": "loss", "survived": False})
     b = app.state()["battles"][-1]

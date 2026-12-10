@@ -8,7 +8,7 @@
         load the content files and report any problems
   replay FILE [--results]
         what the app reads from a .wowsreplay or tempArenaInfo.json (ship, map, battle type);
-        --results also reads result, survived, damage, kills and spotting
+        --results also reads result, survived, damage, kills, spotting, potential, assists, captures
 """
 
 from __future__ import annotations
