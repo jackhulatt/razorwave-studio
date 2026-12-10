@@ -70,6 +70,7 @@ iframe.crop[hidden] { display: none; }
 .tonight .row .sh.stats { font-weight: 700; color: var(--ink-soft); }
 .tonight .row .sh.stats b { font-weight: 800; color: var(--ink); }
 .tonight .row .sh.stats i { font-style: normal; margin: 0 12px; }
+.tonight .row .sh.stats small b { font-weight: 800; color: var(--ink-soft); }
 @keyframes row-in { from { opacity: 0; } to { opacity: 1; } }
 .tonight .rows .row:first-child { border-top: 0; }
 

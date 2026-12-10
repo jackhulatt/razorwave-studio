@@ -137,6 +137,11 @@ const Elements = (() => {
     return [[r.damage, "damage"], [r.kills, r.kills === 1 ? "kill" : "kills"], [r.spotting, "spotting"]]
       .filter(([v]) => typeof v === "number").map(([v, w]) => `<b>${short(v)}</b> ${w}`);
   }
+  // two lines like the ship page (Jack, 11 Dec): damage and kills big, the rest underneath
+  function statsCell(bits) {
+    const [top, rest] = [bits.slice(0, 2), bits.slice(2)];
+    return `<div class="sh stats"><div class="l1">${top.join("<i>·</i>")}</div>${rest.length ? `<small>${rest.join("<i>·</i>")}</small>` : ""}</div>`;
+  }
   function shipSub(sh) {
     if (!sh) return "";
     const cls = CLASS[sh.class_short] || "";
@@ -146,7 +151,7 @@ const Elements = (() => {
   function rowsHtml(live, rows, page = 0) {
     return rows.map(({ b, now }) => b
       ? `<div class="row ${b.outcome || ""}"><div class="n">${b.n}</div><div class="res">${WORD[b.outcome] || "—"}</div>
-          ${page && battleStats(b).length ? `<div class="sh stats">${battleStats(b).join("<i>·</i>")}</div>`
+          ${page && battleStats(b).length ? statsCell(battleStats(b))
             : `<div class="sh"><div class="l1">${b.ship ? esc(b.ship.name) : ""}${b.survived === true ? '<span class="flat-tag tag">Survived</span>' : ""}</div>${shipSub(b.ship)}</div>`}</div>`
       : `<div class="row now"><div class="n">${now.n}</div><div class="res">${live.phase === "result" ? "Ended" : "In battle"}</div>
           <div class="sh">${now.ship ? esc(now.ship.name) : ""}</div></div>`).join("");
