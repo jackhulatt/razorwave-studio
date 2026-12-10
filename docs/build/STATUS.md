@@ -17,6 +17,8 @@ Jack confirmed the Encounter numbers are right (11 Dec).
 
 **M1b step 2c built** (branch `live-m1b-2c`): the replay reader also gives potential damage (damage-stat category 3), assists ("Assisted in destruction", ribbon 54) and captures (ribbons 10 + 11, one number), from the Avatar's `privateVehicleState.ribbons` via nested property updates. Ribbon 5 (destroyed) equals the kills in all six of Jack's replays, which checks the decoder; 54 as the assist ribbon is still to confirm against a results screen. Tonight's numbers view: damage and kills, then spotting and potential, then assists and caps (only when there are some).
 
+**Jack confirmed** potential, assists and caps against the game's results screens (11 Dec). **Bottom bar's middle box takes turns** every 9 s: the results boxes, damage and kills tonight, best battle (damage and ship), survived N of M; each only when there is data. If the bar is still cut with no handles (long next ship), its text shrinks, down to 70%.
+
 **Battle widget redone** (same branch): in a battle it shows the battle number, type and map, then the ship large, then tier, class and nation, then tonight's last 8 results as small boxes and the score. No drop shadow. Fits the 430x150 source; checked with a long name and nine results, and with the first battle of the night. Between battles it is unchanged.
 
 **Planned next on this branch:** potential damage, assists ("Assisted in destruction" ribbon) and captures ("Captured" + "Assisted in capture") on the Tonight panel's second line (`11-replays.md` → Step 2c).

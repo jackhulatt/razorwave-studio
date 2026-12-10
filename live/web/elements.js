@@ -112,6 +112,29 @@ const Elements = (() => {
     twitch: ["Twitch", "#9146FF", "M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"],
   };
   const HANDLE_MS = 8000;              // when only one handle fits, they take turns
+  const CENTRE_MS = 9000;              // the bar's results box takes turns with tonight's totals
+
+  // The bottom bar's middle box (Jack, 11 Dec 2026: the results alone get boring, and the corner already
+  // has the battle-by-battle list): the results boxes, then tonight's damage and kills, the best battle
+  // and how often Jack survived. Each page only when there is something true to say
+  function centrePages(done, score) {
+    const pages = [{ k: "res", html: `<div class="flat-kicker">${esc(score)}</div><div class="boxes">${done.slice(-12)
+      .map(b => `<span class="${b.outcome || ""}">${b.n}</span>`).join("")}</div>` }];
+    const read = done.filter(b => b.replay && typeof b.replay.damage === "number");
+    if (read.length) {
+      const dmg = read.reduce((t, b) => t + b.replay.damage, 0), kills = read.reduce((t, b) => t + (b.replay.kills || 0), 0);
+      pages.push({ k: "tot", html: `<div class="flat-kicker">Damage tonight</div><div class="big">${short(dmg)}<small>${kills} ${kills === 1 ? "kill" : "kills"}</small></div>` });
+      if (read.length > 1) {
+        const best = read.reduce((a, b) => b.replay.damage > a.replay.damage ? b : a);
+        pages.push({ k: "best", html: `<div class="flat-kicker">Best battle</div><div class="big">${short(best.replay.damage)}<small>${esc((best.ship || {}).name || `Battle ${best.n}`)}</small></div>` });
+      }
+    }
+    const known = done.filter(b => typeof b.survived === "boolean");
+    if (known.length > 1) {
+      pages.push({ k: "surv", html: `<div class="flat-kicker">Survived</div><div class="big">${known.filter(b => b.survived).length} of ${known.length}</div>` });
+    }
+    return pages;
+  }
   function handleBlocks(live) {
     const t = (live.settings || {}).topic || {};
     return Object.entries(LOGOS).filter(([k]) => (t[k] || "").trim()).map(([k, [name, colour, d]]) =>
@@ -342,7 +365,6 @@ const Elements = (() => {
         const own = ownText(live);
         if (!(facts(live) || (ships(live) && own))) return false;
         el.className = "fill";
-        el.style.setProperty("--th", Math.min(size.h * 0.75, size.w / 8));
         const done = live.battles || [], limit = live.battle_limit || 0, s = live.summary || {};
         const finished = live.phase === "finished", played = done.length, locked = sel && sel.locked;
         const kicker = finished ? "Final score" : limit ? `Battle ${Math.min(live.battle_no || 1, limit)} of ${limit}`
@@ -350,25 +372,32 @@ const Elements = (() => {
         const next = !finished && locked && (live.ships || {}).rule !== "pick";
         const score = [["wins", "won"], ["losses", "lost"], ["draws", "drawn"]]
           .filter(([k]) => s[k]).map(([k, w]) => `${s[k]} ${w}`).join(" · ");
+        const cpages = played ? centrePages(done, score) : [];
+        const centre = cpages[Math.floor(Date.now() / CENTRE_MS) % (cpages.length || 1)] || {};
+        const fresh = cpages.length > 1 && el._ck !== undefined && el._ck !== centre.k ? " fresh" : "";
         const base = `
           <div class="where"><div class="flat-kicker">${esc(own ? (played ? kicker : live.mode_name || "Free play") : kicker)}</div><div class="big">${esc(own || live.mode_name || "Free play")}</div></div>
           ${next ? `<div><div class="flat-kicker">Next ship</div><div class="big">${esc(locked.name)}${locked.tier_roman ? `<small>Tier ${esc(locked.tier_roman)}</small>` : ""}</div></div>` : ""}
-          ${played ? `<div class="results"><div class="flat-kicker">${esc(score)}</div><div class="boxes">${done.slice(-12)
-            .map(b => `<span class="${b.outcome || ""}">${b.n}</span>`).join("")}</div></div>` : ""}`;
+          ${played ? `<div class="results c-${centre.k}${fresh}">${centre.html}</div>` : ""}`;
         // the handles only fill spare room: all of them if they fit, else one at a time taking turns
         // (Jack, 11 Dec 2026), else none, so the rest is never cut
         const handles = handleBlocks(live);
         const turn = handles.length ? Math.floor(Date.now() / HANDLE_MS) % handles.length : 0;
         const key = `${base}|${handles.join("")}|${turn}`;
         if (el._html === key) return;               // nothing changed since the last tick
+        el._ck = centre.k;
         el._html = key;
         const cut = x => x.scrollWidth > x.clientWidth + 1;
         const squashed = bar => cut(bar) || [...bar.children].some(b => [...b.children].some(c => cut(c) || [...c.children].some(cut)));
         const tries = [handles.join(""), handles.length > 1 ? handles[turn].replace('class="stat handle"', 'class="stat handle turn"') : null, ""];
+        const th = Math.min(size.h * 0.75, size.w / 8);
+        el.style.setProperty("--th", th);
         for (const extra of tries.filter(x => x !== null)) {
           el.innerHTML = `<div class="pnl topic">${base}${extra}</div>`;
           if (!extra || !squashed(el.querySelector(".topic"))) break;
         }
+        // still cut with no handles (a long next ship beside the results): shrink the text, down to 70%
+        for (let f = 0.95; f >= 0.7 && squashed(el.querySelector(".topic")); f -= 0.05) el.style.setProperty("--th", th * f);
       },
     },
 
