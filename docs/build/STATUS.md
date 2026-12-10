@@ -3,7 +3,7 @@
 Update this at the end of every working session: date, milestone, what's done, what's left, decisions made (also copy decisions into `10-open-questions.md`), anything Jack needs to do.
 
 ## Handover: start here (11 Dec 2026)
-**Where things are.** M1 is tested on Jack's Windows PC and merged into `main` (`41cbdea`). Branch `live-m1b-replays` has M1b step 1 (below), not yet tested on Windows.
+**Where things are.** M1 is tested on Jack's Windows PC and merged into `main` (`41cbdea`). M1b steps 1 and 2 are tested on Jack's PC (4 random battles, 11 Dec) and merged into `main` (`8239c18`). Next: step 2c (potential, assists, captures) on a new branch; leaving early and co-op still to try on a stream.
 
 **M1b step 1 built** (`11-replays.md` → Step 1): `live/replays/` watches the newest version folder of the replays folder (found automatically: `D:\Games\World_of_Warships\replays` on Jack's PC) once a second, read-only. `tempArenaInfo.json` appearing starts the battle with the ship you're in; the finished `.wowsreplay` (or the arena file gone for 10 s) ends it and opens the result form. Map, battle type and replay file go on the battle; the map shows in the dashboard's battles table. Hotkeys still work; whichever is first wins. Settings → Replays: on/off, folder, which battle types count (Random and Ranked by default). Locked ship ≠ the ship you're in → a dashboard notice. `python -m live replay FILE` shows what's read. Checked on Jack's real folder: auto-detect works, old replays are ignored, his newest replay reads as Smolensk on Faroe.
 
