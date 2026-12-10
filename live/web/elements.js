@@ -131,6 +131,7 @@ const Elements = (() => {
   // Jack survived, then the battle's numbers. The numbers come from the replay (M1b, `battle.replay`:
   // damage, kills, spotting); until a battle has them its row stays on the ship
   const STATS_MS = 7000;
+  const TONIGHT_ROWS = 2;                               // what fits the 720×288 corner
   const short = v => v >= 1e6 ? `${(v / 1e6).toFixed(1)}m` : v >= 1e4 ? `${Math.round(v / 1e3)}k` : num(v);
   function battleStats(b) {
     const r = b.replay || {};
@@ -276,11 +277,24 @@ const Elements = (() => {
         el.style.height = `${size.h}px`;
         if (list.length) {
           const won = list.filter(b => b.outcome === "win").length;
-          const shown = list.slice(-12).reverse();
-          const page = shown.some(b => battleStats(b).length) ? Math.floor(Date.now() / STATS_MS) % 2 : 0;
-          put(el, `<div class="head"><span class="flat-kicker">Tonight · ${list.length} played</span>` +
+          // two battles at a time, newest first: their ships, then their numbers (if the replays
+          // gave any), then the next two (Jack, 11 Dec 2026), round and round
+          const all = list.slice().reverse();
+          const steps = [];
+          for (let i = 0; i < all.length; i += TONIGHT_ROWS) {
+            const pair = all.slice(i, i + TONIGHT_ROWS);
+            steps.push({ pair, page: 0 });
+            if (pair.some(b => battleStats(b).length)) steps.push({ pair, page: 1 });
+          }
+          const step = steps[Math.floor(Date.now() / STATS_MS) % steps.length];
+          const dots = all.length > TONIGHT_ROWS
+            ? `<span class="dots">${Array.from({ length: Math.ceil(all.length / TONIGHT_ROWS) }, (_, k) =>
+              `<i class="${k * TONIGHT_ROWS === all.indexOf(step.pair[0]) ? "on" : ""}"></i>`).join("")}</span>` : "";
+          put(el, `<div class="head"><span class="flat-kicker">Tonight · ${list.length} played</span>${dots}` +
             `<span class="rate">${pct(won, list.length)} won</span></div>` +
-            `<div class="rows">${rowsHtml(live, shown.map(b => ({ b })), page)}</div>`);
+            `<div class="rows">${rowsHtml(live, step.pair.map(b => ({ b })), step.page)}` +
+            // an odd last page keeps its row the usual height
+            `${dots && step.pair.length < TONIGHT_ROWS ? '<div class="row gap"></div>' : ""}</div>`);
           requestAnimationFrame(() => {
             const rows = el.querySelector(".rows");
             while (rows && rows.children.length > 1 && rows.scrollHeight > rows.clientHeight + 1) rows.lastElementChild.remove();
