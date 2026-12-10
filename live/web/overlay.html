@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Live overlay</title>
+<script src="/live/web/bus.js"></script>
+<link rel="stylesheet" href="/flat.css">
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/live/web/widget.css">
+<style>
+  html, body { margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: transparent; }
+  /* Drawn at 2560x1440 (Jack's stream canvas) and scaled to the browser source. */
+  #stage { position: absolute; left: 0; top: 0; width: 2560px; height: 1440px; transform-origin: 0 0; }
+  #stage > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0;
+    background: transparent; pointer-events: none; }
+  body.moving #widget { cursor: grab; outline: 3px dashed var(--accent); outline-offset: 8px; }
+  body.moving #widget.dragging { cursor: grabbing; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <!-- the chaos HUD (effects, reel, votes) and the ship banner, unchanged, on the same feed -->
+  <iframe id="chaos" src="/chaos/overlay" title="chaos HUD"></iframe>
+  <iframe id="banner" src="/banner?pos=tr" title="ship banner"></iframe>
+  <div id="widget" class="widget hidden"></div>
+</div>
+<script src="/live/web/widget.js"></script>
+<script src="/live/web/drag.js"></script>
+<script>
+const stage = document.getElementById("stage");
+const widget = document.getElementById("widget");
+function fit() {
+  const k = Math.min(innerWidth / 2560, innerHeight / 1440);
+  stage.style.transform = `scale(${k})`;
+  stage.dataset.k = k;
+}
+addEventListener("resize", fit);
+fit();
+
+let live = null;
+LiveBus.on((kind, m, data) => {
+  if (kind === "st" && m === "live") { live = data; draw(); }
+  else if (kind === "ev" && m === "live") { Widget.event(data); draw(); }
+  else if (kind === "ui") draw();
+});
+
+function draw() {
+  if (!live) return;
+  const s = live.settings || {};
+  const w = s.widget || { x: 24, y: 24, scale: 1 };
+  if (!LiveDrag.dragging(widget)) {
+    widget.style.left = w.x + "px";
+    widget.style.top = w.y + "px";
+  }
+  widget.style.transform = `scale(${w.scale || 1})`;
+  Widget.render(widget, live, s.hud || "flat");
+  document.body.classList.toggle("moving", LiveDrag.enabled());
+}
+
+// Moving the widget: only in /preview with "Move widget and panels" on. Preview keeps the spot until saved.
+LiveDrag.attach(widget, stage, (x, y) => {
+  const scale = ((live.settings || {}).widget || {}).scale || 1;
+  LiveBus.post("live", "settings", { widget: { x, y, scale } }).catch(e => console.warn(e.message));
+});
+</script>
+</body>
+</html>

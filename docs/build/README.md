@@ -24,6 +24,8 @@ This folder is the complete plan for the next big piece of work in `razorwave-st
 | `08-audience-and-chat-bingo.md` | Chat input, votes, sabotage meter, fallbacks; chat bingo on the VPS |
 | `09-milestones.md` | Build order with acceptance criteria and test plan |
 | `10-open-questions.md` | Decisions still needed from Jack, with proposed defaults |
+| `11-replays.md` | Reading the WoWS replays folder: automatic battle start/end, results and stats (milestone M1b) |
+| `12-stream-layout.md` | Stream overlay layout: facecam frame, chat, alerts, chaos HUD slots and scenes (plan) |
 | `seed/objectives.md` | Starting objective pools (from the paper bingo cards) |
 | `reference/bingo-card.html` | The approved card design as a working HTML/CSS reference |
 | `reference/*.png` | Rendered paper cards (the approved look) |

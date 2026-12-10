@@ -114,7 +114,6 @@
     </div>
     <div class="fields" style="margin-top:10px; grid-template-columns: 1fr 1fr">
       <label>On-screen label<input type="text" id="label" maxlength="40"></label>
-      <label>Card joke line<input type="text" id="joke" maxlength="80"></label>
       <label>Banner challenge (optional)<input type="text" id="challenge" maxlength="60" placeholder="e.g. no zoom"></label>
       <label>Save as preset<span class="row" style="flex-wrap:nowrap"><input type="text" id="saveName" placeholder="name"><button class="small" id="saveBtn">SAVE</button></span></label>
     </div>
@@ -169,7 +168,7 @@ function sendUpdate() {
   editTimer = setTimeout(async () => {
     await post("update", {
       pool: $("pool").value, count: $("count").value || 15, weighting: $("weighting").value,
-      no_repeat: $("no_repeat").checked, label: $("label").value, joke: $("joke").value, challenge: $("challenge").value,
+      no_repeat: $("no_repeat").checked, label: $("label").value, challenge: $("challenge").value,
       filters: { classes: chosen("classes"), kinds: chosen("kinds"), nations: chosen("nations"),
                  tier_min: $("tier_min").value || 1, tier_max: $("tier_max").value || 11,
                  min_battles: $("min_battles").value, max_battles: $("max_battles").value,
@@ -177,7 +176,7 @@ function sendUpdate() {
     editing = false;
   }, 350);
 }
-["pool", "count", "weighting", "tier_min", "tier_max", "min_battles", "max_battles", "label", "joke", "challenge",
+["pool", "count", "weighting", "tier_min", "tier_max", "min_battles", "max_battles", "label", "challenge",
  "no_repeat", "include_test_ships"].forEach(id => {
   $(id).addEventListener("input", () => { editing = true; sendUpdate(); });
 });
@@ -189,7 +188,7 @@ function fillForm(p) {
   $("tier_min").value = f.tier_min; $("tier_max").value = f.tier_max;
   $("min_battles").value = f.min_battles ?? ""; $("max_battles").value = f.max_battles ?? "";
   $("no_repeat").checked = p.no_repeat; $("include_test_ships").checked = f.include_test_ships;
-  $("label").value = p.label; $("joke").value = p.joke; $("challenge").value = p.challenge;
+  $("label").value = p.label; $("challenge").value = p.challenge;
   chips("classes", CLASSES, f.classes, () => { editing = true; sendUpdate(); });
   chips("kinds", KINDS.map(k => [k, k]), f.kinds, () => { editing = true; sendUpdate(); });
   chips("nations", st.nations.map(n => [n, NATIONS[n] || n]), f.nations, () => { editing = true; sendUpdate(); });

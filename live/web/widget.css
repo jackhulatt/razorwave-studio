@@ -1,0 +1,45 @@
+/* The compact mode widget on the in-battle overlay (2560x1440 canvas). Two looks while Jack decides:
+   .hud-flat (printed card, flat.css tokens) and .hud-synthwave (chaos HUD, theme.css tokens). */
+.widget { position: absolute; left: 24px; top: 24px; transform-origin: 0 0; user-select: none;
+  min-width: 380px; padding: 18px 22px 20px; box-sizing: border-box; }
+.widget.hidden { display: none; }
+.widget .w-kicker { font: 900 17px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; }
+.widget .w-title { font: 400 46px/1 var(--display); margin: 8px 0 14px; letter-spacing: .01em;
+  text-transform: uppercase; white-space: nowrap; }
+.widget .w-title small { font-size: 30px; opacity: .6; }
+.widget .w-boxes { display: flex; gap: 0; }
+.widget .w-box { width: 34px; height: 34px; box-sizing: border-box; display: grid; place-items: center;
+  font: 900 15px/1 var(--sans); }
+.widget .w-line { margin-top: 12px; font: 700 18px/1.1 var(--sans); white-space: nowrap; }
+
+/* flat printed card */
+.widget.hud-flat { background: var(--paper); color: var(--ink); border: var(--border) solid var(--ink);
+  box-shadow: var(--shadow); }
+.widget.hud-flat .w-kicker { color: var(--accent); }
+.widget.hud-flat .w-box { border: 3px solid var(--ink); margin-left: -3px; background: var(--white); color: var(--ink); }
+.widget.hud-flat .w-box:first-child { margin-left: 0; }
+.widget.hud-flat .w-box.win { background: var(--win); }
+.widget.hud-flat .w-box.loss { background: var(--loss); }
+.widget.hud-flat .w-box.draw { background: var(--draw); }
+.widget.hud-flat .w-box.now { background: var(--ink); color: var(--white); }
+.widget.hud-flat .w-line { color: var(--ink-soft); }
+
+/* synthwave panel, like the chaos HUD */
+.widget.hud-synthwave { background: linear-gradient(180deg, rgba(21,22,74,.94), rgba(11,12,38,.94));
+  color: #fff; border: 3px solid #000; box-shadow: 7px 7px 0 #000; font-family: var(--sans); }
+.widget.hud-synthwave::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 6px;
+  background: var(--sunset); }
+.widget.hud-synthwave .w-kicker { color: var(--cyan); font-family: var(--headline); font-weight: 400;
+  letter-spacing: .14em; }
+.widget.hud-synthwave .w-title { text-shadow: var(--outline); }
+.widget.hud-synthwave .w-box { border: 2px solid rgba(255,255,255,.35); margin-right: 5px; color: #fff;
+  background: rgba(255,255,255,.06); }
+.widget.hud-synthwave .w-box.win { background: var(--cyan); border-color: var(--cyan); color: #000; }
+.widget.hud-synthwave .w-box.loss { background: var(--magenta); border-color: var(--magenta); color: #000; }
+.widget.hud-synthwave .w-box.draw { background: var(--amber); border-color: var(--amber); color: #000; }
+.widget.hud-synthwave .w-box.now { border-color: #fff; box-shadow: 0 0 0 2px #fff inset; }
+.widget.hud-synthwave .w-line { color: var(--muted); }
+
+/* a result arriving: the box stamps in */
+.widget .w-box.stamp { animation: w-stamp .42s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes w-stamp { 0% { transform: scale(1.9); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }

@@ -1,0 +1,796 @@
+"""The live app: one program for the whole stream (chaos engine + ship selector + game modes).
+
+Built from the existing pieces rather than changing them: the chaos Engine/Controller, the
+SelectorApp (given the shared log and feed), and the battle-loop Session.
+
+Threads:
+- main loop (Tk ``after`` on Windows, a plain loop with ``--headless``): every 50 ms steps the chaos
+  controller, handles queued live commands, saves state when it changed, publishes state
+- HTTP threads: chaos commands go on the chaos controller's own queue; live commands go on this
+  app's queue and wait (with a timeout) for the main loop's answer; selector commands use the
+  selector's own lock
+- selector worker: starts the selector (Wargaming data can take a few seconds) and ticks its spin
+- hook thread (Windows): hotkeys; kill clears instantly there, everything else is queued
+
+Nothing here blocks the main loop: saving is a small atomic write, and a failed save is reported
+on the dashboard instead of stopping anything.
+"""
+
+from __future__ import annotations
+
+import copy
+import os
+import queue
+import random
+import signal
+import sys
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from chaos import settings as chaos_settings
+from chaos.config import Profile, load_calibration, load_profile, resolve_regions
+from chaos.controller import Controller
+from chaos.engine import Engine
+from chaos.eventlog import EventLog
+from chaos.inputs import InputFilter
+from chaos.keys import parse_hotkey
+from chaos.server import PUSHED_EVENTS as CHAOS_PUSHED
+from chaos.triggers import RandomTimer, Wheel
+
+from .content import Content, ContentError, chaos_effect_info, load_content
+from .feed import Feed
+from .modes import MODE_CLASSES
+from .obs import ObsSwitcher
+from .session import BETWEEN, SHIP_RULES, Session, SessionError
+from .store import StateStore
+
+DATA_DIR = Path("data") / "live"
+PORT = 8765
+TICK_SECONDS = 0.05
+REPLY_TIMEOUT = 3.0
+STAGE = (2560, 1440)                   # the overlay canvas (Jack streams at 1440p)
+
+# New hotkeys, next to the chaos ones (Ctrl+Alt+F7-F12) and the selector's (F5, F6).
+LIVE_HOTKEYS = {
+    "battle_start": "ctrl+alt+f1",
+    "battle_end": "ctrl+alt+f2",
+    "mark": "ctrl+alt+f3",
+    "ship_spin": "ctrl+alt+f5",
+    "ship_lock": "ctrl+alt+f6",
+}
+
+SELECTOR_PUSHED = {"ship_spin_start", "ship_spin_result", "ship_locked", "ship_cleared",
+                   "ship_session_reset", "ship_preset", "ship_refresh", "ship_error"}
+
+# Overlay settings (positions and looks), saved in data/live/settings.json.
+DEFAULT_SETTINGS = {
+    "widget": {"x": 24, "y": 24, "scale": 1.0},   # top-left: the ship banner sits top-right
+    "hud": "flat",                                # flat | synthwave (Jack chose flat, 9 Dec)
+    "ticks": "stamp",                             # stamp | fill | cross (decided in preview)
+    "sounds": True,
+    # between battles: flat panels over the port, placed in /preview. The defaults are placeholders in
+    # the side margins until Jack drags them over his own port screenshot. "panel" belongs to the mode.
+    "layout": {"intermission": {"info": {"x": 40, "y": 200, "scale": 1.0},
+                                "panel": {"x": 1880, "y": 200, "scale": 1.0}}},
+    # OBS scene switching (Jack, 9 Dec: bigger facecam between battles). Off until Jack picks the scenes.
+    # The password is OBS_WEBSOCKET_PASSWORD in .env, never here.
+    "obs": {"enabled": False, "host": "localhost", "port": 4455, "battle_scene": "", "between_scene": ""},
+}
+LAYOUT_SLOTS = {"intermission": ("info", "panel")}
+HUD_STYLES = ("synthwave", "flat")
+TICK_STYLES = ("stamp", "fill", "cross")
+
+
+def _clean_pos(raw, base: dict, label: str) -> dict:
+    """{x, y, scale} on the 2560x1440 stage, merged into ``base`` (a fresh dict is returned)."""
+    out = dict(base)
+    if not isinstance(raw, dict):
+        raise ValueError(f"{label} must be {{x, y, scale}}")
+    for key, lo, hi in (("x", 0, STAGE[0]), ("y", 0, STAGE[1]), ("scale", 0.5, 2.0)):
+        if key in raw:
+            try:
+                v = float(raw[key])
+            except (TypeError, ValueError):
+                raise ValueError(f"{label} {key} must be a number") from None
+            if not lo <= v <= hi:
+                raise ValueError(f"{label} {key} must be between {lo} and {hi}")
+            out[key] = round(v, 2) if key == "scale" else int(v)
+    return out
+
+
+def _full_layout(base) -> dict:
+    """The saved layout with every slot present (older settings files have none)."""
+    out = copy.deepcopy(DEFAULT_SETTINGS["layout"])
+    for scene, slots in (base if isinstance(base, dict) else {}).items():
+        if scene in out and isinstance(slots, dict):
+            for slot, pos in slots.items():
+                if slot in out[scene] and isinstance(pos, dict):
+                    out[scene][slot].update({k: pos[k] for k in ("x", "y", "scale") if k in pos})
+    return out
+
+
+def clean_settings(raw: dict, base: dict) -> dict:
+    """Merge ``raw`` into ``base`` after checking it; raises ValueError with a readable message."""
+    out = {**base, "widget": dict(base.get("widget", DEFAULT_SETTINGS["widget"])),
+           "layout": _full_layout(base.get("layout")),
+           "obs": {**DEFAULT_SETTINGS["obs"],
+                   **(base.get("obs") if isinstance(base.get("obs"), dict) else {})}}
+    if not isinstance(raw, dict):
+        raise ValueError("Settings must be an object")
+    if unknown := set(raw) - set(DEFAULT_SETTINGS):
+        raise ValueError(f"Unknown setting(s): {', '.join(sorted(unknown))}")
+    if "widget" in raw:
+        out["widget"] = _clean_pos(raw["widget"], out["widget"], "widget")
+    if "layout" in raw:
+        if not isinstance(raw["layout"], dict):
+            raise ValueError("layout must be an object")
+        for scene, slots in raw["layout"].items():
+            if scene not in LAYOUT_SLOTS or not isinstance(slots, dict):
+                raise ValueError(f"layout: unknown screen {scene!r}")
+            for slot, pos in slots.items():
+                if slot not in LAYOUT_SLOTS[scene]:
+                    raise ValueError(f"layout: {scene} has no {slot!r}")
+                out["layout"][scene][slot] = _clean_pos(pos, out["layout"][scene][slot], f"{scene} {slot}")
+    if "hud" in raw:
+        if raw["hud"] not in HUD_STYLES:
+            raise ValueError(f"hud must be one of {', '.join(HUD_STYLES)}")
+        out["hud"] = raw["hud"]
+    if "ticks" in raw:
+        if raw["ticks"] not in TICK_STYLES:
+            raise ValueError(f"ticks must be one of {', '.join(TICK_STYLES)}")
+        out["ticks"] = raw["ticks"]
+    if "sounds" in raw:
+        out["sounds"] = bool(raw["sounds"])
+    if "obs" in raw:
+        out["obs"] = _clean_obs(raw["obs"], out["obs"])
+    return out
+
+
+def _clean_obs(raw, base: dict) -> dict:
+    out = dict(base)
+    if not isinstance(raw, dict):
+        raise ValueError("obs must be an object")
+    if unknown := set(raw) - set(DEFAULT_SETTINGS["obs"]):
+        raise ValueError(f"Unknown OBS setting(s): {', '.join(sorted(unknown))}")
+    if "enabled" in raw:
+        out["enabled"] = bool(raw["enabled"])
+    if "host" in raw:
+        host = str(raw["host"]).strip()
+        if not host or len(host) > 100 or any(c in host for c in "/ :@"):
+            raise ValueError("OBS host: a computer name or address, e.g. localhost")
+        out["host"] = host
+    if "port" in raw:
+        try:
+            port = int(raw["port"])
+        except (TypeError, ValueError):
+            raise ValueError("OBS port must be a number") from None
+        if not 1 <= port <= 65535:
+            raise ValueError("OBS port must be between 1 and 65535")
+        out["port"] = port
+    for key in ("battle_scene", "between_scene"):
+        if key in raw:
+            out[key] = str(raw[key] or "").strip()[:100]
+    return out
+
+
+def live_hotkeys(profile: Profile) -> dict:
+    """The chaos profile's hotkeys plus the live ones, refusing a combination used twice."""
+    merged = dict(profile.hotkeys)
+    used = {(frozenset(h.modifiers), h.key): name for name, h in merged.items()}
+    for name, combo in LIVE_HOTKEYS.items():
+        hk = parse_hotkey(combo)
+        clash = used.get((frozenset(hk.modifiers), hk.key))
+        if clash:
+            raise ValueError(f"Hotkey {combo} is used for both {clash} and {name}")
+        merged[name] = hk
+        used[(frozenset(hk.modifiers), hk.key)] = name
+    return merged
+
+
+def mode_list(content: Content) -> list[dict]:
+    """The modes the dashboard can start (a mode file plus its code), with their setup forms."""
+    return [{"id": m.id, "name": m.name, "description": m.description,
+             "setup": MODE_CLASSES[m.id].setup_schema(m.raw)}
+            for m in content.modes.values() if m.id in MODE_CLASSES]
+
+
+def console_line(event: dict) -> None:
+    e = event
+    text = {
+        "game_start": lambda: f"new game: {e['mode']}",
+        "game_end": lambda: f"game over ({e['battles']} battles)",
+        "battle_start": lambda: f"battle {e['n']} started" + (f" in {e['ship']}" if e.get("ship") else ""),
+        "battle_end": lambda: f"battle {e['n']} ended after {e['seconds']:.0f}s: fill in the result",
+        "battle_cancelled": lambda: f"battle {e['n']} cancelled",
+        "battle_result": lambda: f"battle {e['n']}: {e['outcome'] or 'result not given'}"
+                                 + ("" if e["survived"] is None else
+                                    (", survived" if e["survived"] else ", sunk")),
+        "moment_marked": lambda: "moment marked" + (f": {e['note']}" if e.get("note") else ""),
+        "live_error": lambda: f"! {e['error']}",
+    }.get(e["type"])
+    if text:
+        print("  " + text(), flush=True)
+
+
+@dataclass
+class _Call:
+    cmd: str
+    payload: dict
+    done: threading.Event = field(default_factory=threading.Event)
+    reply: dict | None = None
+    error: Exception | None = None
+
+
+class SelectorWorker(threading.Thread):
+    """Starts the ship selector off the main loop and ticks its spin. If it can't start (no account
+    yet, no database, Wargaming down) the rest of the app carries on and the Ships tab says why."""
+
+    def __init__(self, factory: Callable[..., object] | None, port: int, log: Callable[[dict], None],
+                 feed: Feed):
+        super().__init__(name="live-selector", daemon=True)
+        self.factory, self.port, self.log, self.feed = factory, port, log, feed
+        self.app = None
+        self.status = "off" if factory is None else "starting"
+        self.error: str | None = None
+        self._halt = threading.Event()
+
+    def info(self) -> dict:
+        return {"status": self.status, "error": self.error}
+
+    def run(self) -> None:
+        if self.factory is None:
+            return
+        try:
+            app = self.factory(port=self.port, log=self.log, hub=self.feed.module("selector"), quiet=True)
+        except SystemExit as exc:            # SelectorApp's "no account yet" message
+            self.status, self.error = "unavailable", str(exc)
+            return
+        except Exception as exc:
+            self.status, self.error = "unavailable", f"{type(exc).__name__}: {exc}"
+            return
+        self.app = app
+        self.status = "loading"
+        try:
+            app.refresh(fetch=True)
+        except Exception as exc:
+            self.error = f"couldn't ask Wargaming for the port ({exc}); using stored data"
+            try:
+                app.refresh(fetch=False)
+            except Exception as exc2:
+                self.status, self.error = "unavailable", f"couldn't load ships: {exc2}"
+                return
+        self.status = "ready"
+        while not self._halt.wait(0.1):
+            try:
+                with app.lock:
+                    before = app.ctl.state
+                    app.ctl.tick()
+                    changed = app.ctl.state != before
+                if changed:
+                    app.publish_state()
+            except Exception as exc:          # keep ticking; report once
+                self.error = f"selector tick: {exc!r}"
+
+    def stop(self) -> None:
+        self._halt.set()
+
+    def command(self, cmd: str, payload: dict) -> dict:
+        if self.app is None or self.status not in ("ready", "loading"):
+            raise ValueError(f"The ship selector isn't available ({self.error or self.status})")
+        return self.app.command(cmd, payload)
+
+    def hotkey(self, action: str) -> None:
+        if self.app is not None and self.status == "ready":
+            self.app.on_hotkey(action)
+
+
+class LiveApp:
+    def __init__(self, profile: Profile, *, data_dir: Path = DATA_DIR, port: int = PORT,
+                 headless: bool = False, dry_run: bool = False, start: bool = False,
+                 screen: tuple[int, int] = STAGE, focus: Callable[[], str] | None = None,
+                 regions=None, chaos_settings_path: Path | None = chaos_settings.SETTINGS_FILE,
+                 content_dirs: tuple[Path, Path | None] | None = None,
+                 selector_factory: Callable[..., object] | None = None,
+                 clock: Callable[[], float] = time.monotonic, rng: random.Random | None = None,
+                 log: EventLog | None = None, obs: ObsSwitcher | None = None):
+        self.profile, self.port, self.headless = profile, port, headless
+        self.data_dir = data_dir
+        self.notices: list[str] = []
+        self.calls: queue.SimpleQueue[_Call | tuple[str, dict]] = queue.SimpleQueue()
+        self.feed = Feed({"chaos": CHAOS_PUSHED, "selector": SELECTOR_PUSHED})
+        self.log = log or EventLog.for_session(data_dir / "logs")
+        self.store = StateStore(data_dir)
+
+        # content (refuses to start on a broken file: the message lists every problem)
+        self._content_dirs = content_dirs
+        self.content: Content = self._load_content()
+
+        # chaos
+        self.engine = Engine(profile, clock=clock, rng=rng)
+        self.engine.dry_run = dry_run or headless
+        self.engine.add_listener(lambda e: self.log({"tool": "chaos", "mode": self.mode_id, **e}))
+        self.engine.add_listener(lambda e: self.feed.publish("chaos", e))
+        self.hotkeys = live_hotkeys(profile)
+        self.filt = InputFilter(self.hotkeys, self.on_hotkey)
+        if regions is None:
+            regions = resolve_regions(profile, *screen, load_calibration())
+        game = next(iter(profile.processes), "")
+        self.ctrl = Controller(
+            self.engine, RandomTimer(self.engine, profile.timer_min, profile.timer_max,
+                                     enabled=profile.timer_enabled),
+            Wheel(self.engine, profile.spin_seconds), self.filt,
+            focus or (lambda: game), regions, screen, str(self.log.path),
+            settings=chaos_settings.load(chaos_settings_path) if chaos_settings_path else None,
+            settings_path=chaos_settings_path, start=start)
+
+        # the game (battle loop); a saved game comes back, chaos effects never do
+        self.session = Session(self._session_event, self._rules())
+        self._restore()
+        settings, problem = self.store.load_settings()
+        if problem:
+            self.notices.append(problem)
+        try:
+            self.settings = clean_settings(settings or {}, DEFAULT_SETTINGS)
+        except ValueError as exc:
+            self.notices.append(f"overlay settings ignored: {exc}")
+            self.settings = clean_settings({}, DEFAULT_SETTINGS)
+
+        # selector
+        self.selector = SelectorWorker(selector_factory, port,
+                                       lambda rec: self.log({**rec, "mode": self.mode_id}), self.feed)
+
+        # OBS scenes (started by the run functions, like the selector)
+        self.obs = obs or ObsSwitcher(os.environ.get("OBS_WEBSOCKET_PASSWORD", ""), self._obs_status)
+        self.obs.configure(self.settings["obs"]["host"], self.settings["obs"]["port"])
+        self._stop = threading.Event()
+        self.publish()
+
+    # -- setup helpers -------------------------------------------------------------------------
+    def _load_content(self) -> Content:
+        base, override = self._content_dirs or (None, None)
+        kwargs = {"chaos_effects": chaos_effect_info(self.profile)}
+        if base is not None:
+            kwargs.update(base=base, override=override)
+        return load_content(**kwargs)
+
+    def _rules(self) -> dict[str, dict]:
+        return {mid: m.raw for mid, m in self.content.modes.items()}
+
+    def _restore(self) -> None:
+        data, problem = self.store.load()
+        if problem:
+            self.notices.append(problem)
+        if not data:
+            return
+        try:
+            self.session.restore(data)
+        except SessionError as exc:
+            self.notices.append(f"saved game not restored: {exc}")
+            return
+        g = self.session.game
+        where = {"battle": "a battle was in progress", "result": "a result was waiting to be saved"}
+        self.notices.append(f"Restored game {g['id']} ({g['mode_name']}, {len(g['battles'])} battles"
+                            + (f"; {where[g['phase']]}" if g["phase"] in where else "") + ")")
+        self.log({"tool": "live", "mode": self.mode_id, "type": "game_restored", "game": g["id"],
+                  "phase": g["phase"], "battles": len(g["battles"])})
+
+    @property
+    def mode_id(self) -> str:
+        session = getattr(self, "session", None)
+        return session.mode_id if session is not None else "freeplay"
+
+    # -- events ----------------------------------------------------------------------------------
+    def _session_event(self, event: dict) -> None:
+        self.log({"tool": "live", "mode": self.mode_id, **event})
+        self.feed.publish("live", event)
+        console_line(event)
+
+    def _error(self, message: str) -> None:
+        self._session_event({"type": "live_error", "error": message})
+
+    # -- commands (any thread) ----------------------------------------------------------------
+    def call(self, cmd: str, payload: dict | None = None, timeout: float = REPLY_TIMEOUT) -> dict:
+        """Run a live command on the main loop and wait for its answer."""
+        c = _Call(cmd, dict(payload or {}))
+        self.calls.put(c)
+        if not c.done.wait(timeout):
+            raise TimeoutError("The app is busy; try again")
+        if c.error is not None:
+            raise c.error
+        return c.reply or {}
+
+    def chaos_command(self, cmd: str) -> None:
+        self.ctrl.command(cmd)
+
+    def chaos_settings(self, raw: dict) -> None:
+        self.ctrl.update_settings(raw)
+
+    def selector_command(self, cmd: str, payload: dict) -> dict:
+        return self.selector.command(cmd, payload)
+
+    def on_hotkey(self, name: str) -> None:
+        """Hook thread: must return quickly. kill has already cleared blocking in the filter."""
+        if name in LIVE_HOTKEYS:
+            self.calls.put((name, {}))
+        else:
+            self.ctrl.command(name)
+
+    # -- main loop -------------------------------------------------------------------------------
+    def step(self) -> None:
+        self.feed.set_state("chaos", self.ctrl.step())
+        while True:
+            try:
+                item = self.calls.get_nowait()
+            except queue.Empty:
+                break
+            if isinstance(item, _Call):
+                try:
+                    item.reply = self.handle(item.cmd, item.payload)
+                except (SessionError, ValueError, LookupError, TypeError) as exc:
+                    item.error = exc if isinstance(exc, (ValueError, LookupError)) else ValueError(str(exc))
+                except Exception as exc:                  # never kill the loop over one command
+                    item.error = ValueError(f"{type(exc).__name__}: {exc}")
+                finally:
+                    item.done.set()
+            else:
+                try:
+                    self.handle(*item)
+                except (SessionError, ValueError, LookupError) as exc:
+                    self._error(str(exc))
+                except Exception as exc:
+                    self._error(f"{item[0]}: {exc!r}")
+        if self.session.dirty:
+            self.session.dirty = False
+            if not self.store.save(self.session.to_dict()):
+                self._error(self.store.last_error or "couldn't save the game")
+        self.publish()
+
+    def handle(self, cmd: str, p: dict) -> dict:
+        s = self.session
+        if cmd == "battle_start":
+            s.start_battle(None if self._ship_rule() == "pick" else self._locked_ship())
+            self._obs_scene("battle_scene")
+        elif cmd == "battle_end":
+            s.end_battle()
+            if self._ship_rule() == "spin":         # the ship is on the battle already; spin afresh
+                self._selector_quiet("clear")
+            self._obs_scene("between_scene")
+        elif cmd == "battle_cancel":
+            s.cancel_battle()
+            self._obs_scene("between_scene")
+        elif cmd == "result":
+            s.save_result(p)
+            if s.phase == "finished":
+                self._archive(s.record())
+        elif cmd == "edit_result":
+            s.edit_result(int(p.get("n", 0)), p)
+        elif cmd == "mark":
+            s.mark(p.get("note", ""))
+        elif cmd == "new_game":
+            previous = s.new_game(str(p.get("mode", "freeplay")), p.get("options") or {},
+                                  ships=p.get("ships"), between=p.get("between"))
+            if previous:
+                self._archive(previous)
+            self._set_up_selector(s.game["ships"])
+        elif cmd == "end_game":
+            self._archive(s.end_game())
+        elif cmd == "between":
+            s.set_between(p.get("value"))
+        elif cmd == "mode_action":
+            s.mode_action(str(p.get("action", "")), p.get("data") or {})
+        elif cmd == "settings":
+            self.settings = clean_settings(p, self.settings)
+            if not self.store.save_settings(self.settings):
+                raise ValueError(self.store.last_error or "couldn't save settings")
+            self.obs.configure(self.settings["obs"]["host"], self.settings["obs"]["port"])
+        elif cmd == "obs_scene":                    # dashboard "Switch now" buttons
+            which = str(p.get("which", ""))
+            if which not in ("battle_scene", "between_scene"):
+                raise ValueError("which: battle_scene or between_scene")
+            if not self.settings["obs"][which]:
+                raise ValueError("Pick that OBS scene first")
+            self.obs.switch(self.settings["obs"][which])
+        elif cmd == "reload_content":
+            try:
+                self.content = self._load_content()
+            except ContentError as exc:
+                raise ValueError(str(exc)) from None
+            self.session.rules = self._rules()
+            return {"message": "Content reloaded", "summary": self.content.summary()}
+        elif cmd == "dismiss_notices":
+            self.notices.clear()
+        elif cmd == "ship_spin":
+            self.selector.hotkey("spin")
+        elif cmd == "ship_lock":
+            self.selector.hotkey("lock")
+        else:
+            raise LookupError(f"Unknown command {cmd!r}")
+        return {}
+
+    def _archive(self, record: dict) -> None:
+        if self.store.archive(record) is None:
+            self._error(self.store.last_error or "couldn't save the game to history")
+
+    def _ship_rule(self) -> str:
+        return ((self.session.game or {}).get("ships") or {}).get("rule", "spin")
+
+    def _selector_quiet(self, cmd: str, payload: dict | None = None) -> str | None:
+        """A quick selector command from the main loop; returns the problem instead of raising."""
+        try:
+            self.selector_command(cmd, payload or {})
+        except (ValueError, LookupError) as exc:
+            return str(exc)
+        except Exception as exc:                      # the game must never be left half set up
+            return f"{type(exc).__name__}: {exc}"
+        return None
+
+    def _set_up_selector(self, ships: dict) -> None:
+        """New game: point the selector at the chosen pool. Only here, so changes Jack makes on
+        the Ships tab during the game are left alone. "My pick" takes the old ship off screen."""
+        if ships["rule"] == "pick":
+            self._selector_quiet("clear")
+            return
+        if ships.get("preset"):
+            if problem := self._selector_quiet("preset", {"name": ships["preset"]}):
+                self.notices.append(f"Ship pool not set ({problem}). The game has started anyway.")
+
+    def _obs_scene(self, which: str) -> None:
+        """Battle started or ended: ask OBS for the matching scene. Never blocks, never raises."""
+        cfg = self.settings["obs"]
+        if cfg["enabled"] and cfg[which]:
+            self.obs.switch(cfg[which])
+
+    def _obs_status(self, status: dict) -> None:
+        """From the OBS thread: a failed switch becomes one dashboard notice (not one per battle)."""
+        if status.get("state") == "error":
+            text = f"OBS: {status.get('error')}"
+            self.notices[:] = [n for n in self.notices if not n.startswith("OBS: ")] + [text]
+
+    def obs_scenes(self) -> dict:
+        """The scene names in OBS, for the dashboard's pickers (runs on the server thread)."""
+        return self.obs.scenes()
+
+    def _locked_ship(self) -> dict | None:
+        locked = self.feed.state("selector").get("locked")
+        if not isinstance(locked, dict):
+            return None
+        return {k: locked.get(k) for k in ("ship_id", "name", "tier", "tier_roman", "class_short",
+                                           "nation_label") if k in locked}
+
+    def state(self) -> dict:
+        return {
+            **self.session.snapshot(),
+            "settings": self.settings,
+            "content": self.content.summary(),
+            "modes": mode_list(self.content),
+            "ship_rules": [{"value": k, "label": v} for k, v in SHIP_RULES.items()],
+            "between_options": [{"value": k, "label": v} for k, v in BETWEEN.items()],
+            "selector": self.selector.info(),
+            "obs": {**self.obs.status, "password_set": bool(getattr(self.obs, "password", ""))},
+            "notices": list(self.notices),
+            "save_error": self.store.last_error,
+            "hotkeys": {k: h.text for k, h in self.hotkeys.items()},
+            "headless": self.headless,
+            "stage": list(STAGE),
+        }
+
+    def publish(self) -> None:
+        self.feed.set_state("live", self.state())
+
+    def history(self) -> list[dict]:
+        return self.store.history()
+
+    # -- running ---------------------------------------------------------------------------------
+    def stop(self) -> None:
+        self._stop.set()
+
+    def shutdown(self) -> None:
+        self.filt.clear()
+        self.selector.stop()
+        self.obs.stop()
+        for eid in list(self.engine.active):
+            self.engine.end(eid, "shutdown")
+        if self.session.dirty:
+            self.store.save(self.session.to_dict())
+        self.engine.emit("session_end")
+        self.log.close()
+
+    def loop(self) -> None:
+        """The headless main loop (Windows uses Tk's ``after`` instead)."""
+        while not self._stop.is_set():
+            t0 = time.monotonic()
+            try:
+                self.step()
+            except Exception as exc:
+                print(f"tick error: {exc!r}", flush=True)
+            self._stop.wait(max(0.0, TICK_SECONDS - (time.monotonic() - t0)))
+
+
+# --- entry points ---------------------------------------------------------------------------------
+def _selector_factory(enabled: bool):
+    if not enabled:
+        return None
+
+    def make(**kwargs):
+        from selector.app import SelectorApp
+        return SelectorApp(**kwargs)
+    return make
+
+
+def _banner(app: LiveApp, port: int) -> None:
+    base = f"http://localhost:{port}"
+    hk = app.hotkeys
+    print(f"Live app running{' (HEADLESS: dry run, no hotkeys, no chat)' if app.headless else ''}")
+    if app.engine.dry_run and not app.headless:
+        print("  *** DRY RUN: effects show as red outlines and NOTHING is blocked. ***")
+    print(f"  dashboard:     {base}/")
+    print(f"  OBS overlay:   {base}/overlay        (browser source 2560x1440)")
+    print(f"  intermission:  {base}/intermission")
+    print(f"  covers:        {base}/masks          (only needed with Game Capture)")
+    print(f"  preview:       {base}/preview")
+    if not app.headless:
+        print(f"  hotkeys: kill {hk['kill'].text}  start battle {hk['battle_start'].text}"
+              f"  end battle {hk['battle_end'].text}  mark {hk['mark'].text}")
+    for n in app.notices:
+        print(f"  note: {n}")
+    print(f"  event log: {app.log.path}")
+    print("  Ctrl+C here to quit.")
+
+
+def run(profile_name: str = "wows", headless: bool = False, dry_run: bool = False, port: int = PORT,
+        allow_non_admin: bool = False, start: bool = False, selector: bool = True) -> int:
+    from .server import start_server
+
+    try:
+        profile = load_profile(profile_name)
+    except Exception as exc:
+        print(f"Couldn't load the chaos profile: {exc}")
+        return 2
+    try:
+        # OBS_WEBSOCKET_PASSWORD, STREAMERBOT_PASSWORD, WG_API_KEY
+        from dotenv import load_dotenv
+        load_dotenv()
+    except ImportError:
+        pass
+    if headless:
+        return _run_headless(profile, port, selector)
+    if sys.platform != "win32":
+        print("The live app blocks keys with Windows APIs; on this machine use --headless.")
+        return 2
+    return _run_windows(profile, port, dry_run, allow_non_admin, start, selector, start_server)
+
+
+def _make(profile: Profile, **kwargs) -> LiveApp | None:
+    try:
+        return LiveApp(profile, **kwargs)
+    except ContentError as exc:
+        print(exc)
+        print("Fix the file(s) above and start again.")
+        return None
+    except ValueError as exc:
+        print(f"Couldn't start: {exc}")
+        return None
+
+
+def _run_headless(profile: Profile, port: int, selector: bool) -> int:
+    from .server import start_server
+
+    app = _make(profile, port=port, headless=True, selector_factory=_selector_factory(selector))
+    if app is None:
+        return 2
+    try:
+        server = start_server(app, port)
+    except OSError as exc:
+        print(f"Couldn't start the server on port {port}: {exc}")
+        app.shutdown()
+        return 2
+    app.selector.start()
+    app.obs.start()
+    app.engine.emit("session_start", profile=profile.name, dry_run=True, headless=True)
+    _banner(app, port)
+    try:
+        app.loop()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        app.shutdown()
+        server.shutdown()
+        print(f"Stopped. Event log: {app.log.path}")
+    return 0
+
+
+def _run_windows(profile: Profile, port: int, dry_run: bool, allow_non_admin: bool, start: bool,
+                 selector: bool, start_server) -> int:
+    import os
+    import tkinter as tk
+
+    from chaos import win32
+    from chaos.chat import StreamerBotClient
+    from chaos.screen import MaskManager, use_brand_font
+
+    win32.set_dpi_aware()
+    if not win32.is_admin() and not allow_non_admin:
+        print("The live app needs an elevated terminal (Run as administrator) so chaos effects can block\n"
+              "keys even if WoWS runs as admin. Use start_live.bat, or pass --allow-non-admin.")
+        return 2
+    screen = win32.primary_screen_size()
+    app = _make(profile, port=port, dry_run=dry_run, start=start, screen=screen,
+                focus=win32.foreground_process, selector_factory=_selector_factory(selector))
+    if app is None:
+        return 2
+    try:
+        server = start_server(app, port)
+    except OSError as exc:
+        print(f"Couldn't start the server on port {port}: {exc}")
+        app.shutdown()
+        return 2
+    hooks = win32.HookThread(app.filt)
+    hooks.start()
+    hooks.ready.wait(5)
+    if hooks.error or not hooks.ready.is_set():
+        print(f"Couldn't install input hooks: {hooks.error or 'timed out'}")
+        server.shutdown()
+        app.shutdown()
+        return 2
+
+    root = tk.Tk()
+    root.withdraw()
+    use_brand_font(root)
+    used = {r for e in profile.effects.values() for r in e.regions}
+    masks = MaskManager(root, {r: app.ctrl.regions[r] for r in used})
+    try:
+        from dotenv import load_dotenv
+        load_dotenv()
+    except ImportError:
+        pass
+    ctrl = app.ctrl
+    chat = StreamerBotClient(profile.chat.url, ctrl.chat_message, ctrl.set_chat_status,
+                             password=os.environ.get("STREAMERBOT_PASSWORD", ""),
+                             platforms=profile.chat.post_platforms, as_bot=profile.chat.post_as_bot,
+                             on_post=ctrl.chat_post_result)
+    if profile.chat.post_messages:
+        ctrl.post = chat.post
+    chat.start()
+    app.selector.start()
+    app.obs.start()
+    app.engine.emit("session_start", profile=profile.name, dry_run=app.engine.dry_run, headless=False,
+                    screen=list(screen), admin=win32.is_admin())
+    _banner(app, port)
+
+    stopping = {"flag": False}
+
+    def request_stop(*_args):
+        stopping["flag"] = True
+
+    signal.signal(signal.SIGINT, request_stop)
+    if hasattr(signal, "SIGBREAK"):
+        signal.signal(signal.SIGBREAK, request_stop)
+
+    def tick():
+        if stopping["flag"]:
+            root.quit()
+            return
+        try:
+            app.step()
+            masks.apply(ctrl.mask_labels(), outline=app.engine.dry_run,
+                        focused=app.engine.focused or profile.covers_when_unfocused)
+        except Exception as exc:          # keep running; the watchdog stops blocking if we stall
+            print(f"tick error: {exc!r}")
+        root.after(int(TICK_SECONDS * 1000), tick)
+
+    root.after(int(TICK_SECONDS * 1000), tick)
+    try:
+        root.mainloop()
+    finally:
+        hooks.stop()
+        chat.stop()
+        masks.hide_all()
+        app.shutdown()
+        masks.destroy()
+        root.destroy()
+        server.shutdown()
+        print(f"Stopped. Event log: {app.log.path}")
+    return 0

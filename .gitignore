@@ -22,5 +22,8 @@ __pycache__/
 *.mov
 *.wowsreplay
 
+# Wargaming's game files (extracted defs, GameParams.data): never commit
+wows-defs/
+
 # Claude session outputs (screenshots etc.)
 Claude outputs/

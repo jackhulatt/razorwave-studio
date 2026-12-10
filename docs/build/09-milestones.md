@@ -14,6 +14,14 @@ Read everything, read the code, then go through `10-open-questions.md` with Jack
 - Content loading + validation for objectives/handicaps/mode files (seeded from `seed/objectives.md`)
 - **Accept when:** Jack can run one launcher, drive chaos and the selector from the new dashboard, use the same OBS sources, start/end battles, see the preview, and restart without losing state
 
+## M1b: Replays
+- Everything in `11-replays.md`: spike on Jack's replays, folder watcher with automatic battle start/end and ship, results and stats filled into the result form (Jack confirms), optional achievements via the API
+- **Accept when:** Jack plays three battles without pressing start/end and only confirms the form; with replays off or a broken parser everything works as in M1
+
+## Stream layout (after M1 merges; before or after M1b, Jack's call)
+- Everything in `12-stream-layout.md`: movable slots in `/overlay` and `/intermission` for the facecam frame, chaos HUD, chat and alerts; scene variants (starting soon, break, ending); chaos HUD in the flat style. Needs questions 24–29 first
+- **Accept when:** Jack lays out both scenes in `/preview` and his camera lines up in OBS; nothing looks empty with zero chatters
+
 ## M2: Bingo
 - Everything in `05-mode-bingo.md`: generation, class cards, Random Ship Bingo with selector spins and class locks, scoring, lines, persistence, overlay widget, intermission board in the approved style, end screen
 - Audience extras (chat adds a square, bonus ×2, sabotage per battle) with fallbacks

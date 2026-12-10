@@ -27,7 +27,7 @@
 - **Sabotage**: once per battle, chat (or the random fallback) applies one handicap from the deck for that battle
 
 ## Display
-- `/intermission`: the full board exactly in the approved style (`reference/bingo-card.html`), with ticked squares stamped (e.g. a bold black check or diagonal stamp; propose two options to Jack), score, battles used, lines completed highlighted
+- `/intermission`: the board is the mode's panel (`PANELS.bingo` in `live/web/intermission.html`), one of the two flat panels over the port. The info panel (game, battle count, next ship, score) is shared with free play (Jack, 9 Dec). The board sets its own size; Jack moves it in `/preview` (`layout.intermission.panel`). It shows the full board exactly in the approved style (`reference/bingo-card.html`), with ticked squares stamped (e.g. a bold black check or diagonal stamp; propose two options to Jack), score, battles used, lines completed highlighted
 - `/overlay` widget: mini 5×5 (colour only, ticked squares filled black), score, "battle 4/10", "1 away from a line" hint
 - End screen: final board, score breakdown, best moments
 

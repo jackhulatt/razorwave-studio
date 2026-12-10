@@ -1,0 +1,48 @@
+/* Razorwave flat "printed card" look, approved by Jack on 8 Dec 2026 (docs/build/reference/bingo-card.html).
+   Used by the mode UI (widget, intermission, end screens). The synthwave theme (theme.css) stays for the
+   chaos HUD until Jack decides in preview. Served at /flat.css by every tool's local server (streamui).
+   Fonts: Anton (headlines) and Inter (everything else), both bundled under /fonts (OFL). */
+
+@font-face { font-family: "Anton"; src: url("/fonts/Anton-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Inter"; src: url("/fonts/InterVariable.ttf") format("truetype");
+  font-weight: 100 900; font-style: normal; }
+
+:root {
+  --paper: #f3eee5;            /* off-white background, no textures */
+  --ink: #151515;              /* type and lines */
+  --ink-soft: #4b463d;         /* notes */
+  --ink-muted: #7a7368;        /* section labels */
+  --ink-faint: #9a9286;
+  --white: #fff;
+  --accent: #ff2fa0;           /* the only accent colour */
+  --easy: #c3effc;
+  --medium: #ffe7a0;
+  --hard: #ffc4df;
+  --very-hard: #ffc9a1;
+  --good-luck: #d8ccff;
+  --win: #c3effc;
+  --loss: #ffc4df;
+  --draw: #ffe7a0;
+  --border: 5px;
+  --rule: 4px;
+  --shadow: 10px 10px 0 var(--ink);
+  --shadow-sm: 6px 6px 0 var(--ink);
+  --sans: "Inter", Arial, sans-serif;
+  --display: "Anton", Impact, sans-serif;
+}
+
+/* one solid block: thick border, hard offset shadow, no rounding */
+.flat-card { background: var(--paper); color: var(--ink); border: var(--border) solid var(--ink);
+  box-shadow: var(--shadow); font-family: var(--sans); }
+.flat-kicker { font-family: var(--sans); font-weight: 900; letter-spacing: .14em; color: var(--accent);
+  text-transform: uppercase; }
+.flat-title { font-family: var(--display); font-weight: 400; color: var(--ink); line-height: .95; letter-spacing: .01em; }
+.flat-label { font-family: var(--sans); font-weight: 800; letter-spacing: .16em; color: var(--ink-muted);
+  text-transform: uppercase; }
+.flat-tag { background: var(--ink); color: var(--white); font-family: var(--sans); font-weight: 800;
+  letter-spacing: .04em; text-transform: uppercase; padding: 4px 7px 3px; }
+.flat-box { border: 3px solid var(--ink); background: var(--white); }
+.flat-box.win { background: var(--win); }
+.flat-box.loss { background: var(--loss); }
+.flat-box.draw { background: var(--draw); }
+.flat-rule { border: 0; border-top: var(--rule) solid var(--ink); margin: 0; }

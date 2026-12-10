@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Live preview</title>
+<!-- A bus fed with fake data: nothing here talks to the game, chaos or the real session. -->
+<script src="/live/web/bus.js" data-preview="1"></script>
+<link rel="stylesheet" href="/flat.css">
+<link rel="stylesheet" href="/live/web/live.css">
+<style>
+  body { display: grid; grid-template-columns: 300px 1fr; height: 100vh; overflow: hidden; }
+  aside { background: var(--white); border-right: var(--border) solid var(--ink); padding: 16px; overflow: auto; }
+  aside h1 { font: 400 32px/1 var(--display); margin: 0 0 4px; text-transform: uppercase; }
+  aside .block { margin-top: 18px; }
+  aside .label { display: block; margin-bottom: 6px; }
+  aside select { width: 100%; }
+  .choice { display: flex; flex-wrap: wrap; }
+  .choice button { box-shadow: none; margin: 0 -3px -3px 0; padding: 6px 10px; font-size: 13px; }
+  .choice button.sel { background: var(--ink); color: var(--white); }
+  .check { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-weight: 700; }
+  main { position: relative; background: #2a2723; overflow: hidden; }
+  #frame { position: absolute; left: 50%; top: 50%; transform-origin: 50% 50%; box-shadow: 0 0 0 3px var(--ink), 0 20px 60px rgba(0,0,0,.5);
+    background-color: #3a4652; background-size: cover; background-position: center; }
+  #frame.grid { background-image: linear-gradient(rgba(255,255,255,.07) 2px, transparent 2px),
+    linear-gradient(90deg, rgba(255,255,255,.07) 2px, transparent 2px); background-size: 160px 160px; }
+  #frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; }
+  #zones { position: absolute; inset: 0; pointer-events: none; display: none; }
+  #zones.on { display: block; }
+  .zone { position: absolute; border: 3px dashed #ffd23f; background: rgba(255,210,63,.12);
+    color: #ffd23f; font: 800 22px/1 var(--sans); padding: 8px; letter-spacing: .06em; text-transform: uppercase; }
+  .zone.free { border-color: #19c37d; background: rgba(25,195,125,.10); color: #19c37d; }
+  #res { position: absolute; left: 14px; bottom: 10px; color: #cfc8bc; font: 700 13px/1 var(--sans); }
+  .play { display: flex; gap: 8px; align-items: center; }
+  progress { width: 100%; height: 10px; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Preview</h1>
+  <p class="muted" style="margin:0">Fake data. Nothing here touches the game, chaos or tonight's session.</p>
+
+  <div class="block"><span class="label">Screen</span>
+    <div class="choice" id="page"><button data-v="overlay">In battle</button><button data-v="intermission">Between battles</button></div></div>
+
+  <div class="block"><span class="label">Scenario</span><select id="scenario"></select></div>
+
+  <div class="block"><span class="label">Play a whole game</span>
+    <div class="play"><button id="play">Play 10 battles</button><button class="small" id="stop">Stop</button></div>
+    <progress id="prog" value="0" max="1" style="margin-top:8px"></progress></div>
+
+  <div class="block"><span class="label">Background</span><select id="bg"></select>
+    <p class="muted" style="font-size:13px">Put game screenshots in <code>data/live/preview/</code>
+      (<code>battle_*.png</code>, <code>port_*.png</code>) to see the overlay over your real HUD.</p></div>
+
+  <div class="block"><span class="label">In-battle style</span>
+    <div class="choice" id="hud"><button data-v="flat">Flat card</button><button data-v="synthwave">Synthwave</button></div></div>
+
+  <div class="block"><span class="label">Canvas</span>
+    <div class="choice" id="canvas"><button data-v="2560">2560×1440</button><button data-v="1920">1920×1080</button></div></div>
+
+  <div class="block">
+    <label class="check"><input type="checkbox" id="zonesOn"> Show game HUD zones (rough)</label>
+    <label class="check"><input type="checkbox" id="drag"> Move widget and panels</label>
+    <div id="dragInfo" class="muted" style="font-size:13px" hidden>Drag them on the preview: the widget
+      in battle, the two panels between battles. Nothing changes on stream until you save.
+      <div class="row" style="margin-top:6px"><span id="pos"></span>
+        <button class="small primary" id="savePos">Use this spot on stream</button></div></div>
+  </div>
+</aside>
+<main id="main">
+  <div id="frame" class="grid">
+    <iframe id="view" title="preview"></iframe>
+    <div id="zones">
+      <!-- WoWS HUD areas at 2560x1440, from Jack's battle screenshots (9 Dec); x widths are rough -->
+      <div class="zone free" style="left:20px;top:20px;width:440px;height:170px">Widget (free)</div>
+      <div class="zone" style="left:2140px;top:0;width:420px;height:190px">Ship banner</div>
+      <div class="zone" style="left:0;top:205px;width:440px;height:385px">Our team</div>
+      <div class="zone" style="left:2120px;top:205px;width:440px;height:385px">Enemy team</div>
+      <div class="zone" style="left:2120px;top:590px;width:440px;height:270px">Kill feed</div>
+      <div class="zone" style="left:2000px;top:860px;width:560px;height:580px">Minimap</div>
+      <div class="zone" style="left:0;top:950px;width:700px;height:70px">Team chat</div>
+      <div class="zone" style="left:860px;top:1200px;width:840px;height:240px">Ammo / consumables</div>
+    </div>
+  </div>
+  <div id="res"></div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const bus = window.LiveBus;
+const ui = bus.ui;
+Object.assign(ui, { page: "overlay", hud: "flat", canvas: 2560, move: false });
+let states = null;                    // the scenario's {live, chaos, selector}
+let settings = null;                  // preview's own copy of the overlay settings
+let timer = null;
+
+function choice(id, key, after) {
+  const el = $(id);
+  el.addEventListener("click", ev => {
+    const b = ev.target.closest("button"); if (!b) return;
+    ui[key] = isNaN(Number(b.dataset.v)) ? b.dataset.v : Number(b.dataset.v);
+    mark(id, ui[key]);
+    if (after) after();
+  });
+  mark(id, ui[key]);
+}
+function mark(id, v) { $(id).querySelectorAll("button").forEach(b => b.classList.toggle("sel", b.dataset.v == v)); }
+
+// ---- feeding the bus -------------------------------------------------------------------------
+function pushStates(st) {
+  states = st;
+  for (const m of ["chaos", "selector", "live"]) if (st[m]) bus.deliver("st", m, withSettings(m, st[m]));
+}
+function withSettings(m, s) {
+  if (m !== "live") return s;
+  settings = settings || JSON.parse(JSON.stringify(s.settings));
+  return { ...s, settings: { ...settings, hud: ui.hud } };
+}
+function pushEvents(evs) { for (const { m, e } of evs || []) bus.deliver("ev", m, e); }
+function refreshLive() { if (states) bus.deliver("st", "live", withSettings("live", states.live)); bus.deliver("ui", null, ui); }
+
+// the overlay's drag ends in a settings post: keep it here, offer to save it for real
+bus.onPreviewPost = async (module, cmd, body) => {
+  if (module === "live" && cmd === "settings" && (body.widget || body.layout)) {
+    if (body.widget) settings.widget = { ...settings.widget, ...body.widget };
+    const im = body.layout && body.layout.intermission;
+    if (im) {
+      settings.layout = settings.layout || {};
+      settings.layout.intermission = { ...(settings.layout.intermission || {}) };
+      for (const [slot, pos] of Object.entries(im))
+        settings.layout.intermission[slot] = { ...(settings.layout.intermission[slot] || {}), ...pos };
+    }
+    showPos(); refreshLive();
+    return { ok: true };
+  }
+  throw new Error("Preview: nothing is sent");
+};
+function showPos() {
+  if (!settings) return;
+  if (ui.page === "overlay") { const w = settings.widget; $("pos").textContent = `Widget: x ${w.x}, y ${w.y}`; return; }
+  const im = (settings.layout || {}).intermission || {};
+  $("pos").textContent = ["info", "panel"].filter(k => im[k]).map(k => `${k === "info" ? "Info" : "Panel"}: x ${im[k].x}, y ${im[k].y}`).join(" · ");
+}
+$("savePos").onclick = async () => {
+  const r = await fetch("/api/live/settings", { method: "POST",
+    headers: { "X-Live": "1", "Content-Type": "application/json" }, body: JSON.stringify({ widget: settings.widget, ...(settings.layout ? { layout: settings.layout } : {}) }) });
+  $("savePos").textContent = r.ok ? "Saved for the stream" : "Couldn't save";
+  setTimeout(() => $("savePos").textContent = "Use this spot on stream", 2000);
+};
+
+async function loadScenario(id) {
+  stop();
+  const sc = await fetch("/preview/scenario?id=" + encodeURIComponent(id)).then(r => r.json());
+  pushStates(sc.states);
+  pushEvents(sc.events.slice(-3));
+}
+
+async function play() {
+  stop();
+  const sim = await fetch("/preview/simulate?battles=10").then(r => r.json());
+  const frames = sim.frames, t0 = performance.now(), end = frames[frames.length - 1].at;
+  let i = 0;
+  $("prog").max = end;
+  timer = setInterval(() => {
+    const t = (performance.now() - t0) / 1000;
+    while (i < frames.length && frames[i].at <= t) { pushStates(frames[i].states); pushEvents(frames[i].events); i++; }
+    $("prog").value = Math.min(t, end);
+    if (i >= frames.length) stop();
+  }, 50);
+}
+function stop() { clearInterval(timer); timer = null; }
+
+// ---- the frame --------------------------------------------------------------------------------
+function layout() {
+  const w = ui.canvas, h = w === 2560 ? 1440 : 1080;
+  const f = $("frame");
+  f.style.width = w + "px"; f.style.height = h + "px";
+  const main = $("main").getBoundingClientRect();
+  const k = Math.min((main.width - 40) / w, (main.height - 40) / h);
+  f.style.transform = `translate(-50%, -50%) scale(${k})`;
+  // HUD zones are drawn for 2560x1440
+  $("zones").style.transform = `scale(${w / 2560})`; $("zones").style.transformOrigin = "0 0";
+  $("zones").style.width = "2560px"; $("zones").style.height = "1440px";
+  $("res").textContent = `${w}×${h} shown at ${Math.round(k * 100)}%`;
+}
+addEventListener("resize", layout);
+
+function loadPage() {
+  const src = ui.page === "overlay" ? "/overlay" : "/intermission";
+  const v = $("view");
+  if (v.getAttribute("src") !== src) v.src = src;          // new page: the bus replays the states to it
+  pickBg(); showPos();
+  // the battle HUD zones mean nothing over the port
+  $("zonesOn").closest("label").hidden = ui.page !== "overlay";
+  if (ui.page !== "overlay") $("zones").classList.remove("on"); else $("zones").classList.toggle("on", $("zonesOn").checked);
+}
+
+async function loadBackgrounds() {
+  const list = await fetch("/preview/backgrounds").then(r => r.json()).catch(() => []);
+  $("bg").innerHTML = '<option value="">Plain grid</option>' +
+    list.map(b => `<option value="${b.url}" data-kind="${b.kind}">${b.name}</option>`).join("");
+  $("bg").dataset.count = list.length;
+  pickBg();
+}
+function pickBg() {
+  const sel = $("bg");
+  const want = ui.page === "overlay" ? "battle" : "port";
+  const cur = sel.selectedOptions[0];
+  if (!sel._touched && sel.options.length > 1 && (!cur || cur.dataset.kind !== want)) {
+    const match = Array.from(sel.options).find(o => o.dataset.kind === want);
+    sel.value = match ? match.value : "";
+  }
+  const url = sel.value, f = $("frame");
+  f.style.backgroundImage = url ? `url("${url}")` : "";
+  f.classList.toggle("grid", !url);
+}
+$("bg").onchange = () => { $("bg")._touched = true; pickBg(); };
+
+// ---- controls ---------------------------------------------------------------------------------
+choice("page", "page", loadPage);
+choice("hud", "hud", refreshLive);
+choice("canvas", "canvas", layout);
+$("zonesOn").onchange = () => $("zones").classList.toggle("on", $("zonesOn").checked);
+$("drag").onchange = () => { ui.move = $("drag").checked; $("dragInfo").hidden = !ui.move; showPos(); refreshLive(); };
+$("scenario").onchange = () => loadScenario($("scenario").value);
+$("play").onclick = play;
+$("stop").onclick = stop;
+
+(async () => {
+  // start from the overlay settings the stream uses now
+  const real = await fetch("/live/state").then(r => r.json()).catch(() => null);
+  if (real && real.settings) {
+    settings = JSON.parse(JSON.stringify(real.settings));
+    ui.hud = settings.hud || ui.hud;
+    mark("hud", ui.hud);
+  }
+  const list = await fetch("/preview/scenarios").then(r => r.json());
+  $("scenario").innerHTML = list.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
+  layout();
+  await loadScenario(list[0].id);
+  loadPage();
+  loadBackgrounds();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,297 @@
+"""The battle loop every mode runs on (docs/build/04-battle-loop-and-content.md).
+
+Phases:
+    intermission ──Start battle──▶ battle ──End battle──▶ result ──Save result──▶ intermission … finished
+                                     │
+                                     └──Cancel (started by mistake)──▶ intermission
+
+- Start battle while the result form is still open saves that battle's result as it stands (outcome
+  unknown) first, so a forgotten form never blocks the next battle.
+- Every change sets ``dirty``; the app saves state.json on the main loop, not on every tick.
+- A finished game (or one replaced by a new game) is archived for History.
+
+Pure Python: the clock and the event sink are injected, so tests drive it directly.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from datetime import datetime
+
+from .modes import MODE_CLASSES, Mode
+
+OUTCOMES = ("win", "loss", "draw")
+STATE_VERSION = 1
+MAX_NOTE = 200
+MAX_SHIP_NAME = 60
+# How the ship is chosen, picked at game setup (any mode). "pick": Jack chooses, no selector;
+# "spin": the selector spins every battle (its lock is cleared when the battle ends);
+# "keep": spin once and keep that ship until Jack spins again.
+SHIP_RULES = {"pick": "My pick", "spin": "Spin every battle", "keep": "Spin once, keep the ship"}
+DEFAULT_SHIPS = {"rule": "spin", "preset": None}
+# What /intermission shows over the port (Jack, 9 Dec). Changeable mid-game; a new game keeps the last choice.
+BETWEEN = {"panels": "Panels", "selector": "Ship selector only", "nothing": "Nothing"}
+
+
+class SessionError(ValueError):
+    """An action that doesn't make sense right now (the message is shown on the dashboard)."""
+
+
+def clean_ships(raw: dict | None) -> dict:
+    raw = raw if isinstance(raw, dict) else {}
+    rule = raw.get("rule") or DEFAULT_SHIPS["rule"]
+    if rule not in SHIP_RULES:
+        raise SessionError("Ship rule: pick one of the options")
+    preset = raw.get("preset") or None
+    if preset is not None:
+        preset = str(preset)[:40]
+    return {"rule": rule, "preset": None if rule == "pick" else preset}
+
+
+def clean_between(raw) -> str:
+    value = raw or "panels"
+    if value not in BETWEEN:
+        raise SessionError("Between battles: pick one of the options")
+    return value
+
+
+def _iso(dt: datetime) -> str:
+    return dt.isoformat(timespec="seconds")
+
+
+class Session:
+    def __init__(self, emit: Callable[[dict], None], rules: dict[str, dict],
+                 now: Callable[[], datetime] = lambda: datetime.now().astimezone(),
+                 clock: Callable[[], float] = time.time):
+        self.emit = emit
+        self.rules = rules                    # mode id → rules dict (from the mode files)
+        self.now = now
+        self.clock = clock
+        self.dirty = False
+        self.game: dict = {}
+        self.mode: Mode | None = None
+        self.new_game("freeplay", {}, archive=False, announce=False)
+        self.dirty = False
+
+    # -- helpers ---------------------------------------------------------------------------------
+    @property
+    def phase(self) -> str:
+        return self.game["phase"]
+
+    @property
+    def mode_id(self) -> str:
+        return self.game["mode"]
+
+    @property
+    def battles(self) -> list[dict]:
+        return self.game["battles"]
+
+    def _event(self, type_: str, **payload) -> None:
+        self.emit({"type": type_, "game": self.game.get("id"), **payload})
+
+    def _changed(self) -> None:
+        self.dirty = True
+
+    def _need(self, *phases: str, doing: str) -> None:
+        if self.phase not in phases:
+            raise SessionError(f"Can't {doing} now ({self.phase.replace('_', ' ')})")
+
+    # -- games -----------------------------------------------------------------------------------
+    def new_game(self, mode: str = "freeplay", options: dict | None = None, archive: bool = True,
+                 announce: bool = True, ships: dict | None = None, between: str | None = None) -> dict | None:
+        """Start a fresh game. Returns the previous game's record if it had battles (to archive)."""
+        cls = MODE_CLASSES.get(mode)
+        if cls is None or mode not in self.rules:
+            raise SessionError(f"Unknown mode {mode!r}")
+        if self.game and self.phase in ("battle", "result"):
+            raise SessionError("Finish the current battle first (End battle, then save the result)")
+        clean = cls.check_options(self.rules[mode], options or {})
+        ship_rule = clean_ships(ships)
+        shown = clean_between(between or (self.game or {}).get("between"))
+        previous = self.record() if archive and self.game and self.battles else None
+        if previous and self.phase != "finished":
+            previous["ended"] = _iso(self.now())
+            previous["finished"] = False
+        start = self.now()
+        self.mode = cls(self.rules[mode], clean)
+        self.game = {
+            "version": STATE_VERSION,
+            "id": start.strftime("%Y%m%d-%H%M%S"),
+            "mode": mode,
+            "mode_name": cls.name,
+            "options": clean,
+            "ships": ship_rule,
+            "between": shown,
+            "started": _iso(start),
+            "ended": None,
+            "phase": "intermission",
+            "battles": [],
+            "current": None,
+            "marks": [],
+        }
+        if announce:
+            self._event("game_start", mode=mode, options=clean, ships=ship_rule)
+        self._changed()
+        return previous
+
+    def end_game(self) -> dict:
+        self._need("intermission", doing="end the game")
+        self.game["phase"] = "finished"
+        self.game["ended"] = _iso(self.now())
+        record = self.record()
+        self._event("game_end", summary=record["summary"], battles=len(self.battles))
+        self._changed()
+        return record
+
+    def record(self) -> dict:
+        """The whole game as stored in history."""
+        summary = self.mode.summary(self.battles) if self.mode else {}
+        return {**self.game, "finished": self.phase == "finished", "summary": summary,
+                "mode_state": self.mode.to_dict() if self.mode else {}}
+
+    # -- the battle loop ----------------------------------------------------------------------
+    def start_battle(self, ship: dict | None = None) -> dict:
+        if self.phase == "result":                       # forgotten form: keep what we know
+            self.save_result({})
+        self._need("intermission", doing="start a battle")
+        n = len(self.battles) + 1
+        self.mode.before_battle(n)
+        battle = {"n": n, "ship": ship, "started": _iso(self.now()), "t0": self.clock(),
+                  "ended": None, "seconds": None, "outcome": None, "survived": None, "note": ""}
+        self.game["current"] = battle
+        self.game["phase"] = "battle"
+        self._event("battle_start", n=n, ship=(ship or {}).get("name"))
+        self._changed()
+        return battle
+
+    def end_battle(self) -> dict:
+        self._need("battle", doing="end the battle")
+        b = self.game["current"]
+        b["ended"] = _iso(self.now())
+        b["seconds"] = round(max(0.0, self.clock() - b["t0"]), 1)
+        self.game["phase"] = "result"
+        self._event("battle_end", n=b["n"], seconds=b["seconds"])
+        self._changed()
+        return b
+
+    def cancel_battle(self) -> None:
+        self._need("battle", "result", doing="cancel the battle")
+        b = self.game["current"]
+        self.game["current"] = None
+        self.game["phase"] = "intermission"
+        self._event("battle_cancelled", n=b["n"])
+        self._changed()
+
+    def save_result(self, payload: dict) -> dict:
+        self._need("result", doing="save a result")
+        b = self.game["current"]
+        self._apply_result(b, payload)
+        b.pop("t0", None)
+        self.battles.append(b)
+        self.game["current"] = None
+        self.mode.after_battle(b)
+        self._event("battle_result", n=b["n"], outcome=b["outcome"], survived=b["survived"],
+                    ship=(b.get("ship") or {}).get("name"), note=b["note"] or None)
+        if self.mode.finished(len(self.battles)):
+            self.game["phase"] = "intermission"
+            self.end_game()
+        else:
+            self.game["phase"] = "intermission"
+        self._changed()
+        return b
+
+    def edit_result(self, n: int, payload: dict) -> dict:
+        for b in self.battles:
+            if b["n"] == n:
+                self._apply_result(b, payload)
+                self._event("result_edited", n=n, outcome=b["outcome"], survived=b["survived"])
+                self._changed()
+                return b
+        raise SessionError(f"No battle {n}")
+
+    @staticmethod
+    def _apply_result(b: dict, payload: dict) -> None:
+        if "outcome" in payload:
+            outcome = payload["outcome"] or None
+            if outcome is not None and outcome not in OUTCOMES:
+                raise SessionError("Outcome must be win, loss or draw")
+            b["outcome"] = outcome
+        if "survived" in payload:
+            s = payload["survived"]
+            b["survived"] = None if s is None or s == "" else bool(s)
+        if "note" in payload:
+            b["note"] = str(payload["note"] or "")[:MAX_NOTE]
+        if "ship_name" in payload:                    # typed by Jack ("My pick", or a correction)
+            name = " ".join(str(payload["ship_name"] or "").split())[:MAX_SHIP_NAME]
+            if not name:
+                b["ship"] = None
+            elif not b.get("ship") or b["ship"].get("name") != name:
+                b["ship"] = {"name": name}
+
+    def mark(self, note: str = "") -> dict:
+        """'Mark a moment' (Ctrl+Alt+F3): a timestamp for the edit."""
+        current = self.game.get("current")
+        mark = {"at": _iso(self.now()), "battle": current["n"] if current else None,
+                "note": str(note or "")[:MAX_NOTE]}
+        self.game["marks"].append(mark)
+        self._event("moment_marked", battle=mark["battle"], note=mark["note"] or None)
+        self._changed()
+        return mark
+
+    def set_between(self, value) -> None:
+        self.game["between"] = clean_between(value)
+        self._changed()
+
+    def mode_action(self, name: str, payload: dict) -> None:
+        self.mode.action(name, payload)
+        self._changed()
+
+    # -- state -----------------------------------------------------------------------------------
+    def snapshot(self) -> dict:
+        g = self.game
+        current = g["current"]
+        limit = self.mode.battle_limit() if self.mode else 0
+        shown = dict(current) if current else None
+        if shown is not None:
+            shown.pop("t0", None)
+        return {
+            "game": g["id"], "mode": g["mode"], "mode_name": g["mode_name"], "options": g["options"],
+            "ships": g.get("ships") or dict(DEFAULT_SHIPS),
+            "between": g.get("between") or "panels",
+            "phase": g["phase"], "started": g["started"], "ended": g["ended"],
+            "battle_no": len(g["battles"]) + (1 if current else 0),
+            "battle_limit": limit,
+            "current": shown,
+            "battles": [{k: v for k, v in b.items() if k != "t0"} for b in g["battles"]],
+            "marks": g["marks"][-20:],
+            "mode_state": self.mode.snapshot() if self.mode else {},
+            "summary": self.mode.summary(g["battles"]) if self.mode else {},
+        }
+
+    def to_dict(self) -> dict:
+        return {"game": self.game, "mode_state": self.mode.to_dict() if self.mode else {}}
+
+    def restore(self, data: dict) -> None:
+        """Put back a saved game. Raises SessionError if it doesn't fit this version."""
+        game = data.get("game")
+        if not isinstance(game, dict) or game.get("version") != STATE_VERSION:
+            raise SessionError("saved game is from another version")
+        mode = game.get("mode")
+        cls = MODE_CLASSES.get(mode)
+        if cls is None or mode not in self.rules:
+            raise SessionError(f"saved game uses an unknown mode {mode!r}")
+        needed = {"id", "phase", "battles", "current", "marks", "options", "started"}
+        if missing := needed - set(game):
+            raise SessionError(f"saved game is missing {', '.join(sorted(missing))}")
+        self.mode = cls.from_dict(self.rules[mode], data.get("mode_state") or {"options": game["options"]})
+        try:
+            game["ships"] = clean_ships(game.get("ships"))   # games saved before the ship rule
+        except SessionError:
+            game["ships"] = dict(DEFAULT_SHIPS)
+        if game.get("between") not in BETWEEN:
+            game["between"] = "panels"                         # games saved before the option
+        self.game = game
+        if game["current"] is not None and not isinstance(game["current"].get("t0"), (int, float)):
+            game["current"]["t0"] = self.clock()     # wall-clock seconds, so it survives a restart
+        self.dirty = False
