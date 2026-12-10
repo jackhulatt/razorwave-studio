@@ -92,11 +92,29 @@ const Elements = (() => {
       pages.push({ key: "spins", html: `<div class="flat-kicker">Spins tonight</div><div class="list">${spins.map(h =>
         `<div><span>${esc(h.ship || h.name || "")}</span><b>${h.locked ? "Played" : ""}</b></div>`).join("")}</div>` });
     }
+    // most played this week, this month and this year (from the replays folder), then all time (Jack's
+    // stats snapshot); this month's maps and classes (Jack, 11 Dec 2026). Each only when it has enough
+    // battles to say something, and never two periods with the same battles
+    const rs = live.replay_stats;
+    for (const per of (rs && rs.periods) || []) {
+      pages.push({ key: `most-${per.key}`, html: `<div class="flat-kicker">Most played · ${esc(per.label.toLowerCase())}</div>
+        <div class="list">${per.top.map(m => `<div><span>${esc(m.name)}</span><b>${num(m.battles)}</b></div>`).join("")}</div>
+        <p>${num(per.battles)} battles in ${num(per.ships)} ${per.ships === 1 ? "ship" : "ships"}</p>` });
+    }
     const car = sel && sel.career;
     if (car && car.battles && (car.most_played || []).length) {
-      pages.push({ key: "most", html: `<div class="flat-kicker">Most played</div><div class="list">${car.most_played.map(m =>
+      pages.push({ key: "most", html: `<div class="flat-kicker">Most played · all time</div><div class="list">${car.most_played.map(m =>
         `<div><span>${esc(m.name)}</span><b>${num(m.battles)} · ${m.win_rate == null ? "–" : `${m.win_rate}%`}</b></div>`).join("")}</div>
         <p>${num(car.battles)} battles in all, ${car.win_rate == null ? "–" : `${Math.round(car.win_rate)}%`} won</p>` });
+    }
+    if (rs && (rs.maps || []).length) {
+      pages.push({ key: "maps", html: `<div class="flat-kicker">Maps in ${esc(rs.month_label)}</div>
+        <div class="list">${rs.maps.map(m => `<div><span>${esc(m.name)}</span><b>${num(m.battles)}</b></div>`).join("")}</div>` });
+    }
+    if (rs && Object.keys(rs.classes || {}).length) {
+      const n = Object.values(rs.classes).reduce((a, b) => a + b, 0);
+      pages.push({ key: "classes", html: `<div class="flat-kicker">Ship types in ${esc(rs.month_label)}</div>
+        <div class="big">${num(n)} battles</div>${classBars(rs.classes)}` });
     }
     if (sel && sel.result && rule !== "pick" && Object.keys(sel.pool_classes || {}).length) {
       pages.push({ key: "pool", html: `<div class="flat-kicker">Ship pool${sel.preset && sel.preset.label ? ` · ${esc(sel.preset.label)}` : ""}</div>
@@ -366,58 +384,54 @@ const Elements = (() => {
         if (!(facts(live) || (ships(live) && own))) return false;
         el.className = "fill";
         const done = live.battles || [], limit = live.battle_limit || 0, s = live.summary || {};
-        const finished = live.phase === "finished", played = done.length, locked = sel && sel.locked;
+        const finished = live.phase === "finished", played = done.length;
         const kicker = finished ? "Final score" : limit ? `Battle ${Math.min(live.battle_no || 1, limit)} of ${limit}`
           : played ? `${played} played` : "Starting";
-        const next = !finished && locked && (live.ships || {}).rule !== "pick";
         const score = [["wins", "won"], ["losses", "lost"], ["draws", "drawn"]]
           .filter(([k]) => s[k]).map(([k, w]) => `${s[k]} ${w}`).join(" · ");
-        const cpages = played ? centrePages(done, score) : [];
-        const centre = cpages[Math.floor(Date.now() / CENTRE_MS) % (cpages.length || 1)] || {};
+        // Three equal thirds (Jack, 11 Dec 2026): the activity; tonight's stats taking turns; one handle at
+        // a time. The next ship isn't here: the ship card shows it
+        const cpages = played ? centrePages(done, score)
+          : [{ k: "none", html: `<div class="flat-kicker">Tonight</div><div class="big">No battles yet</div>` }];
+        const centre = cpages[Math.floor(Date.now() / CENTRE_MS) % cpages.length];
         const fresh = cpages.length > 1 && el._ck !== undefined && el._ck !== centre.k ? " fresh" : "";
-        const head = `
-          <div class="where"><div class="flat-kicker">${esc(own ? (played ? kicker : live.mode_name || "Free play") : kicker)}</div><div class="big">${esc(own || live.mode_name || "Free play")}</div></div>
-          ${next ? `<div><div class="flat-kicker">Next ship</div><div class="big">${esc(locked.name)}${locked.tier_roman ? `<small>Tier ${esc(locked.tier_roman)}</small>` : ""}</div></div>` : ""}`;
-        const cell = (pg, cls = "") => played ? `<div class="results c-${pg.k}${cls}">${pg.html}</div>` : "";
-        // the handles only fill spare room: all of them if they fit, else one at a time taking turns
-        // (Jack, 11 Dec 2026), else none, so the rest is never cut
+        const left = `<div class="where"><div class="flat-kicker">${esc(own ? (played ? kicker : live.mode_name || "Free play") : kicker)}</div><div class="big">${esc(own || live.mode_name || "Free play")}</div></div>`;
+        const mid = (pg, cls = "") => `<div class="results c-${pg.k}${cls}">${pg.html}</div>`;
         const handles = handleBlocks(live);
         const turn = handles.length ? Math.floor(Date.now() / HANDLE_MS) % handles.length : 0;
-        const one = i => handles[i].replace('class="stat handle"', 'class="stat handle turn"');
+        const right = (i, cls = "") => handles.length ? handles[i].replace('class="stat handle"', `class="stat handle${cls}"`)
+          : `<div class="stat"></div>`;
         const th = Math.min(size.h * 0.75, size.w / 8);
         const cut = x => x.scrollWidth > x.clientWidth + 1;
-        const squashed = bar => cut(bar) || [...bar.children].some(b => [...b.children].some(c => cut(c) || [...c.children].some(cut)));
-        // One layout for every page of the middle box and every handle turn, so a change never moves
-        // the other boxes (Jack, 11 Dec 2026: each page used to choose its own, and the bar jumped).
-        // Both handles, else one at a time, else none and smaller text down to 70%. Chosen again only
-        // when the pages' content, the handles or the room change
-        const lay = `${head}|${cpages.map(pg => pg.html).join("|")}|${handles.join("")}|${size.w}x${size.h}`;
+        const squashed = bar => cut(bar) || [...bar.children].some(b => cut(b) || [...b.children].some(c => cut(c) || [...c.children].some(cut)));
+        // one text size for every middle page and both handles, so nothing moves or gets cut when they change
+        const lay = `${left}|${cpages.map(pg => pg.html).join("|")}|${handles.join("")}|${size.w}x${size.h}`;
+        if (!el._fonts && document.fonts) {          // measured again once the fonts have loaded
+          el._fonts = true;
+          document.fonts.addEventListener("loadingdone", () => { el._lay = null; });
+          document.fonts.ready.then(() => { el._lay = null; });
+        }
         if (el._lay !== lay) {
           el._lay = lay;
-          const all = cpages.length ? cpages : [{}];
-          const fits = (extras, f) => {
+          el._f = 0.6;
+          for (let f = 1; f > 0.6 - 1e-9; f -= 0.05) {
             el.style.setProperty("--th", th * f);
-            return all.every(pg => extras.every(extra => {
-              el.innerHTML = `<div class="pnl topic">${head}${cell(pg)}${extra}</div>`;
+            const ok = cpages.every(pg => (handles.length ? handles : [0]).every((_, i) => {
+              el.innerHTML = `<div class="pnl topic thirds">${left}${mid(pg)}${right(i)}</div>`;
               return !squashed(el.querySelector(".topic"));
             }));
-          };
-          el._fit = { mode: "none", f: 0.7 };
-          if (handles.length && fits([handles.join("")], 1)) el._fit = { mode: "all", f: 1 };
-          else if (handles.length > 1 && fits(handles.map((_, i) => one(i)), 1)) el._fit = { mode: "one", f: 1 };
-          else {
-            for (let f = 1; f > 0.7 - 1e-9; f -= 0.05) if (fits([""], f)) { el._fit = { mode: "none", f }; break; }
+            if (ok) { el._f = f; break; }
           }
           el._html = null;
         }
-        const fit = el._fit;
-        const extra = fit.mode === "all" ? handles.join("") : fit.mode === "one" ? one(turn) : "";
-        const key = `${lay}|${centre.k}${fresh}|${extra}`;
+        const key = `${lay}|${centre.k}${fresh}|${turn}`;
         if (el._html === key) return;               // nothing changed since the last tick
+        const turned = el._turn !== undefined && el._turn !== turn && handles.length > 1 ? " turn" : "";
         el._ck = centre.k;
+        el._turn = turn;
         el._html = key;
-        el.style.setProperty("--th", th * fit.f);
-        el.innerHTML = `<div class="pnl topic">${head}${cell(centre, fresh)}${extra}</div>`;
+        el.style.setProperty("--th", th * el._f);
+        el.innerHTML = `<div class="pnl topic thirds">${left}${mid(centre, fresh)}${right(turn, turned)}</div>`;
       },
     },
 

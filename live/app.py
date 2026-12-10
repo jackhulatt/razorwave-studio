@@ -28,6 +28,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 from chaos import settings as chaos_settings
@@ -47,6 +48,8 @@ from .modes import MODE_CLASSES
 from .obs import ObsSwitcher
 from .replays.header import BATTLE_TYPES, DEFAULT_TYPES
 from .replays.reader import ReadError, read_results
+from .replays.stats import ReplayStats
+from .replays.stats import summarise as summarise_replays
 from .replays.watcher import WatcherThread, find_replays_folder
 from .session import BETWEEN, SHIP_RULES, Session, SessionError
 from .store import StateStore
@@ -65,6 +68,8 @@ LIVE_HOTKEYS = {
     "ship_spin": "ctrl+alt+f5",
     "ship_lock": "ctrl+alt+f6",
 }
+
+STATS_EVERY = 30.0                                  # seconds between replays folder rescans
 
 SELECTOR_PUSHED = {"ship_spin_start", "ship_spin_result", "ship_locked", "ship_cleared",
                    "ship_session_reset", "ship_preset", "ship_refresh", "ship_error"}
@@ -427,6 +432,11 @@ class LiveApp:
         self.replays = WatcherThread(lambda: self.settings["replays"],
                                      lambda kind, h: self.calls.put((f"replay_{kind}", h)),
                                      lambda rec: self.log({"tool": "live", "mode": self.mode_id, **rec}))
+        # facts across the whole replays folder for the side panel's cards; rescanned at most every
+        # STATS_EVERY seconds (only new files are read)
+        self.replay_stats_reader = ReplayStats()
+        self._replay_stats: dict | None = None
+        self._replay_stats_at = float("-inf")
         self._stop = threading.Event()
         self.publish()
 
@@ -824,6 +834,7 @@ class LiveApp:
             "stage": list(STAGE),
             "sources": layout.SOURCES,
             "last_stream": self.last_stream(),
+            "replay_stats": self.replay_stats(),
             "game_box": layout.GAME_BOX,
         }
 
@@ -850,6 +861,37 @@ class LiveApp:
         if getattr(self, "_last_stream_key", None) != names:
             self._last_stream_key, self._last_stream = names, summarise_game(self.store.history(limit=10))
         return self._last_stream
+
+    def replay_stats(self) -> dict | None:
+        """Most played this week, month and year, and this month's maps and classes, from the replays
+        folder (live/replays/stats.py). None when replays are off or the folder can't be found."""
+        if time.monotonic() - self._replay_stats_at < STATS_EVERY:
+            return self._replay_stats
+        self._replay_stats_at = time.monotonic()
+        cfg = self.settings["replays"]
+        folder = (cfg.get("folder") or "").strip()
+        root = Path(folder) if folder else find_replays_folder()
+        if not cfg.get("enabled") or root is None or not root.is_dir():
+            self._replay_stats = None
+            return None
+        try:
+            battles = self.replay_stats_reader.battles(root, cfg.get("types") or [])
+            self._replay_stats = summarise_replays(battles, datetime.now(), self._ship_name)
+        except Exception as exc:                     # a nicety: never let it stop the app publishing
+            self.log({"tool": "live", "mode": self.mode_id, "type": "replay_stats_failed", "error": str(exc)})
+            self._replay_stats = None
+        return self._replay_stats
+
+    def _ship_name(self, ship_id) -> str | None:
+        app = self.selector.app
+        if app is None or ship_id is None:
+            return None
+        try:
+            with app.lock:
+                found = app.ctl.ships.get(ship_id)
+            return found.name if found is not None else None
+        except Exception:
+            return None
 
     # -- running ---------------------------------------------------------------------------------
     def stop(self) -> None:
