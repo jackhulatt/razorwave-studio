@@ -13,7 +13,7 @@ Step 1 tested by Jack with one random battle (11 Dec): started and ended by itse
 
 Jack confirmed the Encounter numbers are right (11 Dec).
 
-**Planned next on this branch:** potential damage and assists on the Tonight panel's second line (`11-replays.md` → Step 2c). Jack's "assists" needs pinning down first.
+**Planned next on this branch:** potential damage, assists ("Assisted in destruction" ribbon) and captures ("Captured" + "Assisted in capture") on the Tonight panel's second line (`11-replays.md` → Step 2c).
 
 **Still to test with Jack:** play a few random battles with no F1/F2: start, end and the form filled in; one battle left early (form waits for win/loss, stats still there); a co-op battle (ignored, note on Settings → Replays).
 

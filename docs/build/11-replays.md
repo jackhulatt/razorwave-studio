@@ -97,10 +97,10 @@ Original plan:
 - Parser fails, times out or doesn't know the game version → the form opens empty as in M1, with a notice "Couldn't read results from this replay (game version X)". Header data still works
 - Overlay and intermission: **nothing from replays on stream** (Q22). The data feeds bingo and other mode logic
 
-### Step 2c: potential damage and assists (Jack, 11 Dec 2026): planned
-- Read **potential damage** (damage aimed at Jack's ship) and **assists** too, stored in `battle["replay"]` beside damage, kills and spotting
-- Tonight panel, stats page, second line: "28k spotting · 1.2m potential · 2 assists" (the first line stays damage · kills). Shrink the text or drop the last item if a line doesn't fit at 720 px. Also in the dashboard's "From replay" column
-- Where they come from: potential damage is probably a `receiveDamageStat` category, like spotting (category 2); find which on Jack's replays and check against the game's results screen. Assists: first ask Jack exactly which number on the results screen he means, then find it the same way. Both only when Jack's own; never another player's
+### Step 2c: potential damage, assists and captures (Jack, 11 Dec 2026): planned
+- Read **potential damage** (damage aimed at Jack's ship), **assists** (the "Assisted in destruction" ribbon) and **captures** ("Captured" plus "Assisted in capture" ribbons, shown as one number), stored in `battle["replay"]` beside damage, kills and spotting
+- Tonight panel, stats page, second line: "28k spotting · 1.2m potential · 2 assists · 1 cap" (the first line stays damage · kills). Four items may not fit at 720 px: shrink the text first; if it still doesn't fit, drop items from the end. Check at real size. Also in the dashboard's "From replay" column
+- Where they come from: potential damage is probably a `receiveDamageStat` category, like spotting (category 2); ribbons are probably a per-ribbon method call on Jack's Avatar during the battle (so they work when he leaves early), and are in the results packet when he stays to the end. Find each on Jack's replays and check against his results screen. Jack's own numbers only, never another player's
 - Same rules as step 2: a missing number is left out, never guessed; tests on synthetic packets
 
 ### Step 2b: live battle feed (new: the spike showed it works)
