@@ -17,7 +17,7 @@ Update this at the end of every working session: date, milestone, what's done, w
 5. In game: move the damage panels to the top right.
 6. When Jack is happy: commit, merge into `main`.
 
-**Then** (Jack's call on order): M1b replays (`11-replays.md`; Jack's spike scripts need copying into the repo first) or the stream layout steps (`12-stream-layout.md` → Steps: chat and alerts from Streamer.bot, chaos HUD, overlay hotkeys). M2 Bingo needs Jack's paper test results (Q6).
+**Next overlay work is planned in `13-overlay-panels.md`** (Jack, 10 Dec: keep the layout and the rotating cards; panels must follow the mode; his own text and choices; a new look). **Then** (Jack's call on order): M1b replays (`11-replays.md`; Jack's spike scripts need copying into the repo first) or the stream layout steps (`12-stream-layout.md` → Steps: chat and alerts from Streamer.bot, chaos HUD, overlay hotkeys). M2 Bingo needs Jack's paper test results (Q6).
 
 **Files Claude Code needs that are not in git** (on purpose): `.env` (OBS password, API keys), `data/` (settings, saved games, screenshots: `data/live/preview/` is empty on Windows, so Preview shows a grid until Jack adds `battle_*.png` / `port_*.png` at 2560×1440; they show other players' names, never commit them), `wows-defs/`.
 
