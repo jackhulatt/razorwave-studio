@@ -289,11 +289,32 @@ def test_a_failed_read_leaves_the_form_empty_with_a_note(make_app):  # noqa: F81
     def broken(path, defs):
         raise ReadError("couldn't read results (game version 16.0)")
     app.read_results = broken
+    app.read_wait = 0
     finish_battle(app)
     wait_for_results(app)
     st = app.state()
     assert st["phase"] == "result" and "replay" not in st["current"]
     assert "16.0" in st["replays"]["note"]
+
+
+def test_a_replay_still_being_written_is_read_again(make_app):  # noqa: F811
+    # Groningen, 11 Dec 2026: the first read came a second before the game finished the file
+    app = make_app()
+    app.read_wait = 0
+    tries = []
+
+    def flaky(path, defs):
+        tries.append(path)
+        if len(tries) == 1:
+            raise ReadError("x.wowsreplay isn't a WoWS replay")
+        return {"outcome": "win", "survived": True, "damage": 47599, "kills": 1, "spotting": 51934,
+                "finished": True}
+    app.read_results = flaky
+    finish_battle(app)
+    wait_for_results(app)
+    st = app.state()
+    assert len(tries) == 2 and st["current"]["replay"]["damage"] == 47599
+    assert not st["replays"].get("note")
 
 
 def test_defs_setting_is_checked(make_app):  # noqa: F811

@@ -370,6 +370,7 @@ class LiveApp:
         self.notices: list[str] = []
         self.replay_note = ""
         self.read_results = read_results          # tests swap in a stub
+        self.read_tries, self.read_wait = 4, 2.0   # the game can still be writing the replay
         self.calls: queue.SimpleQueue[_Call | tuple[str, dict]] = queue.SimpleQueue()
         self.feed = Feed({"chaos": CHAOS_PUSHED, "selector": SELECTOR_PUSHED})
         # the latest chat lines from Streamer.bot, for the chat overlay element (nothing is saved)
@@ -633,13 +634,34 @@ class LiveApp:
         loop (a child process with a time limit); the answer comes back as `replay_results`."""
         defs = self.settings["replays"].get("defs", "")
 
+        def settled(f: Path) -> None:
+            """Wait (up to ~15 s) until the game stops writing the file: the replay can appear
+            a second before it's complete (Groningen, 11 Dec 2026)."""
+            last = None
+            for _ in range(int(15 / max(self.read_wait, 0.5)) if self.read_wait else 0):
+                try:
+                    size = f.stat().st_size
+                except OSError:
+                    return
+                if size == last:
+                    return
+                last = size
+                time.sleep(self.read_wait)
+
         def work():
-            try:
-                out = {"replay_file": name, "results": self.read_results(Path(path), defs)}
-            except ReadError as exc:
-                out = {"replay_file": name, "error": str(exc)}
-            except Exception as exc:          # never let the reader take the app down
-                out = {"replay_file": name, "error": f"couldn't read results: {exc}"}
+            f = Path(path)
+            out = {"replay_file": name, "error": "couldn't read results"}
+            for attempt in range(self.read_tries):
+                settled(f)
+                try:
+                    out = {"replay_file": name, "results": self.read_results(f, defs)}
+                    break
+                except ReadError as exc:
+                    out = {"replay_file": name, "error": str(exc)}
+                except Exception as exc:          # never let the reader take the app down
+                    out = {"replay_file": name, "error": f"couldn't read results: {exc}"}
+                if attempt + 1 < self.read_tries:
+                    time.sleep(self.read_wait)
             self.calls.put(("replay_results", out))
 
         threading.Thread(target=work, name="replay-results", daemon=True).start()
