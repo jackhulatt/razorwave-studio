@@ -18,7 +18,7 @@ def test_sources_fit_the_stage_and_have_unique_names_and_pages():
 
 def test_scenes_match_the_locked_layout():
     battle = [s["name"] for s in scene_sources("battle")]
-    assert battle == ["widget", "chaos", "banner", "masks"]
+    assert battle == ["widget", "chaos", "masks"]        # no ship banner (Jack, 11 Dec)
     between = [s["name"] for s in scene_sources("between")]
     assert between[0] == "background" and {"card", "topic", "tonight", "frame"} <= set(between)
     assert "spin" not in between                         # the spin plays in the ship card
@@ -29,8 +29,8 @@ def test_scenes_match_the_locked_layout():
 def test_plan_skips_pages_a_scene_already_has_whatever_the_host():
     have = ["http://127.0.0.1:8765/masks", "http://localhost:9999/el/widget", ""]
     plan = obs_plan("battle", have, "http://localhost:8765")
-    assert [p["name"] for p in plan] == ["chaos", "banner"]
-    assert plan[1]["url"] == "http://localhost:8765/banner?pos=tr"
+    assert [p["name"] for p in plan] == ["chaos"]
+    assert plan[0]["url"] == "http://localhost:8765/chaos/overlay"
     assert page_path("http://localhost:8765/banner?pos=tr") == "/banner?pos=tr"
     assert page_path("http://localhost:8765") == "/"
 

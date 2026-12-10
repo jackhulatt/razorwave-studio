@@ -46,7 +46,8 @@ SOURCES = [
     _src("chat", "Overlay: chat", "/el/chat", ("between",), 1968, 517, 568, 587),
     # whole-canvas pages
     _src("chaos", "Overlay: chaos", "/chaos/overlay", ("battle",), 0, 0, 2560, 1440),
-    _src("banner", "Overlay: ship banner", "/banner?pos=tr", ("battle",), 0, 0, 2560, 1440),
+    # not on stream (Jack, 11 Dec: a second ship box beside the widget); the URL still works
+    _src("banner", "Overlay: ship banner", "/banner?pos=tr", (), 0, 0, 2560, 1440),
     _src("masks", "Chaos Agent Masks", "/masks", ("battle",), 0, 0, 2560, 1440),
 ]
 BY_NAME = {s["name"]: s for s in SOURCES}
