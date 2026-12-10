@@ -2,20 +2,14 @@
 
 Update this at the end of every working session: date, milestone, what's done, what's left, decisions made (also copy decisions into `10-open-questions.md`), anything Jack needs to do.
 
-## Handover: start here (10 Dec 2026, end of the Windows session)
-**Where things are.** Branch `live-m1-shell`. M1 is part-tested on Jack's Windows PC (below). Not merged to `main` yet.
+## Handover: start here (11 Dec 2026)
+**Where things are.** M1 is tested on Jack's Windows PC and merged into `main` (`41cbdea`). Branch `live-m1b-replays` has M1b step 1 (below), not yet tested on Windows.
 
-**Tested and working (dry run, real OBS):** launch, OBS scene switching ("WOWS Stream" / "WOWS Stream Port"), Ctrl+Alt+F1/F2/F3, the result form, editing the battles table, restart keeps the game.
+**M1b step 1 built** (`11-replays.md` → Step 1): `live/replays/` watches the newest version folder of the replays folder (found automatically: `D:\Games\World_of_Warships\replays` on Jack's PC) once a second, read-only. `tempArenaInfo.json` appearing starts the battle with the ship you're in; the finished `.wowsreplay` (or the arena file gone for 10 s) ends it and opens the result form. Map, battle type and replay file go on the battle; the map shows in the dashboard's battles table. Hotkeys still work; whichever is first wins. Settings → Replays: on/off, folder, which battle types count (Random and Ranked by default). Locked ship ≠ the ship you're in → a dashboard notice. `python -m live replay FILE` shows what's read. Checked on Jack's real folder: auto-detect works, old replays are ignored, his newest replay reads as Smolensk on Faroe.
 
-**Changed after Jack's first look** (see the entry below): one OBS browser source per overlay part, placed in OBS; the layout editor is gone; Tonight panel in the camera's corner; dashboard rebuilt.
+**Still to test with Jack:** restart, play three random battles without pressing F1/F2; each starts and ends by itself with the right ship and map. Then try a co-op battle (should be ignored, with a note on Settings → Replays).
 
-**Still to test with Jack**, in this order:
-1. Restart the app: `.\start_live.bat --dry-run`.
-2. Dashboard → Settings → Overlay sources → **Add missing sources to OBS**. Check that both scenes have the new "Overlay: …" sources and that the old Overlay / Intermission sources are hidden; size the WOWS capture in "WOWS Stream Port" (x 24, y 24, 1920×1080), then arrange the parts in OBS. Delete the old Overlay and Intermission sources once happy.
-3. Chaos from the dashboard on stream (Start, an effect shows, Ctrl+Alt+F12 kill).
-4. New game with Spin every battle and a pool; F5 spin, F6 lock, F1/F2; the battle has the ship, the lock clears, the spin stays in the pool. Check the Ships tab's new look.
-5. In game: move the damage panels to the top right.
-6. When Jack is happy: commit, merge into `main`.
+**Then step 2** (results filled in from the replay) needs Jack's spike scripts (`header.py`, `decrypt.py`, `packets.py`, `defs.py`, `walk.py`, `props.py`, `extract.py`) copied into the repo, and wows-defs extracted to `wows-defs/res/` (git-ignored).
 
 **Next overlay work is planned in `13-overlay-panels.md`** (Jack, 10 Dec: keep the layout and the rotating cards; panels must follow the mode; his own text and choices; a new look). **Then** (Jack's call on order): M1b replays (`11-replays.md`; Jack's spike scripts need copying into the repo first) or the stream layout steps (`12-stream-layout.md` → Steps: chat and alerts from Streamer.bot, chaos HUD, overlay hotkeys). M2 Bingo needs Jack's paper test results (Q6).
 
@@ -31,7 +25,7 @@ Update this at the end of every working session: date, milestone, what's done, w
 - **Spin landing:** a strip of names scrolls behind a centre line and slows to the winner; the winner pops in the accent colour, underlined, the heading changes to "Next ship", held ~2 s, then the full card.
 - **Bottom bar spare room:** Jack's handles with the YouTube and Twitch logos (@RazorwaveTV for both, editable on the dashboard under "On stream between battles"). When only one fits they take turns every 8 s. Career totals are gone from the bar (still in the side panel's Most played page). Jack turned down "Picked from" / "Spins tonight".
 - Tonight panel: rows fill the panel (with 2 battles they used to stop at 80 px and leave a gap that looked cropped), tier and class under the ship name, and a second page of damage · kills · spotting that it turns to every 7 s once replays fill `battle.replay` (M1b).
-- Still to test on Windows: all four of the above, then merge M1.
+- Tested on Windows by Jack and merged into `main` (11 Dec).
 
 ## 10 Dec 2026: spin in the card, chaos starts killed, bottom bar fits (Claude Code, on `live-m1-shell`)
 - Jack's test: kill switch hides chaos on stream (works); spin and lock work, but the spin never showed on stream, the card went blank while spinning, and the bottom bar squashed the career numbers ("3,…").

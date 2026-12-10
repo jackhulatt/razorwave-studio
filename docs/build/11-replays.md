@@ -69,7 +69,8 @@ Decided there: our own decoder from the `.def` files instead of a third-party pa
 
 </details>
 
-### Step 1: folder watcher and automatic battle start/end (header only)
+### Step 1: folder watcher and automatic battle start/end (header only): **built** (11 Dec 2026), to test on Windows
+- As built: the ship comes from the selector's ship list by ship id (the full card), else the name in the file. The battle ends on the new finished replay once its size stops changing, or 10 s after `tempArenaInfo.json` goes without one (the replay is then named on the battle when it turns up). An arena file older than 25 min at startup is ignored. Battles of unticked types are left alone, with a note on Settings → Replays
 - New `live/replays/` package: `watcher.py` (polls the newest version subfolder once a second; no new dependency), `header.py` (reads `tempArenaInfo.json` and replay headers), the decoder (step 2)
 - Settings (dashboard Settings tab): replays folder (auto-detect common install paths, else typed in), "start and end battles automatically" (on/off, on by default; Q19), which battle types count (default: random and ranked; co-op, training and events off; Q20)
 - `tempArenaInfo.json` appears and the phase is between battles → start the battle with the ship filled in (ship id → name from the `wows` encyclopedia tables, falling back to the name in the file)

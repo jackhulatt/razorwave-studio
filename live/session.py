@@ -229,6 +229,23 @@ class Session:
             elif not b.get("ship") or b["ship"].get("name") != name:
                 b["ship"] = {"name": name}
 
+    def attach_replay(self, info: dict, ship: dict | None = None) -> dict | None:
+        """What the replays folder knows about a battle (map, battle type, replay file): onto the
+        battle in progress or waiting for its result, else the latest saved one that has none yet.
+        The ship only fills a gap; Jack's own choice is never replaced."""
+        b = self.game.get("current") if self.game else None
+        if b is None:
+            b = next((x for x in reversed(self.battles) if not x.get("replay_file")), None)
+        if b is None:
+            return None
+        for k in ("map", "battle_type", "replay_file"):
+            if info.get(k):
+                b[k] = info[k]
+        if ship and not b.get("ship"):
+            b["ship"] = ship
+        self._changed()
+        return b
+
     def mark(self, note: str = "") -> dict:
         """'Mark a moment' (Ctrl+Alt+F3): a timestamp for the edit."""
         current = self.game.get("current")

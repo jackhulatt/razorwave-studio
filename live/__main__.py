@@ -6,6 +6,8 @@
         no hooks, masks or game: serves the pages with chaos in dry run (for checking pages, e.g. /preview)
   check
         load the content files and report any problems
+  replay FILE
+        what the app reads from a .wowsreplay or tempArenaInfo.json (ship, map, battle type)
 """
 
 from __future__ import annotations
@@ -29,7 +31,23 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("--allow-non-admin", action="store_true")
     check_p = sub.add_parser("check", help="check the content files")
     check_p.add_argument("--profile", default="wows")
+    replay_p = sub.add_parser("replay", help="show what the app reads from a replay")
+    replay_p.add_argument("file")
     args = parser.parse_args(argv)
+
+    if args.command == "replay":
+        from pathlib import Path
+
+        from .replays.header import HeaderError, read_arena_info, read_replay_header
+        path = Path(args.file)
+        try:
+            h = read_arena_info(path) if path.suffix == ".json" else read_replay_header(path)
+        except HeaderError as exc:
+            print(exc)
+            return 1
+        for k, v in h.items():
+            print(f"  {k:12} {v}")
+        return 0
 
     if args.command == "run":
         from .app import run

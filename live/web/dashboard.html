@@ -156,6 +156,20 @@
       </div>
 
       <div class="panel stack">
+        <h2>Replays</h2>
+        <p class="soft">Starts and ends battles by itself from the game's replays folder, with the ship you're in.
+          Turn on “Record replays” in the game's settings. The hotkeys and buttons still work.</p>
+        <label><input type="checkbox" id="rpOn"> Start and end battles automatically</label>
+        <p id="rpState" class="soft"></p>
+        <div class="kv">
+          <label for="rpFolder">Folder</label>
+          <div class="row"><input id="rpFolder" class="grow" placeholder="Found automatically"><button class="small" id="rpSave">Save</button></div>
+          <label>Counts</label>
+          <div class="row" id="rpTypes"></div>
+        </div>
+      </div>
+
+      <div class="panel stack">
         <h2>Overlay sources</h2>
         <p class="soft">Each part of the overlay is its own OBS browser source. Move and resize them in OBS.
           Add the missing ones to your two scenes in one go:</p>
@@ -358,7 +372,7 @@ function drawBattles() {
     <td><input data-ship="${b.n}" value="${esc(b.ship ? b.ship.name : "")}" maxlength="60" list="recentShips" placeholder="—"></td>
     <td>${seg(b.n, "outcome", b.outcome, [["win", "Win"], ["loss", "Loss"], ["draw", "Draw"]])}</td>
     <td>${seg(b.n, "survived", b.survived, [["true", "Yes"], ["false", "No"]])}</td>
-    <td class="soft">${mins(b.seconds)}</td>
+    <td class="soft">${mins(b.seconds)}${b.map ? `<br><small>${esc(b.map)}</small>` : ""}</td>
     <td><input data-note="${b.n}" value="${esc(b.note)}" maxlength="200" placeholder="—"></td></tr>`).join("");
   $("noBattles").hidden = rows.length > 0;
 }
@@ -526,6 +540,24 @@ function drawObs(force) {
       : st.state === "ok" && st.scene ? `Last switch: “${st.scene}”.` : $("obsState").textContent;
   }
 }
+const rpSet = (body, ok) => liveCmd("settings", { replays: body }, ok);
+$("rpOn").onchange = () => rpSet({ enabled: $("rpOn").checked }, $("rpOn").checked ? "Automatic start and end on" : "Automatic start and end off");
+$("rpSave").onclick = () => rpSet({ folder: $("rpFolder").value }, "Saved");
+$("rpTypes").onchange = () => rpSet({ types: [...$("rpTypes").querySelectorAll("input:checked")].map(i => i.value) }, "Saved");
+let rpDrawn = "";
+function drawReplays() {
+  const cfg = (live.settings || {}).replays || {}, st = live.replays || {};
+  $("rpOn").checked = !!cfg.enabled;
+  if (document.activeElement !== $("rpFolder")) $("rpFolder").value = cfg.folder || "";
+  $("rpFolder").placeholder = st.folder && !cfg.folder ? `Found: ${st.folder}` : "Found automatically";
+  $("rpState").textContent = [st.message, st.note].filter(Boolean).join(" · ");
+  const key = JSON.stringify([cfg.types, st.types]);
+  if (key !== rpDrawn) {
+    rpDrawn = key;
+    $("rpTypes").innerHTML = (st.types || []).map(t => `<label><input type="checkbox" value="${esc(t.value)}"
+      ${(cfg.types || []).includes(t.value) ? "checked" : ""}> ${esc(t.label)}</label>`).join("");
+  }
+}
 let urlsDrawn = false;
 function drawUrls() {
   if (urlsDrawn || !live.sources) return;
@@ -544,7 +576,7 @@ const HOTKEY_NAMES = { battle_start: "Start battle", battle_end: "End battle", m
   ship_spin: "Spin ship", ship_lock: "Lock in ship", kill: "Chaos kill switch", session: "Chaos start / pause",
   spin: "Chaos roll now", timer: "Chaos timer", dry_run: "Chaos dry run", mode: "Chaos random / chat" };
 function drawSettings() {
-  drawObs(false); drawUrls();
+  drawObs(false); drawReplays(); drawUrls();
   const s = live.settings || {};
   $("hud").querySelectorAll("button").forEach(b => b.classList.toggle("sel", b.dataset.v === s.hud));
   $("ticks").querySelectorAll("button").forEach(b => b.classList.toggle("sel", b.dataset.v === s.ticks));
