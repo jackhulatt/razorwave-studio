@@ -1,6 +1,8 @@
 // Draws the compact mode widget from the live state. Shared by /overlay and /preview.
 const Widget = (() => {
   const LETTER = { win: "W", loss: "L", draw: "D" };
+  const CLASS = { DD: "destroyer", CA: "cruiser", CL: "cruiser", BB: "battleship", CV: "carrier", SS: "submarine" };
+  const MAX_BOXES = 8;                                   // what fits beside "Tonight" at 430 px
   let stampNext = null;
 
   function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
@@ -9,7 +11,7 @@ const Widget = (() => {
     const done = live.battles || [];
     const limit = live.battle_limit || 0;
     const total = limit || Math.max(done.length + (live.current ? 1 : 0), 1);
-    const start = limit ? 0 : Math.max(0, total - 10);           // no limit: the last 10
+    const start = Math.max(0, total - MAX_BOXES);               // the latest ones
     let html = "";
     for (let i = start; i < total; i++) {
       const b = done[i];
@@ -26,7 +28,25 @@ const Widget = (() => {
     return html;
   }
 
+  // In a battle (Jack, 11 Dec 2026: "Battle 1" and the results boxes aren't much use mid-battle):
+  // the ship first, then which battle, its type and map, then tonight's results as a small strip
+  function inBattle(live) {
+    const c = live.current, sh = c.ship || {}, s = live.summary || {};
+    const limit = live.battle_limit;
+    const kicker = [live.mode !== "freeplay" && live.mode_name ? live.mode_name : "",
+      `Battle ${c.n}${limit ? ` of ${limit}` : ""}`, c.battle_type || "", c.map || ""].filter(Boolean).join(" · ");
+    const tier = sh.tier_roman ? `Tier ${sh.tier_roman}` : "";
+    const sub = [[tier, CLASS[sh.class_short] || ""].filter(Boolean).join(" "), sh.nation_label || ""].filter(Boolean).join(" · ");
+    const score = s.battles ? `${s.wins}–${s.losses}${s.draws ? `–${s.draws}` : ""}` : "";
+    return `<div class="w-kicker">${esc(kicker)}</div>
+      <div class="w-ship">${esc(sh.name || "In battle")}</div>
+      ${sub ? `<div class="w-sub">${esc(sub)}</div>` : ""}
+      <div class="w-foot"><span class="w-label">Tonight</span><div class="w-boxes">${boxes(live)}</div>
+        ${score ? `<b class="w-score">${score}</b>` : ""}</div>`;
+  }
+
   function freeplay(live) {
+    if (live.current && live.phase === "battle") return inBattle(live);
     const s = live.summary || {};
     const limit = live.battle_limit;
     const n = live.phase === "finished" ? (live.battles || []).length : Math.max(live.battle_no, 1);
@@ -43,7 +63,8 @@ const Widget = (() => {
 
   function render(el, live, hud) {
     const draw = MODES[live.mode] || freeplay;
-    el.className = `widget hud-${hud === "flat" ? "flat" : "synthwave"}`;
+    const battle = live.current && live.phase === "battle";
+    el.className = `widget hud-${hud === "flat" ? "flat" : "synthwave"}${battle ? " w-battle" : ""}`;
     el.innerHTML = draw(live);
   }
 
