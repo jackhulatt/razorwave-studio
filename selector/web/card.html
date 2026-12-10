@@ -31,9 +31,6 @@
     padding: 6px 8px 4px; text-align: center; }
   .stat .v { display: inline-block; font-size: 34px; color: var(--cyan); text-shadow: 0 0 12px rgba(45,226,255,.6); white-space: nowrap; }
   .stat .k { font-size: 15px; letter-spacing: .12em; color: var(--muted); }
-  .joke { align-self: flex-start; background: var(--sunset); border: 3px solid #000; box-shadow: 6px 6px 0 #000;
-    transform: skewX(var(--skew)); padding: 8px 20px 6px; margin-left: 18px; max-width: 560px; }
-  .joke span { display: inline-block; font-size: 32px; letter-spacing: .02em; color: #fff; text-shadow: var(--outline), 3px 3px 0 #000; }
   .who { align-self: flex-start; margin-left: 30px; font-size: 20px; letter-spacing: .06em; color: var(--muted); text-shadow: var(--outline); }
   .who b { color: #fff; font-weight: normal; }
 </style>
@@ -51,7 +48,6 @@
         <div class="stats" id="stats"></div>
       </div>
     </div>
-    <div class="joke" id="joke"><span class="unskew" id="jokeText"></span></div>
     <div class="who" id="who"></div>
   </div>
 </div>
@@ -90,9 +86,6 @@ function render(c, meta) {
     ["BATTLES", c.battles], ["WIN RATE", wr], ["AVG DMG", dmg], ["LAST PLAYED", lastPlayed(c.last_battle)],
   ].map(([k, v]) => `<div class="stat"><div class="v">${esc(v)}</div><div class="k">${k}</div></div>`).join("");
   $("stats").querySelectorAll(".v").forEach(v => StreamUI.fitText(v, 120, 34, 20));
-  const joke = meta.joke || "";
-  $("joke").style.display = joke ? "block" : "none";
-  $("jokeText").textContent = joke;
   $("who").innerHTML = meta.source ? `picked by <b>${esc(meta.source)}</b>` + (c.battles ? "" : " · random battles: none yet") : "";
 }
 

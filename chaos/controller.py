@@ -10,7 +10,8 @@ Modes:
           between those options and lands on a pick weighted by the votes (or a random pick if
           fewer than ``chat.min_voters`` people voted).
 
-Session: "stopped" (READY: nothing rolls; manual fires still work for testing) → Start → "running"
+Session: starts "killed" (off, overlay hidden) unless started straight away; "stopped" (READY: nothing
+rolls; manual fires still work for testing) → Start → "running"
 → Pause → "paused" (nothing enforced, every clock frozen: effect countdowns, cooldowns, the timer,
 an open vote, a spinning reel) → Resume picks up exactly where it left off. Stop clears everything
 and goes back to stopped; Reset clears effects and cooldowns and restarts the timer, keeping the state.
@@ -55,7 +56,7 @@ class Controller:
         self._next_focus_poll = 0.0
         self.post: Callable[[str], object] | None = None    # set by the app when chat posting is on
         engine.add_listener(self._announce)
-        self.run_state = "running" if start else "stopped"
+        self.run_state = "running" if start else "killed"   # off and hidden until Start (Jack, 10 Dec)
         self.paused_at: float | None = None
         self.base_profile = engine.profile
         self.settings_path = settings_path
@@ -102,7 +103,7 @@ class Controller:
     def _start(self) -> None:
         if self.run_state == "paused":
             return self._resume()
-        if self.run_state == "stopped":
+        if self.run_state in ("stopped", "killed"):
             self.timer.schedule()
             self._set_state("running")
 
@@ -221,8 +222,10 @@ class Controller:
             if self.run_state == "paused":        # nothing left to freeze
                 self.paused_at = eng.clock()
         elif cmd == "kill":
+            # everything clears and chaos stays off (the overlay hides) until Jack presses Start
             self._clear("kill")
-            self.timer.schedule()            # a fresh full interval after a kill
+            self.paused_at = None
+            self._set_state("killed")
         elif cmd == "spin":
             self.roll("wheel_hotkey")
         elif cmd == "timer":
@@ -320,8 +323,9 @@ class Controller:
             "vote": vote,
             "run_state": self.run_state,
             "timer_enabled": self.timer.enabled,
+            "timer_min": self.timer.min_interval, "timer_max": self.timer.max_interval,
             "timer_remaining": (round(max(0.0, self.timer.next_at - now), 1)
-                                if self.timer.enabled and self.run_state != "stopped" else None),
+                                if self.timer.enabled and self.run_state in ("running", "paused") else None),
             "spinning": self.wheel.pending is not None,
             "screen": list(self.screen),
             "regions": {k: list(v) for k, v in self.regions.items()},

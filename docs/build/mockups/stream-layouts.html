@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Stream layout concepts</title>
+<!-- Mockups for Q24/Q27 (facecam), chat (Q25) and alerts (Q26). 10 Dec 2026.
+     Game HUD zones are the ones measured from Jack's 1440p battle screenshots (9 Dec), as in /preview.
+     Port zones and the score bar are rough guesses: no port screenshot yet. Sample chat names are made up. -->
+<style>
+@font-face { font-family: "Anton"; src: url("../../../streamui/web/fonts/Anton-Regular.ttf"); }
+@font-face { font-family: "Inter"; src: url("../../../streamui/web/fonts/InterVariable.ttf"); font-weight: 100 900; }
+:root { --paper:#f3eee5; --ink:#151515; --ink-soft:#4b463d; --ink-muted:#7a7368; --white:#fff; --accent:#ff2fa0;
+  --win:#c3effc; --loss:#ffc4df; --draw:#ffe7a0; --sans:"Inter",Arial,sans-serif; --display:"Anton",Impact,sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 500 16px/1.45 var(--sans); }
+header, section { max-width: 1240px; margin: 0 auto; padding: 0 28px; }
+header { padding-top: 40px; }
+h1 { font: 400 64px/1 var(--display); margin: 0 0 10px; text-transform: uppercase; }
+h2 { font: 400 40px/1 var(--display); margin: 56px 0 6px; text-transform: uppercase; border-top: 5px solid var(--ink); padding-top: 18px; }
+.kicker { font: 900 14px/1 var(--sans); letter-spacing: .16em; color: var(--accent); text-transform: uppercase; }
+.lead { max-width: 820px; color: var(--ink-soft); }
+.legend { display: flex; gap: 22px; flex-wrap: wrap; margin: 18px 0 0; font-weight: 700; font-size: 14px; }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.sw { width: 26px; height: 16px; display: inline-block; }
+.concept { margin: 34px 0 0; }
+.concept h3 { font: 400 30px/1 var(--display); margin: 0 0 4px; text-transform: uppercase; }
+.concept h3 b { color: var(--accent); font-weight: 400; margin-right: 10px; }
+.concept p { margin: 0 0 12px; color: var(--ink-soft); max-width: 900px; }
+.frame { width: 100%; aspect-ratio: 16 / 9; border: 5px solid var(--ink); box-shadow: 10px 10px 0 var(--ink); overflow: hidden; position: relative; }
+.stage { width: 2560px; height: 1440px; position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
+.notes { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 20px; font-size: 14px; }
+.notes ul { margin: 4px 0 0; padding-left: 18px; }
+.notes .label { font: 800 12px/1 var(--sans); letter-spacing: .16em; color: var(--ink-muted); text-transform: uppercase; }
+.coords { font: 600 12px/1.5 ui-monospace, Menlo, monospace; color: var(--ink-soft); }
+
+/* the game underneath (no screenshot here: a plain stand-in) */
+.game { position: absolute; inset: 0; background: linear-gradient(180deg, #4f6f86 0%, #7d97a8 38%, #2c4a5e 39%, #1d3445 100%); }
+.game.port { background: linear-gradient(180deg, #8aa3b4 0%, #b7c4c9 45%, #50606a 46%, #2f3c44 100%); }
+.game::after { content: attr(data-label); position: absolute; left: 50%; top: 47%; transform: translateX(-50%);
+  color: rgba(255,255,255,.45); font: 800 54px/1 var(--sans); letter-spacing: .2em; text-transform: uppercase; }
+.space { position: absolute; border: 4px dashed var(--accent); background: rgba(255,47,160,.08); }
+body.nozones .space { display: none; }
+.shot { position: absolute; left: 0; top: 0; width: 2560px; height: 1440px; }
+body.nozones .zone { display: none; }
+.zone { position: absolute; border: 4px dashed rgba(255,255,255,.75); background: rgba(10,20,30,.35); color: rgba(255,255,255,.85);
+  font: 800 26px/1 var(--sans); padding: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.zone.rough { border-color: rgba(255,225,120,.8); color: rgba(255,225,120,.95); }
+.shot ~ .zone { background: rgba(10,20,30,.12); text-shadow: 0 2px 4px #000; }
+
+/* our slots, in the flat printed-card style */
+.slot { position: absolute; background: var(--paper); color: var(--ink); border: 5px solid var(--ink); box-shadow: 10px 10px 0 var(--ink); font-family: var(--sans); }
+.slot .tagline { position: absolute; left: 0; top: -40px; font: 800 22px/1 var(--sans); color: #fff; background: var(--ink); padding: 6px 9px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+
+.widget { padding: 12px 20px 14px; min-width: 380px; }
+.widget .k { font: 900 17px/1 var(--sans); letter-spacing: .16em; color: var(--accent); text-transform: uppercase; }
+.widget .t { font: 400 40px/1 var(--display); margin: 6px 0 10px; text-transform: uppercase; white-space: nowrap; }
+.widget .t small { font-size: 30px; opacity: .6; }
+.boxes { display: flex; }
+.boxes i { width: 34px; height: 34px; border: 3px solid var(--ink); margin-left: -3px; background: var(--white); display: grid; place-items: center; font: 900 15px/1 var(--sans); font-style: normal; }
+.boxes i:first-child { margin-left: 0; }
+.boxes.big { margin-top: 16px; } .boxes.big i { width: 56px; height: 56px; font-size: 24px; border-width: 4px; margin-left: -4px; }
+.boxes i.w { background: var(--win); } .boxes i.l { background: var(--loss); } .boxes i.n { background: var(--ink); color: #fff; }
+
+.cam { background: #23282c; padding: 0; }
+.cam .inside { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255,255,255,.55); font: 800 30px/1.2 var(--sans); text-align: center; letter-spacing: .06em; text-transform: uppercase; }
+.cam .inside small { display: block; font-size: 20px; font-weight: 600; letter-spacing: .02em; text-transform: none; opacity: .8; }
+.cam .plate { position: absolute; left: -5px; bottom: -5px; background: var(--paper); border: 5px solid var(--ink); padding: 8px 14px 7px; font: 400 34px/1 var(--display); text-transform: uppercase; }
+
+.chat { padding: 14px 18px; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; }
+.chat .m { font: 600 25px/1.25 var(--sans); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.chat .m b { font-weight: 900; }
+.chat .p { display: inline-block; font: 900 14px/1 var(--sans); padding: 4px 5px 3px; margin-right: 8px; vertical-align: 3px; border: 2px solid var(--ink); }
+.chat .p.yt { background: var(--loss); } .chat .p.tw { background: #d8ccff; }
+.chat.big .m { font-size: 28px; }
+
+.alert { padding: 16px 22px 18px; }
+.alert .k { font: 900 17px/1 var(--sans); letter-spacing: .16em; color: var(--accent); text-transform: uppercase; }
+.alert .t { font: 400 50px/1 var(--display); margin-top: 8px; text-transform: uppercase; white-space: nowrap; }
+.alert .s { font: 700 21px/1.2 var(--sans); color: var(--ink-soft); margin-top: 8px; }
+
+.info { padding: 22px 26px 24px; width: 560px; }
+.info .k { font: 900 22px/1 var(--sans); letter-spacing: .16em; color: var(--accent); text-transform: uppercase; }
+.info .t { font: 400 72px/.95 var(--display); margin: 10px 0 16px; text-transform: uppercase; }
+.info .row { font: 700 30px/1.25 var(--sans); }
+.info .row span { color: var(--ink-muted); font-weight: 800; font-size: 20px; letter-spacing: .14em; text-transform: uppercase; display: block; }
+.score { display: flex; gap: 0; margin-top: 16px; }
+.score div { border: 3px solid var(--ink); margin-left: -3px; padding: 8px 14px; font: 900 26px/1 var(--sans); background: #fff; }
+.score div:first-child { margin-left: 0; background: var(--win); } .score div:nth-child(2) { background: var(--loss); }
+.battles { padding: 20px 24px; width: 600px; }
+.battles .k { font: 900 22px/1 var(--sans); letter-spacing: .16em; color: var(--accent); text-transform: uppercase; margin-bottom: 12px; }
+.battles .b { display: flex; justify-content: space-between; align-items: center; border: 3px solid var(--ink); margin-top: -3px; padding: 10px 14px; font: 700 27px/1 var(--sans); background: #fff; }
+.battles .b em { font-style: normal; font: 900 18px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; padding: 6px 8px; border: 2px solid var(--ink); }
+.battles .b em.w { background: var(--win); } .battles .b em.l { background: var(--loss); }
+.selector { padding: 26px 30px; text-align: center; }
+.topic { padding: 22px 30px; display: flex; align-items: center; justify-content: space-between; gap: 30px; }
+.topic .k { font: 900 22px/1 var(--sans); letter-spacing: .16em; color: var(--accent); text-transform: uppercase; }
+.topic .t { font: 400 88px/1 var(--display); margin-top: 10px; text-transform: uppercase; white-space: nowrap; }
+.topic .boxes.big { margin-top: 0; }
+.backdrop { position: absolute; inset: 0; background: #d9d2c5; }
+.gframe { position: absolute; width: 2560px; height: 1440px; transform-origin: 0 0; overflow: hidden; outline: 7px solid var(--ink); }
+.selector .k { font: 900 22px/1 var(--sans); letter-spacing: .16em; color: var(--accent); text-transform: uppercase; }
+.selector .t { font: 400 96px/1 var(--display); margin-top: 10px; text-transform: uppercase; }
+.selector .s { font: 700 28px/1 var(--sans); color: var(--ink-soft); margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="kicker">Razorwave · stream layout · 10 Dec 2026</div>
+  <h1>Layout concepts</h1>
+  <p class="lead"><b>In battle is locked</b> (10 Dec): cam on, cam hidden for a moment, cam off. <b>Between battles</b> (P1–P6, drawn on your Vampire II port
+    screenshot) is a draft. Every slot can still be nudged in Preview, like the widget. All are
+    drawn at 2560×1440 and scaled down here. The battle ones sit on your Latouche-Tréville screenshot when it's on this machine
+    (<code>data/live/preview/</code>, never committed); otherwise a plain backdrop. White dashed boxes are HUD areas measured on it;
+    <b>yellow dashed boxes aren't in that shot</b> (kill feed, team chat lines) or move (your ship in port).</p>
+  <label style="display:inline-flex;gap:8px;font-weight:700;margin-top:10px"><input type="checkbox" id="zonesToggle" checked> Show HUD outlines</label>
+  <div class="legend">
+    <span><i class="sw" style="background:var(--paper);border:3px solid var(--ink)"></i> Our slot</span>
+    <span><i class="sw" style="background:#23282c;border:3px solid var(--ink)"></i> Facecam (OBS camera goes on top)</span>
+    <span><i class="sw" style="border:3px dashed #555"></i> Game HUD (measured)</span>
+    <span><i class="sw" style="border:3px dashed #c9a400"></i> Game HUD (guess)</span>
+    <span><i class="sw" style="border:3px dashed var(--accent)"></i> Space a slot can grow into</span>
+  </div>
+  <p class="lead" style="margin-top:16px">Chat and alerts both come from Streamer.bot (YouTube and Twitch together). With nobody
+    chatting the chat box shows nothing at all, and alerts only appear for a few seconds when something happens. Alerts are drawn
+    here so you can see where they'd land.</p>
+</header>
+
+<section>
+  <h2>In battle</h2>
+  <div id="battle"></div>
+  <h2>Between battles</h2>
+  <div id="port"></div>
+</section>
+<div style="height:80px"></div>
+
+<script>
+// ---- game HUD stand-ins -------------------------------------------------------------------------
+const BATTLE_HUD = [
+  // measured on Jack's battle screenshot (Latouche-Tréville, start of battle), scaled to 2560×1440
+  [0, 0, 320, 60, "FPS / ping", ""],
+  [745, 0, 1065, 195, "Ships left · score · caps", ""], [2220, 0, 90, 50, "Clock", ""],
+  [0, 165, 530, 430, "Our team", ""], [2055, 165, 505, 430, "Enemy team", ""],
+  [2055, 600, 505, 230, "Kill feed (not in this shot)", "rough"],
+  [1975, 835, 585, 605, "Minimap", ""],
+  [0, 880, 700, 150, "Team chat (lines stack above 'To Team')", "rough"],
+  [0, 1065, 435, 375, "Own ship · speed", ""], [445, 1235, 400, 170, "Damage panels", ""],
+  [870, 1270, 830, 170, "Ammo / consumables", ""],
+];
+const PORT_HUD = [
+  // measured on Jack's port screenshot (Vampire II), scaled to 2560×1440
+  [0, 0, 2560, 82, "Top bar · Battle! · resources", ""], [735, 82, 1095, 32, "Tabs", ""],
+  [0, 122, 300, 578, "Port menu", ""],
+  [2145, 95, 415, 1100, "Ship stats panel (height changes; keep clear)", ""],
+  [0, 1192, 620, 40, "Carousel filter", ""], [0, 1235, 2560, 205, "Ship carousel · bottom bar", ""],
+  [380, 220, 1300, 840, "Your ship (the port camera can move it)", "rough"],
+];
+
+// ---- our slots ----------------------------------------------------------------------------------
+const W = (x, y) => ({ kind: "widget", x, y, w: 430, h: 150, html: `<div class="k">Free play</div>
+  <div class="t">Battle 4 <small>/ 10</small></div><div class="boxes"><i class="w">W</i><i class="l">L</i><i class="w">W</i><i class="n">4</i></div>` });
+const CAM = (x, y, w, h, tag = "Facecam") => ({ kind: "cam", x, y, w, h, tag,
+  html: `<div class="inside"><div>Camera<small>${w}×${h}</small></div></div><div class="plate">Jack</div>` });
+const CHAT = (x, y, w, h, big, lines = 4, up = false) => ({ kind: "chat" + (big ? " big" : ""), x, y, w, h, up, tag: "Chat",
+  html: [["tw", "quietharbour", "evening all"], ["yt", "pebble_42", "is that the new camo?"],
+         ["tw", "rowan_b", "what's the challenge today?"], ["yt", "finch", "that last game was close"],
+         ["yt", "mossy_kettle", "that torp spread was filthy"], ["tw", "lena_k", "go left side, they're pushing B"],
+         ["yt", "dan.r", "how many battles left in the challenge?"], ["tw", "orbit_ninety", "gg"]].slice(-lines)
+        .map(([p, n, t]) => `<div class="m"><span class="p ${p}">${p === "yt" ? "YT" : "TW"}</span><b>${n}</b> ${t}</div>`).join("") });
+const ALERT = (x, y) => ({ kind: "alert", x, y, w: 520, h: 150, tag: "Alert (a few seconds)",
+  html: `<div class="k">New member · YouTube</div><div class="t">mossy_kettle</div>` });
+const INFO = (x, y, w = 560) => ({ kind: "info", x, y, w, h: 420, tag: "Info panel", html: `<div class="k">Free play</div>
+  <div class="t">Battle 5</div><div class="row"><span>Next ship</span>Gearing</div>
+  <div class="boxes big"><i class="w">W</i><i class="l">L</i><i class="w">W</i><i class="w">W</i></div>
+  <div class="row" style="margin-top:12px">3 won · 1 lost</div>` });
+const BATTLES = (x, y, w = 600) => ({ kind: "battles", x, y, w, h: 330, tag: "Mode panel", html: `<div class="k">Battles</div>` +
+  [["1", "Des Moines", "w", "Won"], ["2", "Yamato", "l", "Lost"], ["3", "Shimakaze", "w", "Won"], ["4", "Gearing", "w", "Won"]]
+    .map(([n, s, c, r]) => `<div class="b"><span>${n} · ${s}</span><em class="${c}">${r}</em></div>`).join("") });
+const TOPIC = (x, y, w) => ({ kind: "topic", x, y, w, tag: "Topic strip",
+  html: `<div><div class="k">Free play · battle 5 of 10</div><div class="t">Next ship: Gearing</div></div>
+  <div class="boxes big"><i class="w">W</i><i class="l">L</i><i class="w">W</i><i class="w">W</i></div>` });
+const SELECTOR = (x, y, w = 820) => ({ kind: "selector", x, y, w, h: 230, tag: "Ship selector", html: `<div class="k">Next ship</div>
+  <div class="t">Gearing</div><div class="s">Tier X destroyer</div>` });
+
+// Locked 10 Dec. Jack moves the game's damage panels to the top right (game settings), so every battle layout uses that HUD.
+const DAMAGE_MOVED = zones => zones.map(z => z[4] === "Damage panels" ? [1830, 0, 380, 160, "Damage panels (moved in game)", "rough"] : z);
+// Free space, measured: left gap x 0–735 / y 595–1065 (cam); old damage panel spot x 440–865 / y 1065–1440 (chat).
+// Slots keep 8px from the HUD; the 10px shadow is included.
+const CAM_SLOT = [8, 604, 720, 450];
+const CHAT_SPOT = [445, 1070, 415, 360];
+const BATTLE = [
+  { name: "Cam on", sub: "The default. Facecam fills the left gap and covers the game's team chat; viewer chat sits in the damage panels' old spot, growing up from the bottom; alerts under the timers.",
+    hud: DAMAGE_MOVED,
+    slots: [W(8, 8), CAM(...CAM_SLOT), CHAT(...CHAT_SPOT, false, 4, true), ALERT(1020, 245)],
+    good: ["Cam 720×450 fills the whole gap: our team list above, your ship's panel below",
+           "Chat up to 415×360, between your ship's panel and the ammo bar; empty when nobody's talking"],
+    bad: ["The camera is 16:10 here: in OBS, set the Bounding Box to the frame and tick 'Crop to bounding box' (crops a little off the sides)",
+          "The screenshot behind still shows the damage panels at the bottom: move them in game"] },
+  { name: "Cam hidden for a moment", sub: "Hotkey or dashboard button: the camera goes away for about 10 seconds so team chat shows, then comes back. Pressing again brings it back early.",
+    hud: DAMAGE_MOVED,
+    slots: [W(8, 8), CHAT(...CHAT_SPOT, false, 4, true), ALERT(1020, 245)],
+    good: ["Nothing else moves, so viewers aren't thrown"],
+    bad: ["Needs OBS connected; if it isn't, the button says so"] },
+  { name: "Cam off", sub: "For streams without the camera: viewer chat takes the cam's slot (bigger text), the old damage panel spot stays clear.",
+    hud: DAMAGE_MOVED,
+    slots: [W(8, 8), CHAT(...CAM_SLOT, true, 5, true), ALERT(1020, 245)],
+    good: ["Same shape as 'Cam on', one slot with a different job"],
+    bad: ["Covers team chat too (the hotkey hides the chat box instead)"] },
+];
+// Free space, measured: left column x 0–970 / y 122–1184 (over the port menu); right gap x 1690–2137 / y 122–1184.
+// The ship stats panel (x 2145+) and the carousel (y 1192+) stay clear in every layout.
+// Left: cam. Right gap: info panel (or ship card) with chat under it, growing up. Chat messages fade after about a minute.
+const PCAM = [8, 122, 800, 450];
+const PCAM_CORNER = [8, 822, 640, 360];   // below the port menu, above the carousel: the top of the screen is free
+const PCHAT = [1692, 470, 435, 714];
+const PORT = [
+  { name: "Cam on", sub: "The quiet version: cam over the port menu; the info panel (with recent results built in) and chat in the gap by the ship stats panel. Chat messages fade after about a minute.",
+    slots: [CAM(...PCAM), INFO(1692, 122, 435), CHAT(...PCHAT, false, 4, true), ALERT(1100, 140)],
+    good: ["Three things on screen; in a quiet spell just the cam and the info panel",
+           "Chat in the same place with or without the cam"],
+    bad: ["Turn or zoom the port camera so the ship sits in the middle"] },
+  { name: "Framed port", sub: "A different idea for between battles: the game shrinks into a frame, chat runs down the left, the cam sits bottom left and a topic strip says what's going on. Nothing covers the game, so every menu is readable.",
+    framed: [616, 24, 1920],
+    slots: [CHAT(24, 24, 568, 960, true, 8, true), CAM(24, 1011, 720, 405), TOPIC(776, 1130, 1760)],
+    good: ["Port menus, tech tree and armory always fully visible: no hotkeys needed",
+           "Room for a long chat column and a big topic line", "OBS does it: the between-battles scene scales the game capture; battles stay full screen"],
+    bad: ["The game is smaller (75%), so small text in port is harder to read on stream",
+          "The cam overlaps the frame's bottom-left corner a little (the carousel filter)"] },
+  { name: "Cam in the corner", sub: "Hotkey or dashboard button: the cam drops to the bottom left so menus at the top are visible (armory, tech tree, missions). Press again to put it back.",
+    slots: [CAM(...PCAM_CORNER), INFO(1692, 122, 435), CHAT(...PCHAT, false, 4, true)],
+    good: ["The top two-thirds of the screen is clear", "Carousel and stats panel still clear"],
+    bad: ["Smaller cam (640×360) while it's there"] },
+  { name: "Overlay hidden", sub: "Hotkey or dashboard button: everything of ours goes (cam too) until you press it again. For reading a menu or showing something on screen.",
+    slots: [],
+    good: ["One key, nothing on top of the game"], bad: ["Easy to forget it's on: the dashboard shows a clear 'Overlay hidden' notice"] },
+  { name: "Cam off", sub: "Streams without the camera: the info panel moves into the left column; chat stays where it is.",
+    slots: [INFO(8, 122), CHAT(...PCHAT, false, 4, true), ALERT(1100, 140)],
+    good: ["Chat doesn't move when the cam goes off"], bad: ["No face"] },
+  { name: "Ship selector only, cam on", sub: "Between battles set to 'Ship selector only': the ship card takes the info panel's place.",
+    slots: [CAM(...PCAM), SELECTOR(1692, 122, 435), CHAT(...PCHAT, false, 4, true), ALERT(1100, 140)],
+    good: ["Same spots as P1, so switching modes moves nothing"], bad: ["The ship card is narrower than today (435 instead of 820)"] },
+];
+
+// ---- draw ---------------------------------------------------------------------------------------
+const K = 1184 / 2560;
+function draw(target, list, hud, port, prefix) {
+  list.forEach((c, i) => {
+    const letter = prefix + (i + 1);
+    const el = document.createElement("div");
+    el.className = "concept";
+    el.innerHTML = `<h3><b>${letter}</b>${c.name}</h3><p>${c.sub}</p>
+      <div class="frame"><div class="stage" style="transform:scale(${K})">
+        ${c.framed ? `<div class="backdrop"></div><div class="gframe" style="left:${c.framed[0]}px;top:${c.framed[1]}px;transform:scale(${c.framed[2] / 2560})">` : ""}
+        <div class="game ${port ? "port" : ""}" data-label="${port ? "Port (game capture)" : "Battle (game capture)"}"></div>
+        <img class="shot" alt="" src="../../../data/live/preview/${port ? "port_vampire" : "battle_latouche"}.png" onerror="this.style.display='none'">
+        ${(c.hud ? c.hud(hud) : hud).map(([x, y, w, h, l, cls]) => `<div class="zone ${cls}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${l}</div>`).join("")}
+        ${c.framed ? "</div>" : ""}
+        ${c.slots.filter(s => s.up).map(s => `<div class="space" style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px"></div>`).join("")}
+        ${c.slots.map(s => `<div class="slot ${s.kind}" style="left:${s.x}px;${s.up ? `bottom:${1440 - s.y - s.h + 10}px` : `top:${s.y}px`};width:${s.w}px;${s.kind === "cam" ? `height:${s.h}px` : ""}">
+          ${s.html}${s.tag ? `<div class="tagline">${s.tag}</div>` : ""}</div>`).join("")}
+      </div></div>
+      <div class="notes"><div><div class="label">Good</div><ul>${c.good.map(g => `<li>${g}</li>`).join("")}</ul></div>
+        <div><div class="label">Watch out</div><ul>${c.bad.map(g => `<li>${g}</li>`).join("")}</ul></div></div>
+      <div class="coords">${c.framed ? `OBS game capture transform: x ${c.framed[0]}, y ${c.framed[1]}, ${c.framed[2]}×${c.framed[2] * 9 / 16} · ` : ""}${c.slots.filter(s => s.kind === "cam").map(s => `OBS camera transform: x ${s.x}, y ${s.y}, ${s.w}×${s.h}`).join(" · ")}</div>`;
+    target.append(el);
+  });
+}
+draw(document.getElementById("battle"), BATTLE, BATTLE_HUD, false, "B");
+draw(document.getElementById("port"), PORT, PORT_HUD, true, "P");
+document.getElementById("zonesToggle").onchange = e => document.body.classList.toggle("nozones", !e.target.checked);
+const fit = () => document.querySelectorAll(".frame").forEach(f => {
+  f.querySelector(".stage").style.transform = `scale(${f.clientWidth / 2560})`; });
+addEventListener("resize", fit); fit();
+</script>
+</body>
+</html>

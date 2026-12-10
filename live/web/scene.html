@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Overlay scene</title>
+<!-- /overlay (in battle) and /intermission (between battles): every element of the scene at its default
+     box (live/layout.py), each in its own frame, as OBS would have them. For /preview, and for the
+     whole-screen sources set up before the overlay was split into one OBS source per element. -->
+<script src="/live/web/bus.js"></script>
+<link rel="stylesheet" href="/flat.css">
+<link rel="stylesheet" href="/live/web/look.css">
+<script src="/live/web/look.js"></script>
+<style>
+  html, body { margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: transparent; }
+  #stage { position: absolute; left: 0; top: 0; width: 2560px; height: 1440px; transform-origin: 0 0; }
+  #stage iframe { position: absolute; border: 0; background: transparent; pointer-events: none; }
+  /* between battles: the background with a hole where OBS shows the shrunk game, so this page can sit
+     over a full-size game capture too */
+  #hole { position: absolute; box-shadow: 0 0 0 4000px var(--backdrop, var(--paper)); }
+  #hole[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="hole" hidden></div></div>
+<script>
+const SCENE = location.pathname === "/intermission" ? "between" : "battle";
+const stage = document.getElementById("stage"), hole = document.getElementById("hole");
+function fit() { stage.style.transform = `scale(${Math.min(innerWidth / 2560, innerHeight / 1440)})`; }
+addEventListener("resize", fit); fit();
+
+let built = false;
+LiveBus.on((kind, m, live) => {
+  if (kind !== "st" || m !== "live") return;
+  StreamLook.apply(live);
+  if (built) return;
+  built = true;
+  for (const src of live.sources || []) {
+    if (!src.scenes.includes(SCENE) || src.name === "masks") continue;     // the covers: Game Capture only
+    if (src.name === "background") {
+      const g = live.game_box;
+      Object.assign(hole.style, { left: g.x + "px", top: g.y + "px", width: g.w + "px", height: g.h + "px" });
+      hole.hidden = false;
+      continue;
+    }
+    const f = document.createElement("iframe"), b = src.box;
+    f.src = src.url; f.title = src.label;
+    Object.assign(f.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px" });
+    stage.appendChild(f);
+  }
+});
+</script>
+</body>
+</html>

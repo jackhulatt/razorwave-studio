@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Live dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/live/web/bus.js"></script>
+<link rel="stylesheet" href="/flat.css">
+<link rel="stylesheet" href="/live/web/dash.css">
+</head>
+<body>
+<header>
+  <span id="conn" title="Connection to the app"></span>
+  <span class="title" id="mode">…</span>
+  <span class="pill" id="phase">…</span>
+  <span class="soft" id="count"></span>
+  <span class="grow"></span>
+  <span class="soft">Chaos</span>
+  <span class="pill" id="chaosState">…</span>
+  <span class="pill dry" id="dry" hidden>Dry run</span>
+  <button class="small" id="chaosGo">Start</button>
+  <button class="small kill" id="kill" title="Ctrl+Alt+F12">Kill switch</button>
+</header>
+<nav id="tabs">
+  <a href="#live" data-tab="live">Live</a>
+  <a href="#ships" data-tab="ships">Ships</a>
+  <a href="#effects" data-tab="effects">Chaos effects</a>
+  <span class="gap"></span>
+  <a href="#game" data-tab="game">New game</a>
+  <a href="#history" data-tab="history">History</a>
+  <a href="#settings" data-tab="settings">Settings</a>
+</nav>
+<main id="main">
+
+<!-- ============================== LIVE ============================== -->
+<section id="t-live">
+  <div id="notices"></div>
+  <div class="cols">
+    <div>
+      <div class="panel now">
+        <div class="status" id="nowStatus">…</div>
+        <div class="sub" id="nowSub"></div>
+        <div class="row">
+          <button class="primary go" id="goBtn"></button>
+          <button id="cancelBattle" class="danger">Cancel battle</button>
+          <span class="grow"></span>
+          <input id="markNote" placeholder="What happened (optional)" style="width:220px">
+          <button id="mark" title="Ctrl+Alt+F3">Mark a moment<span class="key">F3</span></button>
+        </div>
+        <div class="ship row" id="shipRow"></div>
+      </div>
+
+      <div class="panel result" id="resultPanel" hidden>
+        <h3 id="resultTitle">How did battle … go?</h3>
+        <div class="field"><span>Result</span>
+          <div class="seg" id="outcome"><button data-v="win">Win</button><button data-v="loss">Loss</button><button data-v="draw">Draw</button></div></div>
+        <div class="field"><span>Survived</span>
+          <div class="seg" id="survived"><button data-v="true">Yes</button><button data-v="false">No</button></div></div>
+        <div class="field"><span>Ship</span>
+          <input id="shipName" list="recentShips" maxlength="60" placeholder="The ship you played">
+          <datalist id="recentShips"></datalist></div>
+        <div class="field"><span>Note</span><input id="note" maxlength="200" placeholder="Optional"></div>
+        <div class="row" style="margin-top:6px"><button class="primary" id="saveResult">Save result</button>
+          <button id="cancelResult" class="danger">Didn't count</button>
+          <span class="muted">Starting the next battle saves this as it is.</span></div>
+      </div>
+
+      <div class="panel">
+        <h2>Battles this game</h2>
+        <div class="tablewrap"><table><thead><tr><th style="width:40px">#</th><th>Ship</th><th>Result</th>
+          <th>Survived</th><th>Length</th><th>Note</th></tr></thead>
+          <tbody id="battles"></tbody></table></div>
+        <p class="muted" id="noBattles" style="margin:8px 0 0">No battles yet. Press Start battle (Ctrl+Alt+F1) when the battle loads.</p>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel">
+        <h2>Tonight</h2>
+        <div class="tally" id="tally"></div>
+        <ul id="marks" class="soft" style="margin:0;padding-left:18px"></ul>
+      </div>
+      <div class="panel stack">
+        <h2>On stream between battles</h2>
+        <div><label for="between">Show</label><br><select id="between" style="width:100%"></select></div>
+        <div><label for="topicMode">Bottom bar</label>
+          <div class="row"><select id="topicMode"><option value="activity">What I'm playing</option><option value="text">My own text</option></select>
+            <input id="topicText" maxlength="60" placeholder="e.g. Ranked grind" class="grow">
+            <button id="topicSave" class="small">Show</button></div></div>
+        <div><label for="handleYt">Handles in the bottom bar</label>
+          <div class="row"><span class="muted">YouTube</span><input id="handleYt" maxlength="30" placeholder="@handle" class="grow">
+            <span class="muted">Twitch</span><input id="handleTw" maxlength="30" placeholder="@handle" class="grow">
+            <button id="handleSave" class="small">Save</button></div></div>
+        <p class="muted" style="margin:0">Changes the stream straight away. Leave a handle empty to hide it.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== NEW GAME ============================== -->
+<section id="t-game">
+  <div class="cols2">
+    <div class="panel stack">
+      <h2>Start a new game</h2>
+      <div><label for="modeSel">Mode</label><br><select id="modeSel" style="min-width:240px"></select></div>
+      <p class="soft" id="modeDesc"></p>
+      <div id="setup" class="stack"></div>
+      <div id="shipSetup" class="stack"></div>
+      <div class="row"><button class="primary" id="newGame">Start new game</button>
+        <span class="muted">The current game is saved to History.</span></div>
+    </div>
+    <div class="panel stack">
+      <h2>This game</h2>
+      <p class="soft" id="gameInfo"></p>
+      <div><button id="endGame" class="danger">End this game now</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== EMBEDDED ============================== -->
+<section id="t-effects" class="fill"><iframe data-src="/chaos/control" title="Chaos effects"></iframe></section>
+<section id="t-ships" class="fill">
+  <div id="shipsDown" class="panel" style="margin:22px" hidden></div>
+  <iframe data-src="/selector/control" title="Ship selector"></iframe>
+</section>
+
+<!-- ============================== HISTORY ============================== -->
+<section id="t-history">
+  <div class="panel"><h2>Past games</h2>
+    <table><thead><tr><th>Started</th><th>Mode</th><th>Battles</th><th>Won</th><th>Lost</th><th>Drawn</th><th></th></tr></thead>
+      <tbody id="history"></tbody></table>
+    <p class="muted" id="noHistory">No finished games yet.</p></div>
+</section>
+
+<!-- ============================== SETTINGS ============================== -->
+<section id="t-settings">
+  <div class="cols2">
+    <div>
+      <div class="panel stack">
+        <h2>OBS scenes</h2>
+        <p class="soft">Switches OBS to your in-battle scene when a battle starts, and back when it ends.
+          Needs OBS → Tools → WebSocket Server Settings → Enable, and the password in <code>.env</code>
+          as <code>OBS_WEBSOCKET_PASSWORD</code>.</p>
+        <div class="row"><button id="obsCheck">Check OBS</button><span id="obsState" class="soft"></span></div>
+        <label><input type="checkbox" id="obsOn"> Switch scenes automatically</label>
+        <div class="kv">
+          <label for="obsBattle">In battle</label>
+          <div class="row"><select id="obsBattle" class="grow"></select><button class="small" data-obs-now="battle_scene">Switch now</button></div>
+          <label for="obsBetween">Between battles</label>
+          <div class="row"><select id="obsBetween" class="grow"></select><button class="small" data-obs-now="between_scene">Switch now</button></div>
+        </div>
+        <details><summary class="soft">Connection</summary>
+          <div class="row" style="margin-top:8px"><label>Host <input id="obsHost" style="width:140px"></label>
+            <label>Port <input id="obsPort" type="number" min="1" max="65535" style="width:90px"></label>
+            <button class="small" id="obsSaveConn">Save</button></div></details>
+      </div>
+
+      <div class="panel stack">
+        <h2>Overlay sources</h2>
+        <p class="soft">Each part of the overlay is its own OBS browser source. Move and resize them in OBS.
+          Add the missing ones to your two scenes in one go:</p>
+        <div class="row"><button class="primary" id="obsAdd">Add missing sources to OBS</button></div>
+        <p id="obsAddMsg" class="soft"></p>
+        <details><summary class="soft">Addresses, to add one by hand</summary>
+          <div id="urls" style="margin-top:8px"></div></details>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel stack">
+        <h2>Overlay look</h2>
+        <div><label>In-battle widget</label><br>
+          <div class="seg" id="hud"><button data-v="flat">Flat card</button><button data-v="synthwave">Synthwave</button></div></div>
+        <div><label>Bingo ticks (M2)</label><br>
+          <div class="seg" id="ticks"><button data-v="stamp">Stamp</button><button data-v="fill">Fill</button><button data-v="cross">Cross</button></div></div>
+        <label><input type="checkbox" id="sounds"> Sounds on the overlay</label>
+        <p class="muted">Fonts and colours: <a href="/preview" target="_blank">Preview</a>.</p>
+      </div>
+      <div class="panel">
+        <h2>Hotkeys</h2>
+        <div class="kv" id="hotkeys"></div>
+      </div>
+      <div class="panel stack">
+        <h2>Content files</h2>
+        <p class="soft" id="contentInfo"></p>
+        <div><button id="reload">Reload content files</button></div>
+        <pre id="reloadErr" class="err" style="white-space:pre-wrap;margin:0"></pre>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let live = null, chaos = null, lastPhase = null, selState = null;
+
+function toast(text, isErr) {
+  const t = $("toast");
+  t.textContent = text; t.className = "toast" + (isErr ? " err" : ""); t.style.display = "block";
+  clearTimeout(t._t); t._t = setTimeout(() => t.style.display = "none", isErr ? 7000 : 2500);
+}
+async function act(module, cmd, body, ok) {
+  try { const r = await LiveBus.post(module, cmd, body); if (ok) toast(ok); return r; }
+  catch (e) { toast(e.message, true); throw e; }
+}
+const liveCmd = (cmd, body, ok) => act("live", cmd, body, ok);
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const mins = s => s ? Math.max(1, Math.round(s / 60)) + " min" : "";
+
+// ---- tabs ---------------------------------------------------------------------------------------
+const OLD_TABS = { result: "live" };
+function showTab(name) {
+  name = OLD_TABS[name] || name;
+  if (!$("t-" + name)) name = "live";
+  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.tab === name));
+  document.querySelectorAll("main section").forEach(s => s.classList.toggle("on", s.id === "t-" + name));
+  $("main").classList.toggle("full", name === "effects" || name === "ships");
+  const frame = $("t-" + name).querySelector("iframe[data-src]");
+  if (frame && !frame.src) frame.src = frame.dataset.src;          // load the embedded pages on first use
+  if (name === "history") loadHistory();
+}
+addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+showTab(location.hash.slice(1) || "live");
+
+// ---- top bar --------------------------------------------------------------------------------------
+$("kill").onclick = () => act("chaos", "kill", {}, "Chaos cleared");
+$("chaosGo").onclick = () => act("chaos", chaos && ["stopped", "killed"].includes(chaos.run_state) ? "start" : "pause");
+function drawTop() {
+  $("mode").textContent = live.mode_name;
+  const p = $("phase");
+  p.textContent = { intermission: "Between battles", battle: "In battle", result: "Battle over", finished: "Game over" }[live.phase];
+  p.className = "pill " + live.phase;
+  const done = live.battles.length;
+  $("count").textContent = live.battle_limit ? `${done} of ${live.battle_limit} played` : plural(done, "battle") + " played";
+}
+function drawChaos() {
+  if (!chaos) return;
+  const st = $("chaosState");
+  st.textContent = { running: "Running", paused: "Paused", stopped: "Ready", killed: "Killed" }[chaos.run_state] || chaos.run_state;
+  st.className = "pill " + chaos.run_state;
+  $("chaosGo").textContent = chaos.run_state === "running" ? "Pause" : chaos.run_state === "paused" ? "Resume" : "Start";
+  $("dry").hidden = !chaos.dry_run;
+}
+
+// ---- live: now ----------------------------------------------------------------------------------
+$("goBtn").onclick = () => liveCmd(live.phase === "battle" ? "battle_end" : "battle_start");
+$("cancelBattle").onclick = () => { if (confirm("Cancel this battle? It won't be counted.")) liveCmd("battle_cancel"); };
+$("mark").onclick = () => { liveCmd("mark", { note: $("markNote").value }, "Moment marked"); $("markNote").value = ""; };
+$("markNote").onkeydown = ev => { if (ev.key === "Enter") $("mark").click(); };
+let ticker = null;
+function drawNow() {
+  const ph = live.phase, c = live.current, next = live.battles.length + 1;
+  const limit = live.battle_limit;
+  clearInterval(ticker);
+  if (ph === "battle") {
+    $("nowStatus").textContent = `Battle ${c.n} under way`;
+    const t0 = Date.parse(c.started);
+    const tick = () => { const s = Math.max(0, (Date.now() - t0) / 1000);
+      $("nowSub").textContent = `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` + (c.ship ? ` · ${c.ship.name}` : ""); };
+    tick(); ticker = setInterval(tick, 1000);
+  } else if (ph === "result") {
+    $("nowStatus").textContent = `Battle ${c.n} is over`;
+    $("nowSub").textContent = "Fill in the result below, or start the next battle.";
+  } else if (ph === "finished") {
+    $("nowStatus").textContent = "Game over";
+    $("nowSub").innerHTML = `All ${plural(live.battles.length, "battle")} played. <a href="#game">Start a new game</a>.`;
+  } else {
+    $("nowStatus").textContent = live.battles.length ? "Between battles" : "Ready";
+    $("nowSub").textContent = `Battle ${next}${limit ? ` of ${limit}` : ""} next.`;
+  }
+  const go = $("goBtn");
+  go.hidden = ph === "finished";
+  go.classList.toggle("primary", ph !== "result");      // after a battle the result form is the main job
+  go.innerHTML = ph === "battle" ? 'End battle<span class="key">Ctrl+Alt+F2</span>'
+    : `Start battle ${ph === "result" ? c.n + 1 : next}<span class="key">Ctrl+Alt+F1</span>`;
+  $("cancelBattle").hidden = !(ph === "battle" || ph === "result");
+  $("mark").hidden = $("markNote").hidden = ph !== "battle";   // marks belong to a battle
+  drawShipRow();
+}
+function drawShipRow() {
+  const rule = (live.ships || {}).rule || "spin", sel = live.selector || {};
+  const row = $("shipRow");
+  if (live.phase === "battle") { row.hidden = true; return; }
+  row.hidden = false;
+  if (rule === "pick") { row.innerHTML = '<span class="soft">Ships: my pick. Type the ship in the result.</span>'; return; }
+  if (sel.status !== "ready") { row.innerHTML = `<span class="soft">The ship selector isn't running.</span>`; return; }
+  const s = selState || {}, card = s.locked || s.result;
+  const name = card ? `<b>${esc(card.name)}</b> <span class="muted">${esc(card.tier_roman ? "Tier " + card.tier_roman : "")}</span>` : '<span class="muted">not spun yet</span>';
+  const state = s.state === "locked" ? "locked in" : s.state === "spinning" ? "spinning…" : s.state === "result" ? "not locked yet" : "";
+  row.innerHTML = `<span class="soft">Next ship</span> ${name} <span class="muted">${state}</span><span class="grow"></span>
+    <button class="small" data-sel="spin">Spin<span class="key">F5</span></button>
+    <button class="small" data-sel="lock" ${s.state === "result" ? "" : "disabled"}>Lock in<span class="key">F6</span></button>
+    <a href="#ships" class="small">Ship pools</a>`;
+  row.querySelectorAll("[data-sel]").forEach(b => b.onclick = () => act("selector", b.dataset.sel, {}));
+}
+
+// ---- live: result form --------------------------------------------------------------------------
+const form = { outcome: null, survived: null };
+function pick(groupId, key) {
+  $(groupId).addEventListener("click", ev => {
+    const b = ev.target.closest("button"); if (!b) return;
+    form[key] = key === "survived" ? b.dataset.v === "true" : b.dataset.v;
+    $(groupId).querySelectorAll("button").forEach(x => x.classList.toggle("sel", x === b));
+  });
+}
+pick("outcome", "outcome"); pick("survived", "survived");
+$("saveResult").onclick = () => {
+  const body = { note: $("note").value, ship_name: $("shipName").value };
+  if (form.outcome) body.outcome = form.outcome;
+  if (form.survived !== null) body.survived = form.survived;
+  liveCmd("result", body, "Result saved");
+};
+$("note").onkeydown = ev => { if (ev.key === "Enter") $("saveResult").click(); };
+$("cancelResult").onclick = () => { if (confirm("This battle didn't count? It's removed.")) liveCmd("battle_cancel"); };
+function drawResult() {
+  const inResult = live.phase === "result";
+  $("resultPanel").hidden = !inResult;
+  document.querySelector('nav a[data-tab="live"]').innerHTML = "Live" + (inResult ? '<span class="dot"></span>' : "");
+  if (!inResult) return;
+  const c = live.current;
+  if (lastPhase !== "result") {                       // fresh form for a fresh battle
+    form.outcome = null; form.survived = null; $("note").value = "";
+    $("shipName").value = c.ship ? c.ship.name : "";
+    const names = [...new Set(live.battles.slice().reverse().map(b => b.ship && b.ship.name).filter(Boolean))].slice(0, 15);
+    $("recentShips").innerHTML = names.map(n => `<option value="${esc(n)}">`).join("");
+    document.querySelectorAll("#outcome button, #survived button").forEach(b => b.classList.remove("sel"));
+    if (location.hash !== "#live" && location.hash) location.hash = "#live";
+  }
+  $("resultTitle").textContent = `How did battle ${c.n} go?` + (c.seconds ? `  (${mins(c.seconds)})` : "");
+}
+
+// ---- live: battles table ------------------------------------------------------------------------
+function seg(n, field, value, opts) {
+  return `<div class="seg small">${opts.map(([v, label]) =>
+    `<button class="${String(value) === v ? "sel" : ""}" data-n="${n}" data-f="${field}" data-v="${v}">${label}</button>`).join("")}</div>`;
+}
+$("battles").addEventListener("click", ev => {
+  const b = ev.target.closest("button[data-f]");
+  if (!b) return;
+  const v = b.dataset.f === "survived" ? b.dataset.v === "true" : b.dataset.v;
+  liveCmd("edit_result", { n: Number(b.dataset.n), [b.dataset.f]: v });
+});
+$("battles").addEventListener("change", ev => {
+  const i = ev.target.closest("input[data-note]");
+  if (i) liveCmd("edit_result", { n: Number(i.dataset.note), note: i.value }, "Note saved");
+  const sh = ev.target.closest("input[data-ship]");
+  if (sh) liveCmd("edit_result", { n: Number(sh.dataset.ship), ship_name: sh.value }, "Ship saved");
+});
+function drawBattles() {
+  const typing = document.activeElement && document.activeElement.dataset;
+  if (typing && (typing.note || typing.ship)) return;   // don't redraw under Jack's cursor
+  const rows = live.battles.slice().reverse();
+  $("battles").innerHTML = rows.map(b => `<tr class="${b.outcome ? "o-" + b.outcome : ""}">
+    <td><b>${b.n}</b></td>
+    <td><input data-ship="${b.n}" value="${esc(b.ship ? b.ship.name : "")}" maxlength="60" list="recentShips" placeholder="—"></td>
+    <td>${seg(b.n, "outcome", b.outcome, [["win", "Win"], ["loss", "Loss"], ["draw", "Draw"]])}</td>
+    <td>${seg(b.n, "survived", b.survived, [["true", "Yes"], ["false", "No"]])}</td>
+    <td class="soft">${mins(b.seconds)}</td>
+    <td><input data-note="${b.n}" value="${esc(b.note)}" maxlength="200" placeholder="—"></td></tr>`).join("");
+  $("noBattles").hidden = rows.length > 0;
+}
+function drawTonight() {
+  const s = live.summary || {};
+  const played = s.battles || 0;
+  const rate = played ? Math.round(100 * (s.wins || 0) / played) + "%" : "—";
+  $("tally").innerHTML = [[played, "played"], [s.wins || 0, "won"], [s.losses || 0, "lost"], [rate, "win rate"]]
+    .map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join("");
+  const marks = (live.marks || []).slice().reverse().slice(0, 6);
+  $("marks").innerHTML = marks.map(m =>
+    `<li>${esc(m.at.slice(11, 16))}${m.battle ? ` · battle ${m.battle}` : ""}${m.note ? ` · ${esc(m.note)}` : ""}</li>`).join("");
+  $("marks").hidden = !marks.length;
+}
+
+// ---- live: on stream ------------------------------------------------------------------------------
+$("between").onchange = () => liveCmd("between", { value: $("between").value }, "Saved");
+const saveTopic = () => liveCmd("settings", { topic: { mode: $("topicMode").value, text: $("topicText").value } }, "Bottom bar updated");
+$("topicMode").onchange = saveTopic;
+$("topicSave").onclick = saveTopic;
+$("topicText").onkeydown = ev => { if (ev.key === "Enter") saveTopic(); };
+const saveHandles = () => liveCmd("settings", { topic: { youtube: $("handleYt").value, twitch: $("handleTw").value } }, "Handles updated");
+$("handleSave").onclick = saveHandles;
+for (const id of ["handleYt", "handleTw"]) $(id).onkeydown = ev => { if (ev.key === "Enter") saveHandles(); };
+function drawOnStream() {
+  const t = (live.settings || {}).topic || {};
+  if (document.activeElement !== $("topicMode")) $("topicMode").value = t.mode || "activity";
+  if (document.activeElement !== $("topicText")) $("topicText").value = t.text || "";
+  if (document.activeElement !== $("handleYt")) $("handleYt").value = t.youtube || "";
+  if (document.activeElement !== $("handleTw")) $("handleTw").value = t.twitch || "";
+  $("topicText").hidden = $("topicSave").hidden = $("topicMode").value !== "text";
+  const sel = $("between"), opts = live.between_options || [];
+  if (sel.options.length !== opts.length)
+    sel.innerHTML = opts.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("");
+  if (document.activeElement !== sel) sel.value = live.between || "panels";
+}
+
+function drawNotices() {
+  const n = live.notices || [];
+  $("notices").innerHTML = (n.length || live.save_error) ? `<div class="notice"><ul>${n.map(x => `<li>${esc(x)}</li>`).join("")}
+    ${live.save_error ? `<li class="err">${esc(live.save_error)}</li>` : ""}</ul><button class="small" id="dismiss">OK</button></div>` : "";
+  if ($("dismiss")) $("dismiss").onclick = () => liveCmd("dismiss_notices");
+}
+
+// ---- new game -----------------------------------------------------------------------------------
+let setupFor = null;
+$("modeSel").onchange = () => drawSetup(true);
+function drawSetup(force) {
+  const modes = live.modes || [];
+  const sel = $("modeSel");
+  if (sel.options.length !== modes.length) {
+    sel.innerHTML = modes.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("");
+    sel.value = live.mode;
+  }
+  const mode = modes.find(m => m.id === sel.value) || modes[0];
+  if (!mode || (!force && setupFor === mode.id)) return;
+  setupFor = mode.id;
+  $("modeDesc").textContent = mode.description || "";
+  $("setup").innerHTML = (mode.setup || []).map(f => {
+    const v = (live.mode === mode.id && live.options && live.options[f.key] !== undefined) ? live.options[f.key] : f.default;
+    if (f.type === "int") return `<div><label>${esc(f.label)} <input type="number" data-key="${esc(f.key)}" min="${f.min ?? 0}" max="${f.max ?? ""}" value="${esc(v)}" style="width:90px"></label></div>`;
+    if (f.type === "bool") return `<div><label><input type="checkbox" data-key="${esc(f.key)}" ${v ? "checked" : ""}> ${esc(f.label)}</label></div>`;
+    if (f.type === "choice") return `<div><label>${esc(f.label)} <select data-key="${esc(f.key)}">${f.choices.map(c => `<option value="${esc(c.value)}" ${c.value === v ? "selected" : ""}>${esc(c.label)}</option>`).join("")}</select></label></div>`;
+    return "";
+  }).join("");
+}
+let shipDrawn = "";
+function drawShipSetup(force) {
+  const rules = live.ship_rules || [], cur = live.ships || {};
+  const presets = (selState && selState.presets) || {};
+  const key = JSON.stringify([rules, Object.keys(presets), (live.selector || {}).status]);
+  if (!force && key === shipDrawn) return;
+  const keepRule = $("shipRule") ? $("shipRule").value : cur.rule;
+  const keepPool = $("shipPool") ? $("shipPool").value : (cur.preset || "");
+  shipDrawn = key;
+  const ready = (live.selector || {}).status === "ready";
+  $("shipSetup").innerHTML = `<div><label>Ships <select id="shipRule">${rules.map(r =>
+      `<option value="${esc(r.value)}" ${r.value === keepRule ? "selected" : ""}>${esc(r.label)}</option>`).join("")}</select></label></div>
+    <div id="poolRow"><label>Ship pool <select id="shipPool"><option value="">Keep the selector's current pool</option>${
+      Object.entries(presets).map(([n, label]) => `<option value="${esc(n)}" ${n === keepPool ? "selected" : ""}>${esc(label)}</option>`).join("")}</select></label></div>
+    ${ready ? "" : '<p class="muted">The ship selector isn\'t running, so the pool can\'t be set now. My pick always works.</p>'}`;
+  const sync = () => { $("poolRow").hidden = $("shipRule").value === "pick"; };
+  $("shipRule").onchange = sync; sync();
+}
+$("newGame").onclick = async () => {
+  if (live.battles.length && live.phase !== "finished" && !confirm("Start a new game? This one is saved to History.")) return;
+  const options = {};
+  $("setup").querySelectorAll("[data-key]").forEach(el => {
+    options[el.dataset.key] = el.type === "checkbox" ? el.checked : el.type === "number" ? Number(el.value) : el.value;
+  });
+  const ships = { rule: $("shipRule") ? $("shipRule").value : "spin", preset: $("shipPool") ? $("shipPool").value || null : null };
+  await liveCmd("new_game", { mode: $("modeSel").value, options, ships }, "New game started");
+  location.hash = "#live";
+};
+$("endGame").onclick = () => { if (confirm("End this game now?")) liveCmd("end_game", {}, "Game saved to History"); };
+function drawGameInfo() {
+  const s = live.summary || {}, rule = ((live.ship_rules || []).find(r => r.value === (live.ships || {}).rule) || {}).label;
+  $("gameInfo").textContent = `${live.mode_name}, started ${String(live.started || "").replace("T", " ").slice(0, 16)}. `
+    + `${plural(s.battles || 0, "battle")} played${rule ? `. Ships: ${rule}` : ""}.`;
+  $("endGame").disabled = live.phase === "finished";
+}
+
+// ---- history ------------------------------------------------------------------------------------
+async function loadHistory() {
+  const games = await fetch("/live/history").then(r => r.json()).catch(() => []);
+  $("history").innerHTML = games.map(g => { const s = g.summary || {};
+    return `<tr><td>${esc((g.started || "").replace("T", " ").slice(0, 16))}</td><td>${esc(g.mode_name)}</td>
+      <td>${(g.battles || []).length}</td><td>${s.wins ?? ""}</td><td>${s.losses ?? ""}</td><td>${s.draws ?? ""}</td>
+      <td class="muted">${g.finished ? "" : "ended early"}</td></tr>`; }).join("");
+  $("noHistory").hidden = games.length > 0;
+}
+
+// ---- settings -----------------------------------------------------------------------------------
+function settingChoice(id, key) {
+  $(id).addEventListener("click", ev => {
+    const b = ev.target.closest("button"); if (b) liveCmd("settings", { [key]: b.dataset.v }, "Saved");
+  });
+}
+settingChoice("hud", "hud"); settingChoice("ticks", "ticks");
+$("sounds").onchange = () => liveCmd("settings", { sounds: $("sounds").checked }, "Saved");
+$("reload").onclick = async () => {
+  $("reloadErr").textContent = "";
+  try { await liveCmd("reload_content", {}, "Content reloaded"); } catch (e) { $("reloadErr").textContent = e.message; }
+};
+let obsScenes = null;
+const obsSet = (body, ok) => liveCmd("settings", { obs: body }, ok);
+$("obsOn").onchange = () => obsSet({ enabled: $("obsOn").checked }, $("obsOn").checked ? "Scene switching on" : "Scene switching off");
+$("obsBattle").onchange = () => obsSet({ battle_scene: $("obsBattle").value }, "Saved");
+$("obsBetween").onchange = () => obsSet({ between_scene: $("obsBetween").value }, "Saved");
+$("obsSaveConn").onclick = () => obsSet({ host: $("obsHost").value, port: Number($("obsPort").value) }, "Saved");
+document.querySelectorAll("[data-obs-now]").forEach(b => b.onclick = () => liveCmd("obs_scene", { which: b.dataset.obsNow }, "Sent to OBS"));
+$("obsCheck").onclick = async () => {
+  $("obsState").textContent = "Asking OBS…";
+  try {
+    const r = await LiveBus.post("live", "obs_scenes", {});
+    obsScenes = r.scenes || [];
+    $("obsState").textContent = `Connected: ${plural(obsScenes.length, "scene")}, showing “${r.current || "?"}”.`;
+    drawObs(true);
+  } catch (e) { $("obsState").textContent = e.message; }
+};
+$("obsAdd").onclick = async () => {
+  $("obsAddMsg").textContent = "Asking OBS…";
+  try { const r = await LiveBus.post("live", "obs_sources", {}); $("obsAddMsg").textContent = r.message; }
+  catch (e) { $("obsAddMsg").textContent = e.message; }
+};
+let obsDrawn = "";
+function drawObs(force) {
+  const o = (live.settings || {}).obs || {};
+  $("obsOn").checked = !!o.enabled;
+  if (document.activeElement !== $("obsHost")) $("obsHost").value = o.host || "";
+  if (document.activeElement !== $("obsPort")) $("obsPort").value = o.port || "";
+  const key = JSON.stringify([obsScenes, o.battle_scene, o.between_scene]);
+  if (force || key !== obsDrawn) {
+    obsDrawn = key;
+    for (const [id, cur] of [["obsBattle", o.battle_scene], ["obsBetween", o.between_scene]]) {
+      const names = [...new Set([...(obsScenes || []), ...(cur ? [cur] : [])])];
+      $(id).innerHTML = `<option value="">Choose a scene</option>` + names.map(n =>
+        `<option value="${esc(n)}" ${n === cur ? "selected" : ""}>${esc(n)}${obsScenes && !obsScenes.includes(n) ? " (not in OBS)" : ""}</option>`).join("");
+    }
+  }
+  $("obsAdd").disabled = !(o.battle_scene || o.between_scene);
+  const st = live.obs || {};
+  if (!$("obsState").textContent || st.at) {
+    $("obsState").textContent = st.state === "error" ? st.error
+      : st.state === "ok" && st.scene ? `Last switch: “${st.scene}”.` : $("obsState").textContent;
+  }
+}
+let urlsDrawn = false;
+function drawUrls() {
+  if (urlsDrawn || !live.sources) return;
+  urlsDrawn = true;
+  const base = location.origin, sceneName = { battle: "in battle", between: "between battles" };
+  $("urls").innerHTML = live.sources.filter(s => s.scenes.length).map(s => {
+    const url = s.url.startsWith("/") ? base + s.url : s.url, b = s.box;
+    return `<div class="src"><span><b>${esc(s.label)}</b> <span class="muted">${s.scenes.map(x => sceneName[x]).join(", ")} · ${b.w}×${b.h}</span></span>
+      <code>${esc(url)}</code><button class="small copy" data-url="${esc(url)}">Copy</button></div>`;
+  }).join("");
+  $("urls").querySelectorAll(".copy").forEach(b => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.url); toast("Copied"); } catch { toast("Couldn't copy: select it by hand", true); }
+  });
+}
+const HOTKEY_NAMES = { battle_start: "Start battle", battle_end: "End battle", mark: "Mark a moment",
+  ship_spin: "Spin ship", ship_lock: "Lock in ship", kill: "Chaos kill switch", session: "Chaos start / pause",
+  spin: "Chaos roll now", timer: "Chaos timer", dry_run: "Chaos dry run", mode: "Chaos random / chat" };
+function drawSettings() {
+  drawObs(false); drawUrls();
+  const s = live.settings || {};
+  $("hud").querySelectorAll("button").forEach(b => b.classList.toggle("sel", b.dataset.v === s.hud));
+  $("ticks").querySelectorAll("button").forEach(b => b.classList.toggle("sel", b.dataset.v === s.ticks));
+  $("sounds").checked = !!s.sounds;
+  $("hotkeys").innerHTML = Object.entries(live.hotkeys || {}).map(([k, v]) =>
+    `<span class="soft">${esc(HOTKEY_NAMES[k] || k)}</span><code style="justify-self:start">${esc(v)}</code>`).join("")
+    || '<span class="muted">Off (started headless)</span>';
+  const c = live.content || {};
+  $("contentInfo").textContent = `${c.objectives} objectives and ${c.handicaps} handicap cards. Modes: ${(c.modes || []).join(", ")}.`;
+}
+function drawShipsTab() {
+  const sd = $("shipsDown"), sel = live.selector || {};
+  const down = sel.status === "unavailable" || sel.status === "off";
+  sd.hidden = !down;
+  sd.innerHTML = down ? `<b>The ship selector isn't running.</b><p class="muted">${esc(sel.error || "Started with the selector off.")}</p>` : "";
+  document.querySelector("#t-ships iframe").hidden = down;
+}
+
+// ---- feed ---------------------------------------------------------------------------------------
+LiveBus.on((kind, m, data) => {
+  if (kind === "conn") $("conn").classList.toggle("ok", !!data);
+  if (kind === "ev" && m === "live" && data.type === "live_error") toast(data.error, true);
+  if (kind !== "st") return;
+  if (m === "chaos") { chaos = data; drawChaos(); }
+  if (m === "selector") { selState = data; if (live) { drawShipSetup(false); drawShipRow(); } }
+  if (m === "live") {
+    live = data;
+    drawTop(); drawNotices(); drawNow(); drawResult(); drawBattles(); drawTonight(); drawOnStream();
+    drawSetup(false); drawShipSetup(false); drawGameInfo(); drawSettings(); drawShipsTab();
+    lastPhase = live.phase;
+  }
+});
+</script>
+</body>
+</html>

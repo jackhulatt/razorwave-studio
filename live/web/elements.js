@@ -1,0 +1,482 @@
+// The overlay elements: one OBS browser source each, at /el/<name> (Jack, 10 Dec: arrange and size them
+// in OBS rather than in our own layout editor). Each draws only itself on a clear page and fits the
+// source: "scaled" cards scale to the source's width (the height is room to grow), "fill" ones fill it.
+// The ship spin is the selector's own page, cut out of its 2560x1440 page.
+//
+// Elements.mount(root, name) draws one into `root` (element.html) and keeps it up to date.
+const Elements = (() => {
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const WORD = { win: "Win", loss: "Loss", draw: "Draw" };
+  const CLASS = { DD: "destroyer", CA: "cruiser", CL: "cruiser", BB: "battleship", CV: "carrier", SS: "submarine" };
+  const TONIGHT_HOURS = 12;            // "tonight": this game's battles within 12 hours of its latest one
+
+  // what "Between battles" on the dashboard leaves on: panels (everything), selector (ships only), nothing
+  const between = live => live.between || "panels";
+  const facts = live => between(live) === "panels";
+  const ships = live => between(live) !== "nothing";
+
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function lastPlayed(iso) {
+    if (!iso) return "Never";
+    const d = new Date(iso), now = new Date(), days = (now - d) / 864e5;
+    if (days < 1) return "Today";
+    if (days < 30) return `${Math.round(days)}d ago`;
+    return MONTHS[d.getMonth()] + (now.getFullYear() === d.getFullYear() ? "" : ` ${d.getFullYear()}`);
+  }
+
+  const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  function dayName(iso) {
+    const d = new Date(iso), now = new Date();
+    if (isNaN(d)) return "";
+    if (d.toDateString() === now.toDateString()) return "Today";
+    return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  }
+  // a short source: drop the corner's last lines until the rest fits, never a half-cut line
+  function fitBody(el) {
+    requestAnimationFrame(() => {
+      const body = el.querySelector(".body");
+      while (body && body.children.length > 1 && body.scrollHeight > body.clientHeight + 1) body.lastElementChild.remove();
+    });
+  }
+  const num = n => Number(n || 0).toLocaleString("en-GB");
+  const pct = (a, b) => (b ? `${Math.round(100 * a / b)}%` : "–");
+  const PLURAL = { DD: "Destroyers", CA: "Cruisers", BB: "Battleships", CV: "Carriers", SS: "Submarines" };
+  const ROTATE_MS = 15000;              // the side panel's facts change every 15 s
+  const CHAT_FRESH_S = 300;             // chat holds the side panel while someone spoke in the last 5 min
+
+  // a bar per class, longest = the most common class
+  function classBars(counts) {
+    const rows = Object.entries(counts || {});
+    const top = Math.max(1, ...rows.map(([, n]) => n));
+    return `<div class="bars">${rows.map(([k, n]) => `<div class="bar"><span>${PLURAL[k] || esc(k)}</span>
+      <i style="width:${(100 * n / top).toFixed(1)}%"></i><b>${n}</b></div>`).join("")}</div>`;
+  }
+  const chips = outs => `<div class="boxes">${outs.map((o, i) => `<span class="${esc(o)}">${{ win: "W", loss: "L", draw: "D" }[o] || "–"}</span>`).join("")}</div>`;
+
+  // set innerHTML only when it changed (keeps fades and images from restarting every update)
+  function put(el, html) {
+    if (el._html === html) return false;
+    el._html = html; el.innerHTML = html;
+    return true;
+  }
+
+  function tonightList(live) {
+    const done = live.battles || [];
+    const times = done.map(b => Date.parse(b.started)).filter(t => !isNaN(t));
+    const since = times.length ? Math.max(...times) - TONIGHT_HOURS * 3600e3 : -Infinity;
+    return done.filter(b => !(Date.parse(b.started) < since));
+  }
+
+  function chaosLine(chaos) {
+    if (!chaos || !["running", "paused"].includes(chaos.run_state)) return "";
+    const lo = chaos.timer_min, hi = chaos.timer_max;
+    // one unit for both ends: "90 s", "60–90 s", "1–3 min"
+    const mins = Math.max(lo, hi) >= 120, v = x => Math.round(mins ? x / 60 : x), unit = mins ? "min" : "s";
+    const span = v(lo) === v(hi) ? `${v(lo)} ${unit}` : `${v(lo)}–${v(hi)} ${unit}`;
+    const every = chaos.timer_enabled && lo ? `a new effect every ${span}` : "effects on";
+    return `Chaos: ${every}${chaos.mode === "chat" ? ", chat votes on each one" : ""}`;
+  }
+
+  const RULE_TEXT = { spin: "A spin picks the ship before every battle", keep: "One spin picks the ship for the night",
+    pick: "Ships picked by hand" };
+
+  // the side panel's facts, one page at a time: only pages with something real to say
+  function factPages(live, sel, chaos) {
+    const pages = [];
+    const limit = live.battle_limit || 0, rule = (live.ships || {}).rule;
+    const how = [RULE_TEXT[rule], limit ? `${limit} battles` : "", chaosLine(chaos)].filter(Boolean);
+    pages.push({ key: "how", html: `<div class="flat-kicker">How tonight works</div>
+      <div class="big">${esc(live.mode_name || "Free play")}</div>${how.map(t => `<p>${esc(t)}</p>`).join("")}` });
+    const spins = ((sel && sel.history) || []).slice(-6).reverse();
+    if (spins.length) {
+      pages.push({ key: "spins", html: `<div class="flat-kicker">Spins tonight</div><div class="list">${spins.map(h =>
+        `<div><span>${esc(h.ship || h.name || "")}</span><b>${h.locked ? "Played" : ""}</b></div>`).join("")}</div>` });
+    }
+    const car = sel && sel.career;
+    if (car && car.battles && (car.most_played || []).length) {
+      pages.push({ key: "most", html: `<div class="flat-kicker">Most played</div><div class="list">${car.most_played.map(m =>
+        `<div><span>${esc(m.name)}</span><b>${num(m.battles)} · ${m.win_rate == null ? "–" : `${m.win_rate}%`}</b></div>`).join("")}</div>
+        <p>${num(car.battles)} battles in all, ${car.win_rate == null ? "–" : `${Math.round(car.win_rate)}%`} won</p>` });
+    }
+    if (sel && sel.result && rule !== "pick" && Object.keys(sel.pool_classes || {}).length) {
+      pages.push({ key: "pool", html: `<div class="flat-kicker">Ship pool${sel.preset && sel.preset.label ? ` · ${esc(sel.preset.label)}` : ""}</div>
+        <div class="big">${num(sel.pool_size)} ships</div>${classBars(sel.pool_classes)}` });
+    }
+    return pages;
+  }
+
+  // Jack's channel handles with the platform logos: they fill the bar's spare room at all times
+  // (Jack, 11 Dec 2026: in place of career totals and "picked from"). Logo paths: Simple Icons (CC0)
+  const LOGOS = {
+    youtube: ["YouTube", "#FF0000", "M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"],
+    twitch: ["Twitch", "#9146FF", "M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"],
+  };
+  const HANDLE_MS = 8000;              // when only one handle fits, they take turns
+  function handleBlocks(live) {
+    const t = (live.settings || {}).topic || {};
+    return Object.entries(LOGOS).filter(([k]) => (t[k] || "").trim()).map(([k, [name, colour, d]]) =>
+      `<div class="stat handle"><div class="hd"><svg viewBox="0 0 24 24" role="img" aria-label="${name}"><path fill="${colour}" d="${d}"/></svg>` +
+      `<span>${esc(t[k].trim())}</span></div></div>`);
+  }
+
+  function shipLine(sh) {
+    if (!sh) return "";
+    const cls = CLASS[sh.class_short] || sh.class_short || "";
+    const tier = sh.tier_roman || sh.tier;
+    const bits = [tier ? `Tier ${esc(tier)} ${esc(cls)}`.trim() : esc(cls), esc(sh.nation_label || "")].filter(Boolean);
+    return `${esc(sh.name)}${bits.length ? `<small>${bits.join("<br>")}</small>` : ""}`;
+  }
+
+  // Tonight's rows take turns (Jack, 11 Dec 2026): the ship with its tier and class and whether
+  // Jack survived, then the battle's numbers. The numbers come from the replay (M1b, `battle.replay`:
+  // damage, kills, spotting); until a battle has them its row stays on the ship
+  const STATS_MS = 7000;
+  const short = v => v >= 1e6 ? `${(v / 1e6).toFixed(1)}m` : v >= 1e4 ? `${Math.round(v / 1e3)}k` : num(v);
+  function battleStats(b) {
+    const r = b.replay || {};
+    return [[r.damage, "damage"], [r.kills, r.kills === 1 ? "kill" : "kills"], [r.spotting, "spotting"]]
+      .filter(([v]) => typeof v === "number").map(([v, w]) => `<b>${short(v)}</b> ${w}`);
+  }
+  function shipSub(sh) {
+    if (!sh) return "";
+    const cls = CLASS[sh.class_short] || "";
+    const bits = [sh.tier_roman ? `Tier ${esc(sh.tier_roman)}` : "", cls].filter(Boolean).join(" ");
+    return bits ? `<small>${bits}</small>` : "";
+  }
+  function rowsHtml(live, rows, page = 0) {
+    return rows.map(({ b, now }) => b
+      ? `<div class="row ${b.outcome || ""}"><div class="n">${b.n}</div><div class="res">${WORD[b.outcome] || "—"}</div>
+          ${page && battleStats(b).length ? `<div class="sh stats">${battleStats(b).join("<i>·</i>")}</div>`
+            : `<div class="sh"><div class="l1">${b.ship ? esc(b.ship.name) : ""}${b.survived === true ? '<span class="flat-tag tag">Survived</span>' : ""}</div>${shipSub(b.ship)}</div>`}</div>`
+      : `<div class="row now"><div class="n">${now.n}</div><div class="res">${live.phase === "result" ? "Ended" : "In battle"}</div>
+          <div class="sh">${now.ship ? esc(now.ship.name) : ""}</div></div>`).join("");
+  }
+
+  // Jack's own bottom-bar text (dashboard), or "" for the current activity
+  function ownText(live) {
+    const t = (live.settings || {}).topic || {};
+    return t.mode === "text" ? (t.text || "").trim() : "";
+  }
+
+  // ---- the elements ---------------------------------------------------------------------------
+  // draw(el, live, sel, size, chat, chaos) → false to hide. size: {w, h} of the room the element has, in its own pixels
+  // the spin plays inside the ship card (Jack, 10 Dec: the card went blank while the old spin page,
+  // over the game, didn't show). The names slow down and stop on the winner, like the selector's reel
+  // The spin, inside the card: a strip of names that scrolls and slows to a stop on the winner,
+  // then a clear "landed" moment (the name pops and is highlighted) held for LAND_HOLD before the
+  // full ship card. It used to flick names in place, sit on the second-to-last one through the
+  // slow end, then swap, which read as a hang (Jack, 11 Dec 2026).
+  const LAND_HOLD = 2200;
+  let spinNow = null, reel = 0;
+  function stopReel() { cancelAnimationFrame(reel); reel = 0; }
+  function spinStale(sp) {
+    return !sp || performance.now() - sp.t0 > Math.max(500, (sp.duration || 6) * 1000) + LAND_HOLD + 4000;
+  }
+  function spinCard(el, sel) {
+    const sp = spinNow, label = sp ? sp.label : (sel.preset || {}).label;
+    const n = sp ? sp.pool_size : sel.pool_size;
+    const names = (sp && sp.names) || [];
+    const win = Math.max(0, Math.min(sp && sp.winner_index != null ? sp.winner_index : names.length - 1,
+                                     names.length - 1));
+    const strip = names.slice(0, win + 3).map((nm, i) =>
+      `<div class="rn${i === win ? " win" : ""}">${esc(nm)}</div>`).join("");
+    const fresh = put(el, `<div class="pnl shipcard spinning">
+      <div class="top"><span class="flat-kicker">Spinning${label ? ` · ${esc(label)}` : ""}</span>
+        ${n ? `<span class="tier">${num(n)} ships</span>` : ""}</div>
+      <div class="reel">${sp ? `<div class="strip">${strip}</div>` : `<div class="nm">…</div>`}</div></div>`);
+    if (!sp) return;
+    const reelEl = el.querySelector(".reel"), stripEl = el.querySelector(".strip");
+    if (fresh) {                                  // long names shrink to fit their row
+      for (const row of stripEl.children) {
+        let fs = parseFloat(getComputedStyle(row).fontSize);
+        while (row.scrollWidth > row.clientWidth + 1 && fs > 20) { fs -= 2; row.style.fontSize = `${fs}px`; }
+      }
+    }
+    if (reel) return;
+    const ms = Math.max(500, (sp.duration || 6) * 1000);
+    const step = now => {
+      if (spinNow !== sp || !stripEl.isConnected) { reel = 0; return; }
+      const t = Math.min(1, (now - sp.t0) / ms);
+      const pos = win * (1 - Math.pow(1 - t, 2.4));          // ease out, but no long crawl at the end
+      const rowH = stripEl.children[0] ? stripEl.children[0].offsetHeight : 0;
+      stripEl.style.transform = `translateY(${reelEl.clientHeight / 2 - rowH * (pos + 0.5)}px)`;
+      const at = Math.round(pos);
+      for (let i = 0; i < stripEl.children.length; i++) stripEl.children[i].classList.toggle("near", i === at);
+      if (t < 1) { reel = requestAnimationFrame(step); return; }
+      reel = 0;
+      el.querySelector(".shipcard").classList.add("landed");
+      el.querySelector(".flat-kicker").textContent = "Next ship";
+      setTimeout(() => { if (spinNow === sp) { spinNow = null; if (el._redraw) el._redraw(); } }, LAND_HOLD);
+    };
+    reel = requestAnimationFrame(step);
+  }
+
+  const DEFS = {
+    widget: {
+      natural: 430, title: "Battle widget",
+      draw(el, live) { Widget.render(el, live, (live.settings || {}).hud || "flat"); },
+      event(ev, m) { if (m === "live") Widget.event(ev); },
+    },
+
+    background: {
+      fill: true, title: "Background",
+      draw(el) { el.className = "fill background"; },
+    },
+
+    frame: {
+      fill: true, title: "Game frame",
+      draw(el) { el.className = "fill frame"; },
+    },
+
+    info: {
+      natural: 560, title: "Info",
+      draw(el, live, sel) {
+        if (!facts(live)) return false;
+        const done = live.battles || [], limit = live.battle_limit || 0, s = live.summary || {};
+        const finished = live.phase === "finished", played = done.length, locked = sel && sel.locked;
+        const kicker = finished ? `${played} battle${played === 1 ? "" : "s"}`
+          : limit ? `Battle ${Math.min(live.battle_no || 1, limit)} of ${limit}` : played ? `${played} played` : "";
+        const next = !finished && locked && (live.ships || {}).rule !== "pick";
+        el.className = "pnl scaled info";
+        el.innerHTML = (kicker ? `<div class="flat-kicker">${esc(kicker)}</div>` : "") +
+          `<h1>${esc(finished ? "Final score" : (live.mode_name || "Free play"))}</h1>` +
+          (next ? `<div class="next"><span class="flat-label">Next ship</span><div class="ship">${shipLine(locked)}</div></div>` : "") +
+          (played ? `<div class="score">${["wins", "losses", "draws"].map(k =>
+            `<div><b>${s[k] || 0}</b><span>${{ wins: "Won", losses: "Lost", draws: "Drawn" }[k]}</span></div>`).join("")}</div>` : "");
+      },
+    },
+
+    // the mode's own panel; anything without one lists the battles (latest ten, the one under way included)
+    panel: {
+      natural: 640, title: "Mode panel",
+      draw(el, live) {
+        if (!facts(live)) return false;
+        const rows = (live.battles || []).map(b => ({ b }));
+        if (live.current) rows.push({ now: live.current });
+        if (!rows.length) return false;
+        const first = Math.max(0, rows.length - 10);
+        el.className = "pnl scaled battles";
+        el.innerHTML = (first ? `<div class="more">Battles ${first + 1}–${rows.length}</div>` : "") + rowsHtml(live, rows.slice(first));
+      },
+    },
+
+    // the camera's corner while there's no camera: tonight's latest battles; before the first one, the
+    // last stream; with no past games either, the career totals. Never empty (Jack, 10 Dec)
+    tonight: {
+      natural: 720, title: "Tonight", tick: 1000,
+      draw(el, live, sel, size) {
+        if (!facts(live)) return false;
+        const list = tonightList(live);
+        el.className = "pnl scaled tonight";
+        el.style.height = `${size.h}px`;
+        if (list.length) {
+          const won = list.filter(b => b.outcome === "win").length;
+          const shown = list.slice(-12).reverse();
+          const page = shown.some(b => battleStats(b).length) ? Math.floor(Date.now() / STATS_MS) % 2 : 0;
+          put(el, `<div class="head"><span class="flat-kicker">Tonight · ${list.length} played</span>` +
+            `<span class="rate">${pct(won, list.length)} won</span></div>` +
+            `<div class="rows">${rowsHtml(live, shown.map(b => ({ b })), page)}</div>`);
+          requestAnimationFrame(() => {
+            const rows = el.querySelector(".rows");
+            while (rows && rows.children.length > 1 && rows.scrollHeight > rows.clientHeight + 1) rows.lastElementChild.remove();
+          });
+          return;
+        }
+        const last = live.last_stream, car = sel && sel.career;
+        if (last) {
+          const most = last.most_played ? `Most played: ${esc(last.most_played)}${last.most_played_count > 1 ? ` (${last.most_played_count})` : ""}` : "";
+          put(el, `<div class="head"><span class="flat-kicker">Last stream · ${esc(dayName(last.date))}</span>` +
+            `<span class="rate">${pct(last.wins, last.played)} won</span></div>` +
+            `<div class="body"><div class="line"><b>${last.played}</b> played · <b>${last.wins}</b> won</div>` +
+            chips(last.outcomes || []) + (most ? `<div class="note">${most}</div>` : "") + "</div>");
+          fitBody(el);
+          return;
+        }
+        if (car && car.battles) {
+          put(el, `<div class="head"><span class="flat-kicker">Career</span><span class="rate">${car.win_rate == null ? "–" : `${Math.round(car.win_rate)}%`} won</span></div>` +
+            `<div class="body"><div class="line"><b>${num(car.battles)}</b> battles · <b>${num(car.ships_owned)}</b> ships</div>` +
+            ((car.most_played || [])[0] ? `<div class="note">Most played: ${esc(car.most_played[0].name)} (${num(car.most_played[0].battles)})</div>` : "") + "</div>");
+          fitBody(el);
+          return;
+        }
+        return false;
+      },
+    },
+
+    // the bottom bar: where the game is, the next ship, the results so far (or Jack's own text)
+    topic: {
+      fill: true, title: "Bottom bar", tick: 1000,
+      draw(el, live, sel, size) {
+        const own = ownText(live);
+        if (!(facts(live) || (ships(live) && own))) return false;
+        el.className = "fill";
+        el.style.setProperty("--th", Math.min(size.h * 0.75, size.w / 8));
+        const done = live.battles || [], limit = live.battle_limit || 0, s = live.summary || {};
+        const finished = live.phase === "finished", played = done.length, locked = sel && sel.locked;
+        const kicker = finished ? "Final score" : limit ? `Battle ${Math.min(live.battle_no || 1, limit)} of ${limit}`
+          : played ? `${played} played` : "Starting";
+        const next = !finished && locked && (live.ships || {}).rule !== "pick";
+        const score = [["wins", "won"], ["losses", "lost"], ["draws", "drawn"]]
+          .filter(([k]) => s[k]).map(([k, w]) => `${s[k]} ${w}`).join(" · ");
+        const base = `
+          <div class="where"><div class="flat-kicker">${esc(own ? (played ? kicker : live.mode_name || "Free play") : kicker)}</div><div class="big">${esc(own || live.mode_name || "Free play")}</div></div>
+          ${next ? `<div><div class="flat-kicker">Next ship</div><div class="big">${esc(locked.name)}${locked.tier_roman ? `<small>Tier ${esc(locked.tier_roman)}</small>` : ""}</div></div>` : ""}
+          ${played ? `<div class="results"><div class="flat-kicker">${esc(score)}</div><div class="boxes">${done.slice(-12)
+            .map(b => `<span class="${b.outcome || ""}">${b.n}</span>`).join("")}</div></div>` : ""}`;
+        // the handles only fill spare room: all of them if they fit, else one at a time taking turns
+        // (Jack, 11 Dec 2026), else none, so the rest is never cut
+        const handles = handleBlocks(live);
+        const turn = handles.length ? Math.floor(Date.now() / HANDLE_MS) % handles.length : 0;
+        const key = `${base}|${handles.join("")}|${turn}`;
+        if (el._html === key) return;               // nothing changed since the last tick
+        el._html = key;
+        const cut = x => x.scrollWidth > x.clientWidth + 1;
+        const squashed = bar => cut(bar) || [...bar.children].some(b => [...b.children].some(c => cut(c) || [...c.children].some(cut)));
+        const tries = [handles.join(""), handles.length > 1 ? handles[turn].replace('class="stat handle"', 'class="stat handle turn"') : null, ""];
+        for (const extra of tries.filter(x => x !== null)) {
+          el.innerHTML = `<div class="pnl topic">${base}${extra}</div>`;
+          if (!extra || !squashed(el.querySelector(".topic"))) break;
+        }
+      },
+    },
+
+    // the side panel under the ship card: chat while people are talking (anyone in the last 5 minutes),
+    // otherwise facts about tonight, one page every 15 s. Never fakes activity (Jack, 10 Dec)
+    chat: {
+      fill: true, title: "Side panel (chat or facts)", tick: 1000,
+      draw(el, live, sel, size, chat, chaos) {
+        if (!facts(live)) return false;
+        el.className = "fill";
+        el.style.setProperty("--u", `${Math.min(size.w / 568, 1.6)}px`);
+        const lines = (chat && chat.lines) || [];
+        const latest = lines.length ? lines[lines.length - 1].at : 0;
+        if (latest && Date.now() / 1000 - latest < CHAT_FRESH_S) {
+          put(el, `<div class="pnl chatbox"><div class="head"><span class="flat-kicker">Chat</span></div>
+            <div class="lines">${lines.slice(-30).map(l =>
+              `<div class="ln"><b class="${esc(l.platform)}">${esc(l.name)}</b> ${esc(l.text)}</div>`).join("")}</div></div>`);
+          requestAnimationFrame(() => {                  // no half-cut message at the top
+            const box = el.querySelector(".lines");
+            const top = box && box.getBoundingClientRect().top;
+            while (box && box.children.length > 1 && box.firstElementChild.getBoundingClientRect().top < top) {
+              box.firstElementChild.remove();
+            }
+          });
+          return;
+        }
+        const pages = factPages(live, sel, chaos);
+        const i = Math.floor(Date.now() / ROTATE_MS) % pages.length;
+        const dots = pages.length > 1 ? `<div class="dots">${pages.map((_, j) => `<i class="${j === i ? "on" : ""}"></i>`).join("")}</div>` : "";
+        put(el, `<div class="pnl sidefacts"><div class="page" data-k="${pages[i].key}">${pages[i].html}</div>${dots}</div>`);
+      },
+    },
+    // the spun ship, from the moment the spin lands until the battle starts (the selector keeps it until
+    // End battle clears it). Fills its source: name, tier and class, picture, and Jack's numbers in it
+    card: {
+      fill: true, title: "Ship card",
+      event(ev, m) {
+        if (m !== "selector") return;
+        if (ev.type === "ship_spin_start") { stopReel(); spinNow = { ...ev, t0: performance.now() }; }
+        // the result: the reel lands by itself and holds a moment; a lock or clear ends it now
+        else if (ev.type === "ship_locked" || ev.type === "ship_cleared" || ev.type === "ship_session_reset") spinNow = null;
+      },
+      draw(el, live, sel, size) {
+        if (!ships(live) || !sel || live.phase === "battle") return false;
+        const c = sel.state !== "spinning" ? sel.result : null;
+        el.className = "fill";
+        el.style.setProperty("--u", `${Math.min(size.w / 568, size.h / 469)}px`);
+        if (spinStale(spinNow)) spinNow = null;
+        if (sel.state === "spinning" || spinNow) { spinCard(el, sel); return; }
+        stopReel();
+        if (!c) {                    // nothing spun yet: what the spin picks from (or the whole port)
+          const pick = (live.ships || {}).rule === "pick";
+          const counts = pick ? sel.owned_classes : sel.pool_classes;
+          const n = pick ? (sel.owned || {}).count : sel.pool_size;
+          if (!n || !Object.keys(counts || {}).length) return false;
+          put(el, `<div class="pnl shipcard pool">
+            <div class="top"><span class="flat-kicker">${pick ? "In port" : `Ship pool${sel.preset && sel.preset.label ? ` · ${esc(sel.preset.label)}` : ""}`}</span></div>
+            <div class="nm">${num(n)} ships</div>${classBars(counts)}</div>`);
+          return;
+        }
+        const meta = sel.result_meta || {};
+        const wr = c.win_rate == null ? "–" : `${Math.round(c.win_rate)}%`;
+        const dmg = c.avg_damage == null ? "–" : c.avg_damage >= 1000 ? `${Math.round(c.avg_damage / 1000)}k` : c.avg_damage;
+        const stats = [["Battles", c.battles ?? 0], ["Win rate", wr], ["Avg dmg", dmg], ["Last played", lastPlayed(c.last_battle)]];
+        const cls0 = CLASS[c.class_short] || c.class_label || "";
+        const cls = cls0.charAt(0).toUpperCase() + cls0.slice(1);
+        if (!put(el, `<div class="pnl shipcard">
+          <div class="top"><span class="flat-kicker">${sel.state === "locked" ? "Playing next" : esc(meta.label || "Next ship")}</span>
+            <span class="tier">Tier ${esc(c.tier_roman || c.tier)}</span></div>
+          <div class="nm">${esc(c.name)}</div>
+          <div class="sub">${esc([cls, c.nation_label].filter(Boolean).join(" · "))}</div>
+          ${c.image ? `<div class="pic"><img src="${esc(c.image)}" alt=""></div>` : '<div class="pic"></div>'}
+          <div class="stats">${stats.map(([k, v]) => `<div><b>${esc(v)}</b><span>${k}</span></div>`).join("")}</div>
+        </div>`)) return;
+        requestAnimationFrame(() => {                        // long names: shrink until they fit
+          const nm = el.querySelector(".nm");
+          if (!nm) return;
+          let fs = parseFloat(getComputedStyle(nm).fontSize);
+          while (nm.scrollWidth > nm.clientWidth + 1 && fs > 20) { fs -= 2; nm.style.fontSize = `${fs}px`; }
+          // each stat shrinks until it fits its cell ("Feb 2025" is wider than "54%")
+          el.querySelectorAll(".stats b").forEach(b => {
+            let f = parseFloat(getComputedStyle(b).fontSize);
+            while (b.scrollWidth > b.clientWidth + 1 && f > 12) { f -= 1; b.style.fontSize = `${f}px`; }
+          });
+        });
+      },
+    },
+  };
+
+  function mount(root, name) {
+    const def = DEFS[name];
+    if (!def) {
+      root.textContent = "";
+      document.title = "Unknown element";
+      return;
+    }
+    document.title = def.title;
+    let live = null, sel = null, chat = null, chaos = null;
+
+    if (def.crop) {
+      const [src, x, y, w] = def.crop;
+      const frame = document.createElement("iframe");
+      frame.className = "crop"; frame.src = src; frame.title = def.title;
+      root.replaceWith(frame);
+      const fit = () => {
+        const k = innerWidth / w;
+        frame.style.transform = `translate(${-x * k}px, ${-y * k}px) scale(${k})`;
+      };
+      addEventListener("resize", fit); fit();
+      LiveBus.on((kind, m, data) => {
+        if (kind === "st" && m === "live") { live = data; StreamLook.apply(live); frame.hidden = !def.show(live); }
+      });
+      return;
+    }
+
+    function draw() {
+      if (!live) return;
+      root._redraw = draw;
+      StreamLook.apply(live);
+      const k = def.fill ? 1 : innerWidth / def.natural;
+      const size = { w: innerWidth / k, h: innerHeight / k };
+      root.style.cssText = "";
+      const shown = def.draw(root, live, sel, size, chat, chaos) !== false;
+      root.hidden = !shown;
+      if (!def.fill) root.style.transform = `scale(${k})`;
+    }
+    addEventListener("resize", () => { root._html = null; draw(); });
+    if (def.tick) setInterval(draw, def.tick);
+    LiveBus.on((kind, m, data) => {
+      if (kind === "ui") return draw();
+      if (kind === "ev" && def.event) { def.event(data, m); return draw(); }
+      if (kind !== "st") return;
+      if (m === "live") live = data;
+      else if (m === "selector") sel = data;
+      else if (m === "chat") chat = data;
+      else if (m === "chaos") chaos = data;
+      else return;
+      draw();
+    });
+  }
+
+  return { mount, DEFS, esc };
+})();

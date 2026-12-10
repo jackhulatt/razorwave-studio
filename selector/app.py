@@ -51,13 +51,16 @@ def console_line(e: dict) -> None:
 
 
 class SelectorApp:
-    def __init__(self, port: int = PORT, seed: int | None = None):
+    def __init__(self, port: int = PORT, seed: int | None = None, log=None, hub=None, quiet: bool = False):
+        """``log`` / ``hub``: share another app's event log and live feed (the live app does);
+        by default the selector keeps its own, as when it runs on its own."""
         self.settings, self.wg = get_settings(), get_wg_settings()
         self.db_path = Path(self.settings.db_path)
         self.port = port
         self.lock = threading.RLock()
-        self.hub = OverlayHub(PUSHED)
-        self.log = EventLog.for_session(DATA_DIR / "logs")
+        self.hub = hub if hub is not None else OverlayHub(PUSHED)
+        self.log = log if log is not None else EventLog.for_session(DATA_DIR / "logs")
+        self.quiet = quiet
         self.client = WGClient(self.wg.application_id, self.wg.base_url) if self.wg.application_id else None
         self.account_id = data.account_id(self.db_path, self.wg.nickname, self.wg.region)
         if self.account_id is None and self.client:
@@ -79,7 +82,8 @@ class SelectorApp:
         record = {"tool": "selector", **event}
         self.log(record)
         self.hub.publish_event(event)
-        console_line(event)
+        if not self.quiet:
+            console_line(event)
 
     def publish_state(self) -> None:
         self.hub.set_state(self.ctl.snapshot())

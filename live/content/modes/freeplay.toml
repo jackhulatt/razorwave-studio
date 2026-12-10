@@ -1,0 +1,6 @@
+# Free play: no rules, no score. Battles are logged with their results, and that's it.
+# Placeholder mode for M1; Bingo, The Gauntlet and Chat vs Me get their own files in later milestones.
+id = "freeplay"
+name = "Free play"
+description = "Play as many battles as you like. Results are logged as you go."
+battles = 0                  # 0 = no limit; otherwise the game finishes after this many battles

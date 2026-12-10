@@ -15,6 +15,7 @@ FONT_PATH = FONT_DIR / "Anton-Regular.ttf"
 FONT_TYPES = {".ttf": "font/ttf", ".woff2": "font/woff2"}
 FILES = {
     "/theme.css": ("theme.css", "text/css; charset=utf-8"),
+    "/flat.css": ("flat.css", "text/css; charset=utf-8"),
     "/sounds.js": ("sounds.js", "text/javascript; charset=utf-8"),
     "/stage.js": ("stage.js", "text/javascript; charset=utf-8"),
 }

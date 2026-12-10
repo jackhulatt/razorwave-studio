@@ -1,0 +1,63 @@
+/* The chaos and ship selector control pages, shown inside the dashboard (live/server.py QUIET):
+   the dashboard's quiet look laid over their synthwave styles. Loaded last, so plain selectors win;
+   !important only where the page sets a style on an id. */
+@font-face { font-family: "Inter"; src: url("/fonts/InterVariable.ttf") format("truetype");
+  font-weight: 100 900; font-style: normal; }
+:root {
+  --night: #f5f4f1; --panel: #fff; --muted: #8f8a82; --cyan: #1f6feb; --magenta: #1f6feb; --amber: #9a6a00;
+  --yellow: #fff1c2; --sunset: #1d1c1a; --headline: "Inter", Arial, sans-serif;
+  --line: #e3e0da; --line-2: #cfcbc3; --text: #1d1c1a; --soft: #5f5b54; --stop: #c62f3a; --go: #1f6feb;
+}
+body { background: var(--night); color: var(--text); font: 14px/1.45 "Inter", Arial, sans-serif; padding: 22px; }
+h1 { font: 650 13px/1 "Inter", Arial, sans-serif; letter-spacing: .06em; color: var(--muted); background: none;
+  -webkit-background-clip: initial; background-clip: initial; margin: 26px 0 10px; }
+h1:first-child { margin-top: 0; }
+.note { color: var(--muted); font-size: 12.5px; }
+
+button { background: #fff; color: var(--text); border: 1px solid var(--line-2); border-radius: 6px; box-shadow: none;
+  padding: 7px 13px; font: 600 13px/1.3 "Inter", Arial, sans-serif; letter-spacing: .02em; }
+button:hover:not(:disabled) { outline: none; background: #f7f6f3; border-color: #b9b4ab; }
+button:active { transform: none; box-shadow: none; }
+button:disabled { opacity: .4; }
+button.go { background: var(--go); border-color: var(--go); color: #fff; }
+button.ok { background: #1a7f4b; border-color: #1a7f4b; color: #fff; }
+button.kill { background: var(--stop); border-color: var(--stop); color: #fff; }
+button.on { background: var(--text); border-color: var(--text); color: #fff; }
+button.big { font-size: 15px; padding: 10px 20px; }
+button.small { padding: 4px 9px; font-size: 12.5px; }
+.key { font: 500 11px "Inter", Arial, sans-serif; opacity: .7; }
+
+#state { font: 600 14px/1.3 "Inter", Arial, sans-serif !important; letter-spacing: .04em; border: 0 !important;
+  box-shadow: none !important; border-radius: 99px; padding: 6px 16px !important; min-width: 0 !important;
+  background: #eeece7 !important; color: var(--soft) !important; }
+#state.running, #state.locked { background: #dff3e7 !important; color: #1a7f4b !important; }
+#state.paused, #state.spinning { background: #fff1c2 !important; color: #6b5300 !important; }
+#state.result { background: #e3edfd !important; color: var(--go) !important; }
+#state.killed { background: #fde3e3 !important; color: #a3202f !important; }
+#banner { background: #fff8e1; color: #6b5300; border: 1px solid #f1dc95; border-radius: 8px;
+  font: 500 13px "Inter", Arial, sans-serif; letter-spacing: 0; }
+#msg { font: 13px "Inter", Arial, sans-serif; color: var(--amber); }
+#msg.good { color: #1a7f4b; }
+#info { color: var(--muted); }
+#result { font: 700 22px "Inter", Arial, sans-serif; letter-spacing: 0; }
+#result small { font: 13px "Inter", Arial, sans-serif; color: var(--muted); }
+
+.settings, .box { background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: none; padding: 16px 18px; }
+label { color: var(--soft); }
+label.inline { color: var(--text); }
+input[type=number], input[type=text], select { background: #fff; color: var(--text); border: 1px solid var(--line-2);
+  border-radius: 6px; font: 13px "Inter", Arial, sans-serif; }
+input:focus, select:focus { outline: 2px solid #b9d3fb; border-color: var(--go); }
+input.changed { border-color: var(--go); background: #f2f7ff; }
+input[type=checkbox], input[type=range] { accent-color: var(--go) !important; }
+.chip { border: 1px solid var(--line-2); border-radius: 99px; background: #fff; color: var(--text); }
+.chip.on { background: var(--text); border-color: var(--text); color: #fff; }
+#preview { color: var(--muted); }
+th { color: var(--muted); border-bottom: 1px solid var(--line); }
+td { border-bottom: 1px solid var(--line); }
+td.dflt { color: var(--muted); }
+a { color: var(--go); }
+.src { border: 0; border-radius: 99px; font: 600 11px "Inter", Arial, sans-serif; padding: 2px 8px; }
+.src.token { background: #dff3e7; color: #1a7f4b; } .src.cache { background: #fff1c2; color: #6b5300; }
+.src.public { background: #eeece7; color: var(--soft); }
+.warn { color: var(--amber); }

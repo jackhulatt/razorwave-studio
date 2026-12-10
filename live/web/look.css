@@ -1,0 +1,38 @@
+/* The stream look (settings.look, picked in /preview). Two styles:
+   flat  the printed card (flat.css): thick borders, hard offset shadows, Anton capitals
+   soft  Jack, 10 Dec: "too corporate, too tryhard ... clarity is most important as people may be watching on
+         their phone". White cards with rounded corners, a hairline instead of a border, no shadows,
+         slightly bigger body text. (Heading case and line height follow the font: look.js.)
+   The font comes from look.js (--sans / --display), for both styles. */
+
+html.look-soft {
+  --border: 0px;
+  --rule: 2px;
+  --shadow: none;
+  --shadow-sm: none;
+  --radius: 26px;
+  --hair: 0 0 0 2px rgba(21, 21, 21, .14);
+  --ink-soft: #55504a;
+}
+html.look-soft .pnl, html.look-soft #topic, html.look-soft .lay-chat .msgs, html.look-soft .lay-alert,
+html.look-soft .widget.hud-flat {
+  border-radius: var(--radius); box-shadow: var(--hair); }
+html.look-soft .lay-cam { border-radius: var(--radius); box-shadow: 0 0 0 4px rgba(255, 255, 255, .9); overflow: hidden; }
+html.look-soft #game { border-radius: var(--radius); outline: 0; }
+html.look-soft .pnl, html.look-soft #topic { overflow: hidden; }
+
+/* headings: no shouting */
+html.look-soft .flat-kicker, html.look-soft .w-kicker, html.look-soft .lay-alert .kind {
+  letter-spacing: .06em; }
+html.look-soft .lay-alert .kind { font-size: 28px; }
+
+/* easier to read small: bigger chat, names in the accent colour, a little space between messages */
+html.look-soft .lay-chat .msgs { margin: 0; padding: 10px 0; }
+html.look-soft .lay-chat .msg { font-size: 34px; line-height: 1.3; font-weight: 500; padding: 7px 26px; }
+html.look-soft .lay-chat.big .msg { font-size: 40px; }
+html.look-soft .lay-chat .msg b { font-weight: 800; color: #b0186d; }
+
+/* result boxes: rounded, no heavy outline */
+html.look-soft .boxes span, html.look-soft .w-box { border-radius: 10px; border-width: 0 !important;
+  box-shadow: inset 0 0 0 2px rgba(21, 21, 21, .18); margin-left: 0 !important; }
+html.look-soft .w-boxes { gap: 6px; }

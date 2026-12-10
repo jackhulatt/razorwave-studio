@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Overlay element</title>
+<!-- One overlay element per OBS browser source: /el/<name>. Size and place the source in OBS. -->
+<script src="/live/web/bus.js"></script>
+<link rel="stylesheet" href="/flat.css">
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/live/web/look.css">
+<link rel="stylesheet" href="/live/web/widget.css">
+<link rel="stylesheet" href="/live/web/elements.css">
+<script src="/live/web/look.js"></script>
+<script src="/live/web/widget.js"></script>
+<script src="/live/web/elements.js"></script>
+</head>
+<body>
+<div id="el" hidden></div>
+<script>
+Elements.mount(document.getElementById("el"), decodeURIComponent(location.pathname.split("/").pop()));
+</script>
+</body>
+</html>

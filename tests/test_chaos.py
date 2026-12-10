@@ -617,6 +617,21 @@ def test_chat_mode_with_no_chatters_still_rolls(ctrl, clock):
     assert end["result"] in ctrl.engine.active
 
 
+def test_kill_turns_chaos_off_until_start(ctrl, clock):
+    ctrl.command("effect/no_minimap")
+    ctrl.command("kill")
+    state = ctrl.step()
+    assert state["run_state"] == "killed" and state["active"] == [] and state["timer_remaining"] is None
+    ctrl.command("spin")                                 # nothing rolls while killed
+    clock.advance(5)
+    assert ctrl.step()["active"] == []
+    ctrl.command("pause")                                # pause does nothing while killed
+    assert ctrl.step()["run_state"] == "killed"
+    ctrl.command("start")
+    state = ctrl.step()
+    assert state["run_state"] == "running" and state["timer_remaining"] is not None
+
+
 def test_kill_cancels_an_open_vote(ctrl, clock):
     ctrl.command("mode")
     ctrl.command("spin")
@@ -755,6 +770,7 @@ def test_rolled_effects_and_votes_are_posted(ctrl, clock):
     ctrl.step()
     assert len(posted) == 1
     ctrl.command("kill")                                 # free the two slots so a vote can open
+    ctrl.command("start")                                # a kill turns chaos off until Start
     ctrl.command("mode")
     clock.advance(1)
     ctrl.command("spin")
@@ -833,14 +849,14 @@ def test_keys_are_never_blocked_while_tabbed_out(ctrl, clock):
 
 # ---- session controls + live settings ---------------------------------------------------------
 
-def test_app_opens_ready_and_nothing_rolls_until_start(profile, clock):
+def test_app_opens_killed_and_nothing_rolls_until_start(profile, clock):
     eng = Engine(profile, clock=clock, rng=random.Random(5))
     eng.events = []
     eng.add_listener(eng.events.append)
     filt = InputFilter(profile.hotkeys, lambda n: None)
     c = Controller(eng, RandomTimer(eng, 90, 240), Wheel(eng, 4), filt,
                    lambda: "worldofwarships64.exe", {}, (1920, 1080))
-    assert c.step()["run_state"] == "stopped"
+    assert c.step()["run_state"] == "killed"                # off and hidden until Start
     c.command("spin")
     clock.advance(300)
     state = c.step()

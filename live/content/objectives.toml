@@ -1,0 +1,324 @@
+# Objectives for the modes (bingo squares, Gauntlet stages, Chat vs Me targets).
+# Seeded from Jack's paper bingo cards (docs/build/seed/objectives.md, 8 Dec 2026). Edit freely: the app
+# checks this file when it starts and refuses to load a broken one (the error says which entry and why).
+#
+# Fields
+#   id            unique, lower_snake_case
+#   name          short, sentence case. "{damage}" is replaced with the pool's damage figure (e.g. "30k")
+#   note          optional, very short, dry. A string, or a table per pool: { bb = "good luck finding one" }
+#   difficulty    tier per pool: easy / medium / hard / very_hard / good_luck (points live in the mode
+#                 files; bingo's defaults are 1 / 2 / 3 / 5 / 8).
+#                 Pools: dd, ca, bb (class cards) and random (Random Ship Bingo). A missing pool = not in it
+#   class_lock    optional (dd / ca / bb / cv / ss): only applies on random-ship cards, where the square
+#                 only counts while you're in that class. Ignored on class cards
+#   damage        optional, damage figure per pool (only for "{damage}" names)
+#   category      combat / objective / survival / achievement / spotting / silly
+#   verification  manual | achievement:<NAME> | ribbon:<name> | stat:<field>>=<n>   (for suggestions later)
+#   modes         which modes may use it (default: all)
+#   centre        true for the free centre square (exactly one)
+#
+# The achievement:/ribbon: codes are placeholders, not yet checked against the Wargaming API; they only
+# matter once the app starts suggesting ticks (later). Achievement wording comes from a fan-wiki summary; check each one's current in-game requirement before
+# relying on it (they change between patches).
+
+[[objective]]
+id = "survive"
+name = "Survive a battle"
+category = "survival"
+verification = "manual"
+difficulty = { dd = "easy", ca = "easy", bb = "easy", random = "easy" }
+centre = true
+
+[[objective]]
+id = "sink_ship"
+name = "Sink a ship"
+category = "combat"
+verification = "ribbon:destroyed"
+difficulty = { dd = "easy", ca = "easy", bb = "easy", random = "easy" }
+
+[[objective]]
+id = "sink_2"
+name = "Sink 2 ships"
+category = "combat"
+verification = "stat:frags>=2"
+difficulty = { dd = "medium", ca = "medium", bb = "medium", random = "medium" }
+
+[[objective]]
+id = "sink_3"
+name = "Sink 3 ships"
+category = "combat"
+verification = "stat:frags>=3"
+difficulty = { dd = "hard", ca = "hard", bb = "hard", random = "hard" }
+
+[[objective]]
+id = "win"
+name = "Win a battle"
+category = "objective"
+verification = "manual"
+difficulty = { dd = "easy", ca = "easy", bb = "easy", random = "easy" }
+
+[[objective]]
+id = "capture_point"
+name = "Capture a point"
+note = "or assist"
+category = "objective"
+verification = "ribbon:captured"
+difficulty = { dd = "easy", ca = "easy", bb = "easy", random = "easy" }
+
+[[objective]]
+id = "capture_2"
+name = "Capture 2 points"
+category = "objective"
+verification = "manual"
+difficulty = { dd = "medium", random = "medium" }
+class_lock = "dd"
+
+[[objective]]
+id = "damage_low"
+name = "Deal {damage} damage"
+category = "combat"
+verification = "manual"
+difficulty = { dd = "easy", ca = "easy", bb = "easy", random = "easy" }
+damage = { dd = 30000, ca = 40000, bb = 60000, random = 50000 }
+
+[[objective]]
+id = "damage_high"
+name = "Deal {damage} damage"
+category = "combat"
+verification = "manual"
+difficulty = { dd = "medium", ca = "medium", bb = "medium", random = "medium" }
+damage = { dd = 60000, ca = 80000, bb = 120000, random = 100000 }
+
+[[objective]]
+id = "hit_5_torpedoes"
+name = "Hit 5 torpedoes"
+category = "combat"
+verification = "ribbon:torpedo_hit"
+difficulty = { dd = "easy", random = "easy" }
+class_lock = "dd"
+
+[[objective]]
+id = "hit_3_torpedoes"
+name = "Hit 3 torpedoes"
+note = "if you have them"
+category = "combat"
+verification = "ribbon:torpedo_hit"
+difficulty = { ca = "medium" }
+
+[[objective]]
+id = "torpedo_kill"
+name = "Torpedo kill"
+note = { dd = "finish one with torps", random = "with torps" }
+category = "combat"
+verification = "manual"
+difficulty = { dd = "medium", random = "hard" }
+class_lock = "dd"
+
+[[objective]]
+id = "spot_3"
+name = "Spot 3 ships"
+note = "spotted ribbons"
+category = "spotting"
+verification = "ribbon:spotted"
+difficulty = { dd = "easy", ca = "easy", random = "easy" }
+
+[[objective]]
+id = "spot_6"
+name = "Spot 6 ships"
+category = "spotting"
+verification = "ribbon:spotted"
+difficulty = { dd = "medium" }
+
+[[objective]]
+id = "fires_3"
+name = "Set 3 fires"
+category = "combat"
+verification = "ribbon:set_on_fire"
+difficulty = { dd = "easy", bb = "easy", random = "easy" }
+
+[[objective]]
+id = "fires_5"
+name = "Set 5 fires"
+category = "combat"
+verification = "ribbon:set_on_fire"
+difficulty = { ca = "easy" }
+
+[[objective]]
+id = "planes_5"
+name = "Shoot down 5 planes"
+category = "combat"
+verification = "ribbon:aircraft_shot_down"
+difficulty = { ca = "easy" }
+
+[[objective]]
+id = "planes_10"
+name = "Shoot down 10 planes"
+category = "combat"
+verification = "ribbon:aircraft_shot_down"
+difficulty = { random = "medium" }
+class_lock = "ca"
+
+[[objective]]
+id = "citadels_3"
+name = "Get 3 citadels"
+category = "combat"
+verification = "ribbon:citadel"
+difficulty = { ca = "medium", bb = "easy", random = "medium" }
+class_lock = "bb"
+
+[[objective]]
+id = "citadels_10"
+name = "10 citadels"
+category = "combat"
+verification = "ribbon:citadel"
+difficulty = { bb = "medium" }
+
+[[objective]]
+id = "citadel_bb"
+name = "Citadel a battleship"
+category = "combat"
+verification = "manual"
+difficulty = { ca = "hard" }
+
+[[objective]]
+id = "mb_hits_100"
+name = "100 main battery hits"
+category = "combat"
+verification = "ribbon:main_caliber"
+difficulty = { ca = "medium" }
+
+[[objective]]
+id = "tank_500k"
+name = "Tank 500k"
+note = "potential damage"
+category = "survival"
+verification = "manual"
+difficulty = { bb = "easy" }
+
+[[objective]]
+id = "sink_dd"
+name = "Sink a destroyer"
+note = { bb = "good luck finding one" }
+category = "combat"
+verification = "manual"
+difficulty = { dd = "medium", ca = "medium", bb = "hard", random = "medium" }
+
+[[objective]]
+id = "sink_ca"
+name = "Sink a cruiser"
+category = "combat"
+verification = "manual"
+difficulty = { bb = "medium" }
+
+[[objective]]
+id = "sink_bb"
+name = "Sink a battleship"
+category = "combat"
+verification = "manual"
+difficulty = { dd = "hard" }
+
+[[objective]]
+id = "top_of_team"
+name = "Top of your team"
+note = "#1 on XP"
+category = "objective"
+verification = "manual"
+difficulty = { dd = "medium", ca = "medium", bb = "medium", random = "medium" }
+
+[[objective]]
+id = "first_blood"
+name = "First Blood"
+note = "first kill of the match"
+category = "achievement"
+verification = "achievement:FIRST_BLOOD"
+difficulty = { dd = "medium", ca = "medium", bb = "medium", random = "medium" }
+
+[[objective]]
+id = "devastating_strike"
+name = "Devastating Strike"
+note = "one-salvo kill"
+category = "achievement"
+verification = "achievement:ONE_SALVO_KILL"
+difficulty = { dd = "hard", ca = "hard", bb = "medium", random = "hard" }
+
+[[objective]]
+id = "double_strike"
+name = "Double Strike"
+note = "2 kills in 10 s"
+category = "achievement"
+verification = "achievement:DOUBLE_KILL"
+difficulty = { dd = "hard", ca = "hard", bb = "hard", random = "hard" }
+
+[[objective]]
+id = "arsonist"
+name = "Arsonist"
+note = { dd = "burn one down", ca = "burn one down", random = "fire kill" }
+category = "achievement"
+verification = "achievement:ARSONIST"
+difficulty = { dd = "hard", ca = "hard", random = "hard" }
+class_lock = "ca"
+
+[[objective]]
+id = "flesh_wound"
+name = "Flesh Wound"
+note = "kill one after you die"
+category = "achievement"
+verification = "achievement:FLESH_WOUND"
+difficulty = { dd = "hard" }
+
+[[objective]]
+id = "dreadnought"
+name = "Dreadnought"
+note = "tank it, live"
+category = "achievement"
+verification = "achievement:DREADNOUGHT"
+difficulty = { ca = "hard", bb = "hard", random = "hard" }
+class_lock = "bb"
+
+[[objective]]
+id = "fireproof"
+name = "Fireproof"
+note = "burn 40% HP, live"
+category = "achievement"
+verification = "achievement:FIREPROOF"
+difficulty = { bb = "medium" }
+
+[[objective]]
+id = "unsinkable"
+name = "Unsinkable"
+note = "flood 40% HP, live"
+category = "achievement"
+verification = "achievement:UNSINKABLE"
+difficulty = { bb = "hard" }
+
+[[objective]]
+id = "close_quarters"
+name = "Close Quarters Expert"
+note = "secondaries finish it"
+category = "achievement"
+verification = "achievement:CLOSE_QUARTERS"
+difficulty = { bb = "hard" }
+
+[[objective]]
+id = "high_caliber"
+name = "High Caliber"
+note = "30% of enemy HP"
+category = "achievement"
+verification = "achievement:HIGH_CALIBER"
+difficulty = { dd = "very_hard", ca = "very_hard", bb = "very_hard", random = "very_hard" }
+
+[[objective]]
+id = "confederate"
+name = "Confederate"
+note = "damage 6 ships"
+category = "achievement"
+verification = "achievement:CONFEDERATE"
+difficulty = { dd = "very_hard", ca = "very_hard", bb = "very_hard", random = "very_hard" }
+
+[[objective]]
+id = "kraken"
+name = "Kraken Unleashed"
+note = "5 kills. sure."
+category = "achievement"
+verification = "achievement:WARRIOR"
+difficulty = { dd = "good_luck", ca = "good_luck", bb = "good_luck", random = "good_luck" }

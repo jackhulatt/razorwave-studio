@@ -5,7 +5,7 @@
 # count:      how many ships the ranked pools keep (worst, comfort, least_played)
 # weighting:  uniform | worse | fewer_battles | older
 # no_repeat:  skip ships that already came up this session
-# joke:       line on the ship card; challenge: line on the corner banner (optional)
+# challenge:  line on the corner banner (optional). No joke lines on the card (Jack, 9 Dec 2026)
 # [x.filters] classes = ["Destroyer", ...]  (Destroyer, Cruiser, Battleship, AirCarrier, Submarine)
 #             nations = ["usa", ...]  kinds = ["tech tree", "premium", "special"]
 #             tier_min / tier_max (1-11), min_battles / max_battles
@@ -13,47 +13,39 @@
 [any]
 label = "ANY SHIP"
 pool = "all"
-joke = "the port has spoken."
 
 [worst]
 label = "WORST SHIPS"
 pool = "worst"
 count = 15
-joke = "from the worst ships pool. good luck."
 
 [comfort]
 label = "COMFORT SHIPS"
 pool = "comfort"
 count = 10
-joke = "a comfort pick. no excuses now."
 
 [least_played]
 label = "LEAST PLAYED"
 pool = "least_played"
 count = 20
 weighting = "fewer_battles"
-joke = "do i even know how this one works?"
 
 [dusty]
 label = "DUSTY SHIPS"
 pool = "stale"
 weighting = "older"
-joke = "not touched in six months. blow the dust off."
 
 [never_won]
 label = "NEVER WON IN"
 pool = "never_won"
-joke = "zero wins. tonight's the night. probably."
 
 [recent]
 label = "RECENTLY PLAYED"
 pool = "recent"
-joke = "back for more."
 
 [tier_x]
 label = "TIER X ONLY"
 pool = "all"
-joke = "big ships. big mistakes."
 [tier_x.filters]
 tier_min = 10
 tier_max = 10

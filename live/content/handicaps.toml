@@ -1,0 +1,193 @@
+# The handicap deck: the 19 chaos effects (enforced on the PC) plus honour cards (shown on screen; Jack
+# follows them). Checked when the app starts.
+#
+# Fields
+#   id            unique, lower_snake_case
+#   name          short; chaos cards default to the effect's name in chaos/profiles/wows.toml
+#   description   one dry line; chaos cards default to the effect's description
+#   difficulty    1 mild, 2 annoying, 3 nasty
+#   duration      seconds, or "battle" (this battle), or "until_death"; chaos cards default to the effect's
+#   enforcement   "chaos:<effect_id>" (PC-enforced), "honour" (on screen, Jack follows it) or "hybrid"
+#                 (honour rule + a chaos effect: give `effect`)
+#   team_safe     REQUIRED and must be true: nothing that makes Jack abandon his team
+#   classes       optional list (dd / ca / bb / cv / ss); default: every class
+#   excludes      optional list of card ids it can't be combined with
+
+# --- PC-enforced (chaos engine) ------------------------------------------------------------------
+[[handicap]]
+id = "no_brakes"
+enforcement = "chaos:no_brakes"
+difficulty = 2
+team_safe = true
+
+[[handicap]]
+id = "cruise_control"
+enforcement = "chaos:cruise_control"
+difficulty = 1
+team_safe = true
+
+[[handicap]]
+id = "right_turns_only"
+enforcement = "chaos:right_turns_only"
+difficulty = 2
+team_safe = true
+excludes = ["left_turns_only"]
+
+[[handicap]]
+id = "left_turns_only"
+enforcement = "chaos:left_turns_only"
+difficulty = 2
+team_safe = true
+excludes = ["right_turns_only"]
+
+[[handicap]]
+id = "no_zoom"
+enforcement = "chaos:no_zoom"
+difficulty = 2
+team_safe = true
+
+[[handicap]]
+id = "ammo_lock"
+enforcement = "chaos:ammo_lock"
+difficulty = 1
+team_safe = true
+
+[[handicap]]
+id = "no_torpedoes"
+enforcement = "chaos:no_torpedoes"
+difficulty = 1
+team_safe = true
+classes = ["dd", "ca"]
+
+[[handicap]]
+id = "no_target_lock"
+enforcement = "chaos:no_target_lock"
+difficulty = 2
+team_safe = true
+
+[[handicap]]
+id = "no_free_cam"
+enforcement = "chaos:no_free_cam"
+difficulty = 1
+team_safe = true
+
+[[handicap]]
+id = "hold_fire"
+enforcement = "chaos:hold_fire"
+difficulty = 2
+team_safe = true
+
+[[handicap]]
+id = "no_consumables"
+enforcement = "chaos:no_consumables"
+difficulty = 3
+team_safe = true
+
+[[handicap]]
+id = "no_minimap"
+enforcement = "chaos:no_minimap"
+difficulty = 2
+team_safe = true
+
+[[handicap]]
+id = "no_crosshair"
+enforcement = "chaos:no_crosshair"
+difficulty = 3
+team_safe = true
+
+[[handicap]]
+id = "tunnel_vision"
+enforcement = "chaos:tunnel_vision"
+difficulty = 2
+team_safe = true
+
+[[handicap]]
+id = "letterbox"
+enforcement = "chaos:letterbox"
+difficulty = 1
+team_safe = true
+
+[[handicap]]
+id = "half_blind"
+enforcement = "chaos:half_blind"
+difficulty = 2
+team_safe = true
+
+[[handicap]]
+id = "no_scoreboard"
+enforcement = "chaos:no_scoreboard"
+difficulty = 1
+team_safe = true
+
+[[handicap]]
+id = "no_hud"
+enforcement = "chaos:no_hud"
+difficulty = 2
+team_safe = true
+
+[[handicap]]
+id = "blackouts"
+enforcement = "chaos:blackouts"
+difficulty = 2
+team_safe = true
+
+# --- honour cards ----------------------------------------------------------------------------------
+[[handicap]]
+id = "no_he"
+name = "No HE"
+description = "Armour-piercing only. The shell switch is locked to keep you honest."
+difficulty = 2
+duration = "battle"
+enforcement = "hybrid"
+effect = "ammo_lock"
+team_safe = true
+classes = ["dd", "ca", "bb"]
+
+[[handicap]]
+id = "no_repair_party"
+name = "No repair party"
+description = "The heal stays in the box this battle."
+difficulty = 3
+duration = "battle"
+enforcement = "honour"
+team_safe = true
+classes = ["ca", "bb"]
+
+[[handicap]]
+id = "torpedo_next_battleship"
+name = "Torpedo the next battleship"
+description = "The next battleship you see gets a full spread. Even if it's a bad idea."
+difficulty = 2
+duration = "battle"
+enforcement = "honour"
+team_safe = true
+classes = ["dd", "ca"]
+
+[[handicap]]
+id = "stay_close"
+name = "Stay within 5 km of a teammate"
+description = "No solo flanks. Someone friendly within 5 km at all times."
+difficulty = 2
+duration = "battle"
+enforcement = "honour"
+team_safe = true
+
+[[handicap]]
+id = "swap_ammo"
+name = "Change ammo after every salvo"
+description = "HE, then AP, then HE. Every salvo."
+difficulty = 2
+duration = "battle"
+enforcement = "honour"
+team_safe = true
+classes = ["ca", "bb"]
+excludes = ["no_he", "ammo_lock"]
+
+[[handicap]]
+id = "prioritise_ship"
+name = "Prioritise this ship"
+description = "Chat names a target. Shoot it whenever it's in range."
+difficulty = 1
+duration = "until_death"
+enforcement = "honour"
+team_safe = true

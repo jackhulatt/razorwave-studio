@@ -24,7 +24,7 @@
   button.small { padding: 6px 10px; font-size: 14px; }
   #state { font: 22px "Anton", Impact, sans-serif; letter-spacing: .08em; padding: 6px 14px; border: 2px solid #000;
     box-shadow: 4px 4px 0 #000; min-width: 130px; text-align: center; }
-  #state.running { background: #1f8f5a; } #state.paused { background: #ffd23f; color: #000; } #state.stopped { background: #4a4d7a; }
+  #state.running { background: #1f8f5a; } #state.paused { background: #ffd23f; color: #000; } #state.stopped { background: #4a4d7a; } #state.killed { background: #b3263a; }
   #banner { display: none; background: #ffd23f; color: #000; font: 16px "Anton", Impact, sans-serif; letter-spacing: .05em;
     padding: 8px 12px; border: 2px solid #000; margin-bottom: 12px; }
   #msg { min-height: 20px; margin: 10px 0 0; font: 13px Consolas, monospace; color: #ffb347; }
@@ -253,7 +253,7 @@ es.addEventListener("state", e => {
   showSound(st.settings);
 
   const rs = st.run_state || "running";
-  $("state").textContent = { running: "RUNNING", paused: "PAUSED", stopped: "READY" }[rs];
+  $("state").textContent = { running: "RUNNING", paused: "PAUSED", stopped: "READY", killed: "KILLED" }[rs];
   $("state").className = rs;
   $("startBtn").textContent = rs === "paused" ? "RESUME" : "START";
   $("startBtn").disabled = rs === "running";
