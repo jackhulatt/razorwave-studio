@@ -27,6 +27,34 @@ CREATE TABLE IF NOT EXISTS bulk_rows(
 );
 """
 
+# Count original labels, not normalised ones, when measuring disclosure.
+# A delivered header-only file covers a day but supplies no metric values.
+COMPARISON = """
+WITH weeks AS (
+    SELECT first_day,last_day FROM search_windows
+    WHERE origin='analytics' AND scope='' AND last_day=first_day+6
+), files AS (
+    SELECT last_day,count(*) FILTER(kind='channel_traffic_source_a3') AS traffic_days,
+           count(*) FILTER(kind='channel_reach_combined_a1') AS reach_days
+    FROM weeks LEFT JOIN bulk_files ON day BETWEEN first_day AND last_day GROUP BY last_day
+), ranked AS (
+    SELECT last_day,count(DISTINCT term) AS ranked_terms,
+           sum(views) FILTER(term IS NOT NULL) AS ranked_disclosed,
+           sum(views) FILTER(term IS NULL) AS ranked_total
+    FROM search_rows WHERE origin='analytics' AND scope='' AND source='YT_SEARCH'
+    GROUP BY last_day
+), daily AS (
+    SELECT last_day,count(DISTINCT detail) AS bulk_terms,
+           sum(views) FILTER(detail IS NOT NULL) AS bulk_disclosed,sum(views) AS bulk_total
+    FROM weeks JOIN bulk_rows ON day BETWEEN first_day AND last_day
+    WHERE kind='channel_traffic_source_a3' AND source='YT_SEARCH' GROUP BY last_day
+)
+SELECT files.last_day,traffic_days,reach_days,ranked_terms,ranked_disclosed,ranked_total,
+       bulk_terms,bulk_disclosed,bulk_total
+FROM files LEFT JOIN ranked USING(last_day)
+LEFT JOIN daily ON daily.last_day=files.last_day AND traffic_days=7
+"""
+
 
 def pages(method, field, **params):
     while True:
@@ -60,7 +88,9 @@ def ingest(con, kind, report, payload):
         if datetime.strptime(row["date"].replace("-", ""), "%Y%m%d").date() != day:
             raise ValueError("Wrong bulk period")
         code = row["traffic_source_type"]
-        detail = row["traffic_source_detail"] or None
+        detail = row["traffic_source_detail"]
+        if not detail or not detail.strip():
+            detail = None
         records.append(
             [
                 kind,
@@ -94,18 +124,21 @@ def ingest(con, kind, report, payload):
 def sync(con, settings):
     api = build("youtubereporting", "v1", credentials=load_credentials(settings))
     latest = {}
+    found = set()
     for job in pages(api.jobs().list, "jobs"):
         kind = job["reportTypeId"]
         if kind not in (TRAFFIC, REACH):
             continue
+        found.add(kind)
         for report in pages(api.jobs().reports().list, "reports", jobId=job["id"]):
             key = kind, report_day(report)
             if key not in latest or datetime.fromisoformat(report["createTime"]) > datetime.fromisoformat(
                 latest[key]["createTime"]
             ):
                 latest[key] = report
-    if not latest:
-        raise RuntimeError("No supported Reporting files available")
+    if not found:
+        raise RuntimeError("No supported Reporting jobs found")
+    imported = dict.fromkeys(found, 0)
     for (kind, day), report in sorted(latest.items()):
         old = con.execute("SELECT created FROM bulk_files WHERE kind=? AND day=?", [kind, day]).fetchone()
         if old and old[0] >= datetime.fromisoformat(report["createTime"]):
@@ -116,3 +149,15 @@ def sync(con, settings):
             raise ValueError("Unexpected Reporting media path")
         payload = api.media().download_media(resourceName=url.path[len(prefix) :]).execute(num_retries=4)
         ingest(con, kind, report, payload)
+        imported[kind] += 1
+    messages = []
+    for kind in (TRAFFIC, REACH):
+        days = [day for report_type, day in latest if report_type == kind]
+        if kind not in found:
+            status = "no job"
+        elif not days:
+            status = "awaiting files"
+        else:
+            status = f"{len(days)} available days through {max(days)}, {imported[kind]} imported"
+        messages.append(f"{kind} {status}")
+    return " | ".join(messages)

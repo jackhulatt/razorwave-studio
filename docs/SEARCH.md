@@ -37,8 +37,9 @@ and prefer the newest creation for a period. Empty files can be valid. Analytics
 early at the last available common metric date. Check project quotas for each API in
 Google Cloud before increasing concurrency. No universal per-channel allowance assumed.
 The existing youtube.readonly and yt-analytics.readonly OAuth scopes suffice for reads.
-Reporting returned SERVICE_DISABLED here. Neither service activation nor creation of a
-remote job is implicit in daily collection.
+The initial SERVICE_DISABLED response was resolved on 14 December 2026. The two channel
+jobs are active. Neither service activation nor creation of a remote job is implicit
+in daily collection.
 
 ## Running locally
 
@@ -61,8 +62,8 @@ days and reserves roughly half the budget for older gaps back to first publicati
 Backfill can take months on large catalogues. Adjust the manual budget within project quota.
 Check pipeline_runs for search and bulk errors. Scheduled weekly Markdown is refreshed
 daily at `$RW_DATA_DIR/reports/weekly-YYYY-MM-DD.md` for the latest eligible Sunday.
-The report uses Analytics weeks, daily metrics and the existing reach snapshot, independently
-of Studio search and bulk. If using a server, the database copy excludes Markdown files.
+The report uses Analytics weeks, daily metrics and the existing reach snapshot. Bulk is
+shown separately. If using a server, the database copy excludes Markdown files.
 Run weekly locally on the pulled copy to regenerate them.
 
 The Search tab separates channel and video scopes and only combines aligned weeks or
@@ -100,6 +101,10 @@ channel_reach_combined_a1 jobs for this account. The command only lists and down
 Set RW_BULK=1 to include it in the scheduler once configured. All available pages are
 checked for new revisions. Rows retain raw metrics with country/device splits pooled
 only for additive dashboard totals. Never sum rates. Confirm CTR units before comparison.
-For matched days, compare distinct terms and disclosed views against Analytics and Studio
-separately. No live bulk validation yet. Existing [reach imports](CTR-REFRESH.md) still
+The bulk command reports missing jobs, pending delivery or the latest available date and
+number of imported files per type. Re-run weekly after importing. The Search tab and
+Markdown compare distinct original labels and disclosed views for matching channel weeks.
+Incomplete traffic weeks have blank bulk metrics. Reach files are counted separately.
+Compare Studio only for the same dates and scope. First file validation is pending.
+Existing [reach imports](CTR-REFRESH.md) still
 feed packaging comparisons. Keep exports, reports and experiment results under data/.

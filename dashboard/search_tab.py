@@ -5,6 +5,7 @@ import re
 import pandas as pd
 import streamlit as st
 
+from analytics import bulk
 from analytics.search import INTENTS, PACKAGING, ship_matcher
 
 
@@ -30,6 +31,12 @@ def render(q, videos):
             "Record native outcomes in the experiment log. Traffic changes alone cannot identify a winner."
         )
     windows = q("SELECT * FROM search_windows")
+    with st.expander("Reporting coverage by channel week"):
+        st.caption(
+            "Compare original terms over the same seven days. Bulk figures stay blank until all "
+            "seven traffic files arrive. These sources overlap. Never add their totals."
+        )
+        st.dataframe(q(bulk.COMPARISON + " ORDER BY 1 DESC"), hide_index=True)
     origins = sorted(windows.origin.unique())
     if q("SELECT count(*) AS n FROM bulk_files WHERE kind='channel_traffic_source_a3'").iloc[0, 0]:
         origins.append("bulk")

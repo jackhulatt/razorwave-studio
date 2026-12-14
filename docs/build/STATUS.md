@@ -5,9 +5,12 @@
 Separate branch `codex/analytics-search` from main with analytics upkeep from dafb953.
 [Plan, capability matrix and usage](../SEARCH.md). Added weekly Analytics collection,
 optional Reporting and Studio imports, Search tab, experiment journal and local reports.
-Validated Analytics and Studio in an isolated copy. Reporting disabled in Google Cloud,
-VPS alias unavailable. Pending live bulk comparison and Windows review before any rollout.
-No deployment, stream changes or YouTube edits.
+Validated Analytics and Studio in an isolated copy. Jack enabled Reporting. Verified
+the channel and created the approved daily traffic and combined reach jobs on 14 December.
+Both jobs are awaiting first delivery. Search and weekly Markdown now compare matching
+channel weeks once seven traffic files arrive. Next, import into the isolated copy and
+validate actual CSVs, CTR units and query coverage. VPS alias unavailable. Windows review
+and explicit deployment approval still pending. No stream or published content changes.
 
 Update this at the end of every working session: date, milestone, what's done, what's left, decisions made (also copy decisions into `10-open-questions.md`), anything Jack needs to do.
 

@@ -97,6 +97,15 @@ def weekly(con, folder, end):
     )
     section("Recent job status", "SELECT run_at,mode,status FROM pipeline_runs ORDER BY run_at DESC LIMIT 6")
     section(
+        "Reporting versus ranked search · channel",
+        bulk.COMPARISON + " WHERE files.last_day BETWEEN ? AND ? ORDER BY 1",
+        [previous, end],
+    )
+    lines.append(
+        "\nBulk search figures require seven daily traffic files. A dash means unavailable. "
+        "The two sources overlap. Compare disclosed views against each source's own total."
+    )
+    section(
         "Search coverage · channel, ranked Analytics weeks",
         """
         SELECT w.last_day, count(r.term) AS terms, sum(r.views) FILTER (r.term IS NOT NULL) AS disclosed,
@@ -197,8 +206,10 @@ def scheduled(settings):
             tasks["bulk"] = lambda: bulk.sync(con, settings)
         for name, task in tasks.items():
             try:
-                task()
-                log_run(con, name, "ok")
+                detail = task() or ""
+                log_run(con, name, "ok", detail)
+                if detail:
+                    logging.info("%s", detail)
             except (Exception, SystemExit) as exc:
                 logging.warning("%s failed (%s)", name, type(exc).__name__)
                 log_run(con, name, "error", type(exc).__name__)
@@ -227,7 +238,7 @@ def main():
                 parser.error("Budget must be positive")
             search.refresh(con, build_clients(settings)[1], today, args.budget)
         elif args.action == "bulk":
-            bulk.sync(con, settings)
+            print(bulk.sync(con, settings))
         elif args.action == "weekly":
             print(weekly(con, settings.data_dir / "reports", search.sunday(today - timedelta(days=3))))
         elif args.action == "experiments":

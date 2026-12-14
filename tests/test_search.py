@@ -51,6 +51,51 @@ def test_reporting_pages():
     method.assert_called_with(jobId="a", pageToken="next")
 
 
+def test_waiting_for_first_delivery(con, monkeypatch):
+    from unittest.mock import Mock
+
+    api = Mock()
+    monkeypatch.setattr(bulk, "build", lambda *a, **kw: api)
+    monkeypatch.setattr(bulk, "load_credentials", lambda s: None)
+    jobs = api.jobs()
+    jobs.list().execute.return_value = {"jobs": [{"id": "one", "reportTypeId": bulk.TRAFFIC}]}
+    jobs.reports().list().execute.return_value = {}
+    result = bulk.sync(con, None)
+    assert f"{bulk.TRAFFIC} awaiting files" in result
+    assert f"{bulk.REACH} no job" in result
+    jobs.create.assert_not_called()
+    jobs.list().execute.return_value = {}
+    with pytest.raises(RuntimeError, match="No supported"):
+        bulk.sync(con, None)
+
+
+def test_compare_only_matching_complete_weeks(con):
+    for scope in ("", "video"):
+        search.save(
+            con,
+            ("analytics", scope, START, END),
+            "test",
+            [
+                ("YT_SEARCH", None, 20, 5, None, None, None, None, None),
+                ("YT_SEARCH", "A", 4, 1, None, None, None, None, None),
+            ],
+        )
+    con.execute(
+        """INSERT INTO bulk_files SELECT ?,?::DATE+i::INT,'file',now()
+        FROM range(6) t(i)""",
+        [bulk.TRAFFIC, START],
+    )
+    con.execute(
+        """INSERT INTO bulk_rows(kind,day,source,detail,views) VALUES
+        (?,?,'YT_SEARCH','A',4),(?,?,'YT_SEARCH','A',2),(?,?,'YT_SEARCH',NULL,10),
+        (?,?,'YT_RELATED','A',30)""",
+        [bulk.TRAFFIC, START] * 4,
+    )
+    assert con.execute(bulk.COMPARISON).fetchone() == (END, 6, 0, 1, 4, 20, None, None, None)
+    con.execute("INSERT INTO bulk_files VALUES (?,?,'last',now())", [bulk.TRAFFIC, END])
+    assert con.execute(bulk.COMPARISON).fetchone() == (END, 7, 0, 1, 4, 20, 1, 6, 16)
+
+
 def test_rank_replacement_scope_and_empty(con, monkeypatch):
     calls = []
     terms = [["Éxample!", 4, 1]]
