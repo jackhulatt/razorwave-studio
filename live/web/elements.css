@@ -95,8 +95,14 @@ iframe.crop[hidden] { display: none; }
 .topic .results { flex: 1 0 auto; }
 .topic .results.fresh > * { animation: handle-in 0.6s ease-out; }
 /* three boxes, the middle one wider (Jack, 11 Dec 2026); the text size is chosen so the sides never get cut */
-.topic.thirds > div { flex: 1 1 0; min-width: 0; }
-.topic.thirds > .results { flex-grow: 1.4; }
+.topic.thirds { display: grid; grid-template-columns: 1fr 1.4fr 1fr; grid-template-rows: minmax(0, 1fr); }
+.topic.thirds > div > * { flex-shrink: 0; }
+.topic.thirds .big, .topic.thirds .hd, .topic.thirds .hd span { overflow: visible; }
+.topic.thirds .where { --u: var(--topic-unit); }
+.topic.thirds .results { --u: var(--stats-unit); }
+.topic.thirds .stat { --u: var(--handle-unit); }
+.topic.thirds .where .big { white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
+.topic.thirds .c-best small { display: block; margin: .2em 0 0; }
 .boxes { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 8); margin-top: calc(var(--u) * 12); }
 .boxes span { width: calc(var(--u) * 54); height: calc(var(--u) * 54); box-sizing: border-box; border: var(--rule) solid var(--ink);
   display: grid; place-items: center; font: 900 calc(var(--u) * 26)/1 var(--sans); }

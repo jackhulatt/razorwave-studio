@@ -33,12 +33,14 @@ const Widget = (() => {
   function inBattle(live) {
     const c = live.current, sh = c.ship || {}, s = live.summary || {};
     const limit = live.battle_limit;
-    const kicker = [live.mode !== "freeplay" && live.mode_name ? live.mode_name : "",
-      `Battle ${c.n}${limit ? ` of ${limit}` : ""}`, c.battle_type || "", c.map || ""].filter(Boolean).join(" · ");
+    const mode = live.mode !== "freeplay" ? live.mode_name : "";
+    const counter = `Battle ${c.n}${limit ? ` of ${limit}` : ""}`;
+    const details = [c.battle_type, c.map].filter(Boolean).join(" · ");
+    const kicker = [mode, counter, details].filter(Boolean).join(" · ");
     const tier = sh.tier_roman ? `Tier ${sh.tier_roman}` : "";
     const sub = [[tier, CLASS[sh.class_short] || ""].filter(Boolean).join(" "), sh.nation_label || ""].filter(Boolean).join(" · ");
     const score = s.battles ? `${s.wins}–${s.losses}${s.draws ? `–${s.draws}` : ""}` : "";
-    return `<div class="w-kicker">${esc(kicker)}</div>
+    return `<div class="w-kicker" data-short="${esc(details)}" data-map="${esc(c.map)}">${esc(kicker)}</div>
       <div class="w-ship">${esc(sh.name || "In battle")}</div>
       ${sub ? `<div class="w-sub">${esc(sub)}</div>` : ""}
       <div class="w-foot"><span class="w-label">Tonight</span><div class="w-boxes">${boxes(live)}</div>
@@ -66,6 +68,20 @@ const Widget = (() => {
     const battle = live.current && live.phase === "battle";
     el.className = `widget hud-${hud === "flat" ? "flat" : "synthwave"}${battle ? " w-battle" : ""}`;
     el.innerHTML = draw(live);
+    if (battle) {
+      const title = el.querySelector(".w-kicker");
+      const wide = node => node.scrollWidth > node.clientWidth;
+      if (wide(title) && title.dataset.short) title.textContent = title.dataset.short;
+      if (wide(title)) title.style.letterSpacing = "normal";
+      if (wide(title) && title.dataset.map) title.textContent = title.dataset.map;
+      for (const node of el.querySelectorAll(".w-kicker, .w-ship, .w-sub")) {
+        if (!wide(node)) continue;
+        const px = parseFloat(getComputedStyle(node).fontSize);
+        let size = Math.floor(px * node.clientWidth / node.scrollWidth);
+        // Font hinting can change the measured width by a few pixels at the new size.
+        do { node.style.fontSize = size-- + "px"; } while (size > 0 && wide(node));
+      }
+    }
   }
 
   // Call before redrawing: a result that just arrived stamps in.

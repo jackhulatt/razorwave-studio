@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 import struct
+from functools import lru_cache
 from pathlib import Path
 
 REPLAY_MAGIC = 0x11343212
@@ -36,7 +37,7 @@ def read_arena_info(path: Path) -> dict:
         raise HeaderError(f"couldn't read {path.name}: {exc.strerror or exc}") from None
     if len(raw) > MAX_HEADER:
         raise HeaderError(f"{path.name} is too big to be a battle header")
-    return clean(_json(raw, path.name))
+    return clean(_json(raw, path.name), path)
 
 
 def read_replay_header(path: Path) -> dict:
@@ -56,7 +57,7 @@ def read_replay_header(path: Path) -> dict:
         raise HeaderError(f"couldn't read {path.name}: {exc.strerror or exc}") from None
     if len(raw) < size:
         raise HeaderError(f"{path.name} is cut short")
-    return clean(_json(raw, path.name))
+    return clean(_json(raw, path.name), path)
 
 
 def _json(raw: bytes, name: str) -> dict:
@@ -69,7 +70,7 @@ def _json(raw: bytes, name: str) -> dict:
     return data
 
 
-def clean(h: dict) -> dict:
+def clean(h: dict, path: Path | None = None) -> dict:
     """The fields the app keeps. Never names or account ids."""
     vehicles = h.get("vehicles") or []
     me = next((v for v in vehicles if isinstance(v, dict) and v.get("relation") == 0), {})
@@ -80,7 +81,7 @@ def clean(h: dict) -> dict:
         "ship_id": ship_id if isinstance(ship_id, int) else None,
         "ship_name": vehicle_name(vehicle),
         "vehicle": vehicle,
-        "map": map_name(str(h.get("mapDisplayName") or h.get("mapName") or "")),
+        "map": _battle_map(h, path),
         "match_group": group,
         "battle_type": BATTLE_TYPES.get(group, group.replace("_", " ").title() or "Unknown"),
         "game_type": str(h.get("gameType") or ""),
@@ -106,6 +107,60 @@ def vehicle_name(vehicle: str) -> str:
 
 
 SMALL_WORDS = {"to", "of", "the", "de", "and", "in", "on"}
+
+
+def _battle_map(h: dict, path: Path | None) -> str:
+    display = str(h.get("mapDisplayName") or "")
+    internal = str(h.get("mapName") or "")
+    if path:
+        for folder in (path.parent, path.parent.parent):
+            if folder.name.lower() == "replays":
+                names = _english_maps(folder.parent / "bin")
+                for value in (internal, display):
+                    name = names.get(value.rsplit("/", 1)[-1].upper())
+                    if name:
+                        return name
+                break
+    return map_name(display or internal)
+
+
+@lru_cache(maxsize=4)
+def _english_maps(bin_dir: Path) -> dict[str, str]:
+    """Load once per installation at startup or first replay. Patches require a restart."""
+    try:
+        builds = sorted((p for p in bin_dir.iterdir() if p.name.isdecimal()),
+                        key=lambda p: int(p.name), reverse=True)
+    except OSError:
+        return {}
+    for build in builds:
+        try:
+            names = _map_entries((build / "res/texts/en/LC_MESSAGES/global.mo").read_bytes())
+        except (OSError, struct.error, UnicodeError, ValueError):
+            continue
+        if names:
+            return names
+    return {}
+
+
+def _map_entries(data: bytes) -> dict[str, str]:
+    # WoWS omits the charset metadata needed by gettext. Only decode UTF-8 map entries.
+    magic, _, count, keys, values = struct.unpack_from("<5I", data)
+    if magic != 0x950412DE or max(keys, values) + 8 * count > len(data):
+        raise ValueError("Invalid MO tables")
+
+    def entry(offset):
+        length, start = struct.unpack_from("<II", data, offset)
+        if start + length > len(data):
+            raise ValueError("Invalid MO entry")
+        return data[start:start + length]
+
+    names = {}
+    prefix = b"IDS_SPACES/"
+    for i in range(0, count * 8, 8):
+        key = entry(keys + i)
+        if key.startswith(prefix) and not key.endswith(b"_DESCR"):
+            names[key[len(prefix):].decode()] = entry(values + i).decode()
+    return names
 
 
 def map_name(raw: str) -> str:

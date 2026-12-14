@@ -3,6 +3,8 @@
 Ask before the milestone that needs the answer. Record the answer and date here. Proposed defaults in brackets.
 
 ## Stream feedback (Jack, 14 Dec 2026)
+- Agreed order: map names and responsive text first, then in-app customisation and presets. Keep the layout.
+- Later idea: spin a shortlist of ships (suggested four) and let chat vote by number. Use eligible ships from the selector and keep a zero-vote fallback. Decide how to handle small pools, ties and clashes with chaos votes before building.
 - Keep the working port layout. Make it easier to tailor in-app for individual streams. Long topics and map names need to remain readable. Use the game's map names.
 - Tracking worked on Sunday. Leaving early still requires manual result entry.
 

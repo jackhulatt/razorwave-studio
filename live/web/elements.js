@@ -402,36 +402,51 @@ const Elements = (() => {
         const right = (i, cls = "") => handles.length ? handles[i].replace('class="stat handle"', `class="stat handle${cls}"`)
           : `<div class="stat"></div>`;
         const th = Math.min(size.h * 0.75, size.w / 8);
-        const cut = x => x.scrollWidth > x.clientWidth + 1;
-        const squashed = bar => cut(bar) || [...bar.children].some(b => cut(b) || [...b.children].some(c => cut(c) || [...c.children].some(cut)));
-        // one text size for every middle page and both handles, so nothing moves or gets cut when they change
-        const lay = `${left}|${cpages.map(pg => pg.html).join("|")}|${handles.join("")}|${size.w}x${size.h}`;
-        if (!el._fonts && document.fonts) {          // measured again once the fonts have loaded
-          el._fonts = true;
-          document.fonts.addEventListener("loadingdone", () => { el._lay = null; });
-          document.fonts.ready.then(() => { el._lay = null; });
-        }
-        if (el._lay !== lay) {
+        // Measure every rotation at fixed column widths. Keep the smallest fit per column
+        // on the bar itself, since mount clears the root styles on every live update.
+        const lay = JSON.stringify([left, cpages, handles, size, live.settings?.look]);
+        const barHtml = parts => `<div class="pnl topic thirds">${parts.join("")}</div>`;
+        if (el._lay !== lay || !el.querySelector(".topic.thirds")) {
           el._lay = lay;
-          el._f = 0.6;
-          for (let f = 1; f > 0.6 - 1e-9; f -= 0.05) {
-            el.style.setProperty("--th", th * f);
-            const ok = cpages.every(pg => (handles.length ? handles : [0]).every((_, i) => {
-              el.innerHTML = `<div class="pnl topic thirds">${left}${mid(pg)}${right(i)}</div>`;
-              return !squashed(el.querySelector(".topic"));
-            }));
-            if (ok) { el._f = f; break; }
+          el.innerHTML = barHtml([left, mid(centre), right(turn)]);
+          const bar = el.firstElementChild;
+          const fit = (index, property, variants) => {
+            let max = Math.floor(th);
+            for (const html of variants) {
+              bar.children[index].outerHTML = html;
+              const box = bar.children[index];
+              const over = node => node.scrollWidth > node.clientWidth + 1;
+              const fits = n => {
+                bar.style.setProperty(property, n / 180 + "px");
+                return box.scrollHeight <= box.clientHeight && !over(box)
+                  && ![...box.querySelectorAll("div, span")].some(over);
+              };
+              if (fits(max)) continue;
+              let lo = 1, hi = max;
+              while (hi - lo > 1) {
+                const n = Math.floor((lo + hi) / 2);
+                if (fits(n)) lo = n;
+                else hi = n;
+              }
+              max = lo;
+            }
+            bar.style.setProperty(property, max / 180 + "px");
+          };
+          fit(0, "--topic-unit", [left]);
+          fit(1, "--stats-unit", cpages.map(pg => mid(pg)));
+          fit(2, "--handle-unit", handles.length ? handles : [right(0)]);
+          bar.innerHTML = left + mid(centre) + right(turn);
+          if (window.LiveBus?.preview) {
+            const px = parseFloat(getComputedStyle(bar.querySelector(".where .big")).fontSize);
+            LiveBus.deliver("topicFit", "live", px);
           }
-          el._html = null;
+          el._parts = [left, mid(centre), right(turn)];
         }
         // Only the box that changed is swapped; the bar and the other two boxes stay put, so a turn
         // never jolts the whole bar (Jack, 11 Dec 2026)
         const parts = [left, mid(centre), right(turn)];
         const bar = el.querySelector(".topic.thirds");
-        if (el._html === null || !bar || bar.children.length !== 3 || !el._parts) {
-          el.style.setProperty("--th", th * el._f);
-          el.innerHTML = `<div class="pnl topic thirds">${parts.join("")}</div>`;
-        } else {
+        if (bar && el._parts) {
           const anim = [false, fresh !== "", el._turn !== turn && handles.length > 1];
           parts.forEach((html, i) => {
             if (el._parts[i] === html) return;
@@ -568,11 +583,15 @@ const Elements = (() => {
       const k = def.fill ? 1 : innerWidth / def.natural;
       const size = { w: innerWidth / k, h: innerHeight / k };
       root.style.cssText = "";
+      root.hidden = false;
       const shown = def.draw(root, live, sel, size, chat, chaos) !== false;
       root.hidden = !shown;
       if (!def.fill) root.style.transform = `scale(${k})`;
     }
     addEventListener("resize", () => { root._html = null; draw(); });
+    if (name === "topic" || name === "widget") {
+      document.fonts.addEventListener("loadingdone", () => { root._lay = null; draw(); });
+    }
     if (def.tick) setInterval(draw, def.tick);
     LiveBus.on((kind, m, data) => {
       if (kind === "ui") return draw();

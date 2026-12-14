@@ -57,6 +57,12 @@
     <p class="muted" style="font-size:13px">Put game screenshots in <code>data/live/preview/</code>
       (<code>battle_*.png</code>, <code>port_*.png</code>) to see the overlay over your real HUD.</p></div>
 
+  <div class="block" id="trialTopic" hidden>
+    <label class="label" for="topicText">Try a stream topic</label>
+    <input id="topicText" maxlength="60" placeholder="Use current topic" style="width:100%;box-sizing:border-box">
+    <p class="muted" style="font-size:13px;margin:6px 0">Preview only. Change the live topic on the dashboard.</p>
+    <strong id="topicWarning" role="status"></strong>
+  </div>
   <div class="block"><span class="label">Look</span>
     <div class="choice" id="lookStyle"><button data-v="flat">Flat card</button><button data-v="soft">Soft</button></div>
     <span class="label" style="margin-top:10px">Font</span><select id="lookFont"></select>
@@ -136,7 +142,9 @@ function pushStates(st) {
 function withSettings(m, s) {
   if (m !== "live") return s;
   settings = settings || JSON.parse(JSON.stringify(s.settings));
-  return { ...s, settings: { ...settings, hud: ui.hud }, sources: s.sources || (real && real.sources), game_box: s.game_box || gameBox };
+  const text = $("topicText").value.trim();
+  const topic = text ? { ...settings.topic, mode: "text", text } : settings.topic;
+  return { ...s, settings: { ...settings, topic, hud: ui.hud }, sources: s.sources || (real && real.sources), game_box: s.game_box || gameBox };
 }
 function pushEvents(evs) { for (const { m, e } of evs || []) bus.deliver("ev", m, e); }
 function refreshLive() { if (states) bus.deliver("st", "live", withSettings("live", states.live)); bus.deliver("ui", null, ui); }
@@ -187,6 +195,7 @@ function loadPage() {
   pickBg();
   // the battle HUD zones mean nothing over the port
   $("zonesOn").closest("label").hidden = ui.page !== "overlay";
+  $("trialTopic").hidden = ui.page !== "intermission";
   if (ui.page !== "overlay") $("zones").classList.remove("on"); else $("zones").classList.toggle("on", $("zonesOn").checked);
 }
 
@@ -227,6 +236,11 @@ $("zonesOn").onchange = () => $("zones").classList.toggle("on", $("zonesOn").che
 $("scenario").onchange = () => loadScenario($("scenario").value);
 $("play").onclick = play;
 $("stop").onclick = stop;
+$("topicText").oninput = refreshLive;
+bus.on((kind, module, px) => {
+  if (kind === "topicFit") $("topicWarning").textContent = px < 30
+    ? "This topic may be hard to read on a phone. Try a shorter version." : "";
+});
 
 // the look: tried here straight away, saved with "Use this look on stream"
 let savedLook = "";

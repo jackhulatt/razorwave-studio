@@ -44,6 +44,34 @@ def write_replay(path, h: dict, extra: bytes = b"packets") -> None:
     path.write_bytes(struct.pack("<III", REPLAY_MAGIC, 3, len(raw)) + raw + extra)
 
 
+def test_localised_maps(tmp_path):
+    folder = tmp_path / "replays" / "15.11.0.0"
+    folder.mkdir(parents=True)
+    arena, replay = folder / ARENA, folder / "test.wowsreplay"
+    key, value = b"IDS_SPACES/57_RIODEJANEIRO", b"Raider's Bay"
+    # Minimal GNU MO with one original and one translation.
+    mo = struct.pack("<11I", 0x950412DE, 0, 1, 28, 36, 0, 0, len(key), 44, len(value), 45 + len(key))
+    for build, contents in [(9, mo + key + b"\0" + value + b"\0"), (10, b"broken")]:
+        catalogue = tmp_path / "bin" / str(build) / "res/texts/en/LC_MESSAGES/global.mo"
+        catalogue.parent.mkdir(parents=True)
+        catalogue.write_bytes(contents)
+    arena.write_text(json.dumps(header(map_="57_RioDeJaneiro")))
+    write_replay(replay, dict(header(map_=""), mapName="spaces/57_RioDeJaneiro"))
+    assert read_arena_info(arena)["map"] == read_replay_header(replay)["map"] == "Raider's Bay"
+    write_replay(replay, header(map_="99_NewMap"))
+    assert read_replay_header(replay)["map"] == "New Map"
+
+
+def test_corrupt_catalogue_keeps_battle(tmp_path):
+    catalogue = tmp_path / "bin/11/res/texts/en/LC_MESSAGES/global.mo"
+    catalogue.parent.mkdir(parents=True)
+    catalogue.write_bytes(struct.pack("<5I", 0x950412DE, 0, 1, 200, 400))
+    replay = tmp_path / "replays/test.wowsreplay"
+    replay.parent.mkdir()
+    write_replay(replay, header())
+    assert read_replay_header(replay)["map"] == "Faroe"
+
+
 class Clock:
     def __init__(self):
         self.t = time.time()
