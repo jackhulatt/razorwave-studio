@@ -94,6 +94,44 @@
             <button id="handleSave" class="small">Save</button></div></div>
         <p class="muted" style="margin:0">Changes the stream straight away. Leave a handle empty to hide it.</p>
       </div>
+      <form id="battleWidget" class="panel stack">
+        <h2>In-game widget</h2>
+        <div class="row">
+          <label><input type="checkbox" name="map"> Map</label>
+          <label><input type="checkbox" name="type"> Battle type</label>
+          <label><input type="checkbox" name="number"> Battle number</label>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" name="tier"> Tier</label>
+          <label><input type="checkbox" name="class"> Class</label>
+          <label><input type="checkbox" name="nation"> Nation</label>
+        </div>
+        <div class="row"><label for="widgetFooter">Bottom section</label>
+          <select id="widgetFooter" name="footer" class="grow">
+            <option value="auto">Automatic (default)</option>
+            <option value="topic">Stream topic</option>
+            <option value="objective">Current objective</option>
+            <option value="selection">Ship selection method</option>
+            <option value="results">Session results</option>
+            <option value="custom">Custom text</option>
+            <option value="hidden">Hidden</option>
+          </select>
+        </div>
+        <input name="text" id="widgetText" maxlength="60" style="width:100%" aria-label="Widget text" placeholder="e.g. First win in every ship" hidden>
+        <p class="soft" id="widgetHint"></p>
+        <div><div class="muted" id="widgetCaption"></div>
+          <iframe id="widgetSample" title="In-game widget preview" width="430" height="150" style="display:block;max-width:100%;border:0;margin-top:6px"
+            srcdoc='<link rel="stylesheet" href="/flat.css"><link rel="stylesheet" href="/theme.css">
+            <link rel="stylesheet" href="/live/web/look.css"><link rel="stylesheet" href="/live/web/widget.css">
+            <link rel="stylesheet" href="/live/web/elements.css"><script src="/live/web/look.js"></script>
+            <script src="/live/web/widget.js"></script><div id="el"></div>
+            <script>window.drawWidget = state => { const el = document.getElementById("el");
+              StreamLook.apply(state); Widget.render(el, state, state.settings.hud);
+              el.style.transform = "scale(" + Math.min(1, innerWidth / 430) + ")"; };</script>'></iframe>
+        </div>
+        <div class="row"><button type="submit" class="primary" id="widgetSave" disabled>Apply to stream</button>
+          <button type="button" id="widgetReset">Restore defaults</button></div>
+      </form>
     </div>
   </div>
 </section>
@@ -439,6 +477,7 @@ const saveHandles = () => liveCmd("settings", { topic: { youtube: $("handleYt").
 $("handleSave").onclick = saveHandles;
 for (const id of ["handleYt", "handleTw"]) $(id).onkeydown = ev => { if (ev.key === "Enter") saveHandles(); };
 function drawOnStream() {
+  syncWidget();
   const t = (live.settings || {}).topic || {};
   if (document.activeElement !== $("topicMode")) $("topicMode").value = t.mode || "activity";
   if (document.activeElement !== $("topicText")) $("topicText").value = t.text || "";
@@ -450,6 +489,66 @@ function drawOnStream() {
     sel.innerHTML = opts.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("");
   if (document.activeElement !== sel) sel.value = live.between || "panels";
 }
+
+const widgetForm = $("battleWidget"), sample = $("widgetSample");
+let widgetDirty = false, sampleKey = "";
+function widgetOptions() {
+  return Object.fromEntries([...widgetForm.querySelectorAll("[name]")].map(field =>
+    [field.name, field.type === "checkbox" ? field.checked : field.value]));
+}
+function fillWidget(opts) {
+  for (const field of widgetForm.querySelectorAll("[name]")) {
+    if (field.type === "checkbox") field.checked = opts[field.name] !== false;
+    else field.value = opts[field.name] || (field.name === "footer" ? "auto" : "");
+  }
+}
+function syncWidget(force = false) {
+  if (!live) return;
+  if (!widgetDirty) fillWidget(live.settings.battle_widget || {});
+  const options = widgetOptions();
+  $("widgetSave").disabled = !widgetDirty;
+  $("widgetText").hidden = options.footer !== "custom";
+  const hint = {
+    auto: "Uses the mode summary or, in Free Play, your active stream topic.",
+    topic: "Uses the bottom bar’s own text when it’s switched on.",
+    objective: "Shows the current challenge when a locked ship has one.",
+    selection: "Shows My pick or Ship spin when the selection is known.",
+    results: "Shows tonight’s results and score.",
+    custom: "This line is independent of the port topic.",
+    hidden: "Leaves the bottom section out.",
+  };
+  $("widgetHint").textContent = hint[options.footer] + (["auto","topic","objective","selection"].includes(options.footer)
+    ? " Hides the line when unavailable." : "");
+  const inMatch = live.phase === "battle" && live.current;
+  $("widgetCaption").textContent = inMatch ? "Preview · current battle" : "Preview · example battle";
+  const current = inMatch || { n: 3, map: "Tears of the Desert", battle_type: "Random",
+    ship: { name: "Belfast", tier_roman: "VII", class_short: "CL", nation_label: "UK",
+      selection: "Ship spin", objective: "Survive the battle" } };
+  const state = { ...live, phase: "battle", current, settings: { ...live.settings, battle_widget: options } };
+  if (!inMatch) Object.assign(state, { battle_limit: 0, battles: [{n:1, outcome:"win"}, {n:2, outcome:"loss"}],
+    summary: { battles: 2, wins: 1, losses: 1 } });
+  const key = JSON.stringify([state.current, state.summary, state.settings, state.ships, state.mode_state, state.mode, state.battle_limit]);
+  if (sample.contentWindow.drawWidget && (force || key !== sampleKey)) {
+    sample.contentWindow.drawWidget(state);
+    sampleKey = key;
+  }
+}
+sample.onload = () => {
+  sample.contentDocument.fonts.addEventListener("loadingdone", () => syncWidget(true));
+  syncWidget(true);
+};
+new ResizeObserver(() => syncWidget(true)).observe(sample);
+widgetForm.oninput = () => { widgetDirty = true; syncWidget(); };
+$("widgetReset").onclick = () => { fillWidget({text: $("widgetText").value}); widgetForm.oninput(); };
+widgetForm.onsubmit = async ev => {
+  ev.preventDefault();
+  const options = widgetOptions();
+  await liveCmd("settings", {battle_widget: options}, "In-game widget updated");
+  if (JSON.stringify(options) === JSON.stringify(widgetOptions())) {
+    widgetDirty = false;
+    $("widgetSave").disabled = true;
+  }
+};
 
 function drawNotices() {
   const n = live.notices || [];

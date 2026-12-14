@@ -28,23 +28,43 @@ const Widget = (() => {
     return html;
   }
 
-  // In a battle (Jack, 11 Dec 2026: "Battle 1" and the results boxes aren't much use mid-battle):
-  // the ship first, then which battle, its type and map, then tonight's results as a small strip
+  function footer(live, options) {
+    const choice = options.footer || "auto";
+    if (choice === "hidden") return "";
+    if (choice === "results") {
+      const s = live.summary || {};
+      const score = s.battles ? `${s.wins}–${s.losses}${s.draws ? `–${s.draws}` : ""}` : "";
+      return `<div class="w-foot"><span class="w-label">Tonight</span><div class="w-boxes">${boxes(live)}</div>
+        ${score ? `<b class="w-score">${score}</b>` : ""}</div>`;
+    }
+    const topic = live.settings?.topic;
+    const ship = live.current.ship || {};
+    const text = {
+      topic: topic?.mode === "text" ? topic.text : "",
+      objective: live.current.objective || ship.objective,
+      selection: live.ships?.rule === "pick" ? "My pick" : ship.selection,
+      custom: options.text,
+    };
+    const line = choice === "auto" ? live.mode_state?.widget_summary || text.topic : text[choice];
+    return line ? `<div class="w-context">${esc(line)}</div>` : "";
+  }
+
   function inBattle(live) {
-    const c = live.current, sh = c.ship || {}, s = live.summary || {};
+    const c = live.current, sh = c.ship || {}, opts = live.settings?.battle_widget || {};
     const limit = live.battle_limit;
     const mode = live.mode !== "freeplay" ? live.mode_name : "";
-    const counter = `Battle ${c.n}${limit ? ` of ${limit}` : ""}`;
-    const details = [c.battle_type, c.map].filter(Boolean).join(" · ");
+    const counter = opts.number === false ? "" : `Battle ${c.n}${limit ? ` of ${limit}` : ""}`;
+    const map = opts.map === false ? "" : c.map;
+    const details = [opts.type !== false && c.battle_type, map].filter(Boolean).join(" · ");
     const kicker = [mode, counter, details].filter(Boolean).join(" · ");
-    const tier = sh.tier_roman ? `Tier ${sh.tier_roman}` : "";
-    const sub = [[tier, CLASS[sh.class_short] || ""].filter(Boolean).join(" "), sh.nation_label || ""].filter(Boolean).join(" · ");
-    const score = s.battles ? `${s.wins}–${s.losses}${s.draws ? `–${s.draws}` : ""}` : "";
-    return `<div class="w-kicker" data-short="${esc(details)}" data-map="${esc(c.map)}">${esc(kicker)}</div>
+    const tier = opts.tier !== false && sh.tier_roman ? `Tier ${sh.tier_roman}` : "";
+    const kind = opts.class !== false && CLASS[sh.class_short];
+    const sub = [[tier, kind].filter(Boolean).join(" "), opts.nation !== false && sh.nation_label].filter(Boolean).join(" · ");
+    const heading = kicker ? `<div class="w-kicker" data-short="${esc(details)}" data-map="${esc(map)}">${esc(kicker)}</div>` : "";
+    return `${heading}
       <div class="w-ship">${esc(sh.name || "In battle")}</div>
       ${sub ? `<div class="w-sub">${esc(sub)}</div>` : ""}
-      <div class="w-foot"><span class="w-label">Tonight</span><div class="w-boxes">${boxes(live)}</div>
-        ${score ? `<b class="w-score">${score}</b>` : ""}</div>`;
+      ${footer(live, opts)}`;
   }
 
   function freeplay(live) {
@@ -73,15 +93,23 @@ const Widget = (() => {
     if (battle) {
       const title = el.querySelector(".w-kicker");
       const wide = node => node.scrollWidth > node.clientWidth;
-      if (wide(title) && title.dataset.short) title.textContent = title.dataset.short;
-      if (wide(title)) title.style.letterSpacing = "normal";
-      if (wide(title) && title.dataset.map) title.textContent = title.dataset.map;
+      if (title) {
+        if (wide(title) && title.dataset.short) title.textContent = title.dataset.short;
+        if (wide(title)) title.style.letterSpacing = "normal";
+        if (wide(title) && title.dataset.map) title.textContent = title.dataset.map;
+      }
       for (const node of el.querySelectorAll(".w-kicker, .w-ship, .w-sub")) {
         if (!wide(node)) continue;
         const px = parseFloat(getComputedStyle(node).fontSize);
         let size = Math.floor(px * node.clientWidth / node.scrollWidth);
         // Font hinting can change the measured width by a few pixels at the new size.
         do { node.style.fontSize = size-- + "px"; } while (size > 0 && wide(node));
+      }
+      const context = el.querySelector(".w-context");
+      if (context) {
+        for (let px = 19; px >= 10 && el.offsetHeight > 150; px--) {
+          context.style.fontSize = px + "px";
+        }
       }
     }
   }

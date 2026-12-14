@@ -85,6 +85,8 @@ DEFAULT_SETTINGS = {
     # the bottom bar between battles: the current activity, or Jack's own text ("Ranked grind")
     # youtube/twitch: channel handles shown in the bottom bar with the platform's logo; empty hides one
     "topic": {"mode": "activity", "text": "", "youtube": "@RazorwaveTV", "twitch": "@RazorwaveTV"},
+    "battle_widget": {"map": True, "type": True, "number": True, "tier": True, "class": True,
+                      "nation": True, "footer": "auto", "text": ""},
     # OBS scene switching (Jack, 9 Dec: bigger facecam between battles). Off until Jack picks the scenes.
     # The password is OBS_WEBSOCKET_PASSWORD in .env, never here.
     # Each overlay element is its own OBS browser source (live/layout.py), placed in OBS by Jack.
@@ -96,6 +98,7 @@ DEFAULT_SETTINGS = {
 HUD_STYLES = ("synthwave", "flat")
 TOPIC_MODES = ("activity", "text")
 TOPIC_TEXT_MAX = 60
+WIDGET_FOOTERS = ("auto", "topic", "objective", "selection", "results", "custom", "hidden")
 HANDLE_KEYS = ("youtube", "twitch")
 HANDLE_MAX = 30
 LOOK_CHOICES = {"style": ("soft", "flat"),
@@ -122,6 +125,25 @@ def clean_settings(raw: dict, base: dict) -> dict:
     # settings from before the overlay was split into OBS sources: placed in OBS now (10 Dec)
     out.pop("widget", None)
     out.pop("layout", None)
+    widget = dict(DEFAULT_SETTINGS["battle_widget"])
+    saved = base.get("battle_widget")
+    if isinstance(saved, dict):
+        widget.update(saved)
+    changes = raw.get("battle_widget", {})
+    if not isinstance(changes, dict):
+        raise ValueError("Battle widget settings must be an object")
+    for key, value in changes.items():
+        if key == "footer":
+            if value not in WIDGET_FOOTERS:
+                raise ValueError("Unknown battle widget footer")
+        elif key == "text" and isinstance(value, str):
+            value = " ".join(value.split())
+            if len(value) > TOPIC_TEXT_MAX:
+                raise ValueError("Widget text must be 60 characters or fewer")
+        elif key == "text" or key not in DEFAULT_SETTINGS["battle_widget"] or not isinstance(value, bool):
+            raise ValueError(f"Invalid battle widget setting: {key}")
+        widget[key] = value
+    out["battle_widget"] = widget
     for gone in ("camera_source", "game_source"):
         out["obs"].pop(gone, None)
     if "hud" in raw:
@@ -809,11 +831,19 @@ class LiveApp:
         return {"message": " ".join(parts), "added": added, "hidden": hidden}
 
     def _locked_ship(self) -> dict | None:
-        locked = self.feed.state("selector").get("locked")
+        state = self.feed.state("selector")
+        locked = state.get("locked")
         if not isinstance(locked, dict):
             return None
-        return {k: locked.get(k) for k in ("ship_id", "name", "tier", "tier_roman", "class_short",
-                                           "nation_label") if k in locked}
+        ship = {k: locked[k] for k in ("ship_id", "name", "tier", "tier_roman", "class_short",
+                                       "nation_label") if k in locked}
+        if self._ship_rule() != "pick":
+            # Keep the method and challenge with this battle even if the selector changes later.
+            meta = state.get("locked_meta") or {}
+            ship["selection"] = "Ship spin"
+            if meta.get("challenge"):
+                ship["objective"] = meta["challenge"]
+        return ship
 
     def state(self) -> dict:
         return {

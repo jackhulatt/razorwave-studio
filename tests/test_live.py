@@ -252,6 +252,21 @@ def test_app_settings_are_checked_and_saved(make_app):
         drive(app, "settings", {"widget": {"x": 1}})          # the old shape is refused
 
 
+def test_battle_widget_options_are_checked_and_saved(make_app):
+    app = make_app()
+    assert app.settings["battle_widget"]["footer"] == "auto"
+    drive(app, "settings", {"battle_widget": {"type": False, "text": "  One\n more "}})
+    for footer in ("topic", "selection", "objective", "hidden", "results", "auto", "custom"):
+        drive(app, "settings", {"battle_widget": {"footer": footer}})
+        assert app.state()["settings"]["battle_widget"]["footer"] == footer
+    saved = make_app().settings["battle_widget"]
+    assert saved["text"] == "One more" and saved["footer"] == "custom"
+    assert not saved["type"] and saved["map"]
+    for bad in ({"footer": "bad"}, {"map": "false"}, {"extra": True}, {"text": "x" * 61}, {"text": True}, []):
+        with pytest.raises(ValueError):
+            drive(app, "settings", {"battle_widget": bad})
+
+
 def test_bottom_bar_text_is_checked(make_app):
     app = make_app()
     assert app.settings["topic"] == {"mode": "activity", "text": "",
@@ -361,6 +376,15 @@ def test_keep_the_ship_never_clears_it(make_app):
     play(app)
     assert [c for c in fake.calls if c[0] == "clear"] == []
     assert [b["ship"]["name"] for b in app.state()["battles"]] == ["Shimakaze", "Shimakaze"]
+
+
+def test_widget_keeps_the_locked_selection_for_the_battle(make_app):
+    app, _ = ready_selector(make_app)
+    app.feed.set_state("selector", {"locked": LOCKED, "locked_meta": {"challenge": "Survive"}})
+    drive(app, "battle_start")
+    app.feed.set_state("selector", {})
+    ship = app.state()["current"]["ship"]
+    assert ship["selection"] == "Ship spin" and ship["objective"] == "Survive"
 
 
 def test_my_pick_ignores_the_selector_and_takes_a_typed_ship(make_app):

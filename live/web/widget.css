@@ -19,6 +19,9 @@
 .widget .w-ship { font: 800 36px/1.05 var(--sans); margin-top: 5px; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; max-width: 100%; }
 .widget .w-sub { font: 700 17px/1.1 var(--sans); margin-top: 1px; white-space: nowrap; }
+.widget .w-ship:first-child { margin-top: 0; }
+.widget .w-context { font: 800 20px/1.1 var(--sans); margin-top: 5px; overflow-wrap: anywhere; text-wrap: balance; }
+.widget.w-battle:has(.w-context) { padding-block: 9px; }
 .widget .w-foot { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
 .widget .w-foot .w-boxes { min-width: 0; }
 .widget .w-foot .w-score { white-space: nowrap; }

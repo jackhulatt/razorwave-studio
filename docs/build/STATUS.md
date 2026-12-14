@@ -3,6 +3,8 @@
 Update this at the end of every working session: date, milestone, what's done, what's left, decisions made (also copy decisions into `10-open-questions.md`), anything Jack needs to do.
 
 ## Handover (14 Dec 2026)
+**In-game widget controls added on the readability branch.** Live → In-game widget previews the current battle or a labelled example. Choose which heading and ship fields appear, choose the bottom section and apply to stream. Automatic uses the active topic in Free Play. Other choices are topic, objective (locked selector challenge), selection method, results, custom text or hidden. Missing text collapses the row. Settings persist globally for now. No change to OBS sources. Tested in Chrome with synthetic data and 880 layout cases, 230 pytest tests passed and Ruff clean. Awaiting Jack's OBS check.
+
 Jack streamed on Sunday 13 Dec. The port layout worked well as a prototype. Tracking worked, with manual result entry when leaving early. Co-op filtering remains unconfirmed. Keep the manual option.
 
 **Ready for Jack to try on Windows** on `codex/overlay-readability`. Replay headers use the installed English map catalogue for both battle tracking and replay statistics. The reader looks beside the replays folder, caches the catalogue until restart and falls back to formatted identifiers. Existing saved battle records are unchanged. All 23 distinct maps in the local sample matched.
