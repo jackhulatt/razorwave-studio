@@ -9,7 +9,7 @@ Ship cards now use the large Wargaming image, falling back to medium then small 
 
 Viewer chat is OBS only. Open OBS before starting the live app. With scene switching enabled the app adds **Overlay: battle chat** to the configured battle scene if it already has the local widget. Otherwise use Settings → Add missing sources to OBS. The full-screen /overlay also includes chat. The viewer chat box is 467×450 at (8,604), aligned with the team list. Older 720 px sources show the narrower column too. Messages wrap, scroll when oversized and fade away after 30 seconds. Port chat is unchanged. The source can be hidden in OBS. Preview → Show sample viewer chat uses fake messages. No player-side overlay or input changes.
 
-Checked both scenes in Chrome with game screenshots, simulated messages and results. OBS was closed. Verify the new source and real Streamer.bot delivery with Jack on Windows before merging. Named stream presets and the panel editor remain next.
+Jack approved the overlay for merge on 15 Dec. The three implementation commits are `b538f7e`, `b98c357` and `a799edb`. Both scenes were checked in Chrome using game screenshots and simulated chat. The automated checks covered OBS source setup with a test server. Live Streamer.bot delivery in OBS remains unconfirmed. Named stream presets and the panel editor are next.
 
 ## Previous handover (14 Dec 2026)
 **Overlay readability milestone complete** (`codex/overlay-readability`, implementation through `33f91ff`). Jack tried the port overlay on Windows and confirmed the scene switch fix in OBS. He approved the widget design. A live match check of the new controls and map names is still useful.
