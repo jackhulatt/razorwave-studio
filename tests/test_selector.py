@@ -18,6 +18,7 @@ import pytest
 from selector import owned as own
 from selector.controller import SelectorController, career, class_counts, filters_from_form, load_presets
 from selector.core import Filters, Preset, apply_filters, candidates, pick, pool_ships, weights
+from selector.data import IMAGES_SCHEMA
 from selector.server import start_server
 from selector.ships import Ship, find_by_name, load_records, rate
 from streamui.hub import OverlayHub
@@ -307,6 +308,19 @@ def test_login_url_and_callback():
 
 
 # --- database ----------------------------------------------------------------------------------
+
+def test_ship_cards_use_largest_available_image(tmp_path):
+    db = tmp_path / "ships.duckdb"
+    with wg_connect(db) as con:
+        con.execute(IMAGES_SCHEMA)
+        con.execute("INSERT INTO wg_ships (ship_id, name, tier, nation, type) "
+                    "SELECT id, 'Ship ' || id, 10, 'usa', 'Cruiser' FROM range(1, 5) AS ships(id)")
+        con.execute("INSERT INTO wg_ship_images (ship_id, large, medium, small) VALUES "
+                    "(1, 'large', 'medium', 'small'), (2, NULL, 'medium', 'small'), "
+                    "(3, ' ', '', 'small'), (4, NULL, NULL, NULL)")
+    ships, _ = load_records(db, 42)
+    assert [ships[i].to_card()["image"] for i in range(1, 5)] == ["large", "medium", "small", None]
+
 
 def test_load_records_from_duckdb(tmp_path):
     db = tmp_path / "t.duckdb"

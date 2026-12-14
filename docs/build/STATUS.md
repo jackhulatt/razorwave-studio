@@ -3,6 +3,8 @@
 Update this at the end of every working session: date, milestone, what's done, what's left, decisions made (also copy decisions into `10-open-questions.md`), anything Jack needs to do.
 
 ## Handover (15 Dec 2026)
+Ship cards now use the large Wargaming image, falling back to medium then small when a URL is missing. Existing cached image URLs work without a resync.
+
 **Combined overlay and viewer chat** on `codex/combined-stream-overlay` from main. Jack's local look is Combined, Montserrat and Charcoal. Preview retains the older styles. The port keeps its OBS layout, with a light selection card, dark supporting panels and no permanent reveal over the game. The compact battle widget uses the same font with an orange accent.
 
 Viewer chat is OBS only. Open OBS before starting the live app. With scene switching enabled the app adds **Overlay: battle chat** to the configured battle scene if it already has the local widget. Otherwise use Settings → Add missing sources to OBS. The full-screen /overlay also includes chat. The viewer chat box is 467×450 at (8,604), aligned with the team list. Older 720 px sources show the narrower column too. Messages wrap, scroll when oversized and fade away after 30 seconds. Port chat is unchanged. The source can be hidden in OBS. Preview → Show sample viewer chat uses fake messages. No player-side overlay or input changes.
