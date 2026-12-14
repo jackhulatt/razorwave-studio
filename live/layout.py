@@ -35,6 +35,7 @@ SOURCES = [
     _src("frame", "Overlay: game frame", "/el/frame", ("between",), 19, 19, 1930, 1090),
     # in battle (locked 10 Dec): the widget over the FPS readout
     _src("widget", "Overlay: battle widget", "/el/widget", ("battle",), 8, 8, 430, 150),
+    _src("battle-chat", "Overlay: battle chat", "/el/battle-chat", ("battle",), 8, 604, 720, 450),
     # between battles (Jack, 10 Dec): game top left, the ship card down the right, the bottom bar
     _src("topic", "Overlay: bottom bar", "/el/topic", ("between",), 24, 1128, 1776, 288),
     # Tonight sits level with the bottom bar (Jack, 10 Dec)

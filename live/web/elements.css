@@ -218,3 +218,16 @@ html.look-soft .frame { border: 0; border-radius: var(--radius); box-shadow: ins
 .shipcard.spinning .rn.win { position: relative; }
 @keyframes land-pop { 0% { transform: scale(1); } 40% { transform: scale(1.14); } 100% { transform: scale(1); } }
 @keyframes land-line { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* Battle browser source only. The panel disappears with the last message. */
+.battle-chat { display: flex; flex-direction: column; justify-content: flex-end; gap: calc(5 * var(--u)); }
+.battle-chat .message { flex: none; border-radius: calc(7 * var(--u)); background: rgba(11,17,25,.90);
+  color: #f7f9fc; font: 550 calc(27 * var(--u))/1.27 var(--sans); padding: calc(12 * var(--u)) calc(18 * var(--u));
+  overflow-wrap: anywhere; box-sizing: border-box; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6; overflow: hidden; }
+.battle-chat b { margin-right: .25em; font-weight: 750; }
+.battle-chat b span { display: inline-block; font-size: .7em; padding: .1em .25em; vertical-align: .1em;
+  color: #101620; background: #ff968c; border-radius: 4px; }
+.battle-chat .twitch span { background: #c7a6ff; }
+.battle-chat .twitch, .look-combined .chatbox .ln b.twitch { color: #c7a6ff; }
+.battle-chat .youtube, .look-combined .chatbox .ln b.youtube { color: #ff968c; }

@@ -154,11 +154,11 @@ class ObsSwitcher(threading.Thread):
         if scene:
             self._jobs.put(("scene", scene))
 
-    def refresh_pages(self, app_port: int) -> None:
+    def refresh_pages(self, app_port: int, battle_scene: str = "") -> None:
         """App started: refresh every browser source showing one of our pages, as OBS's own Refresh
-        button does. The pages also reload themselves on a restart, but inside OBS that didn't
-        always happen (Jack, 11 Dec 2026). Quiet: OBS not running is fine, it loads fresh pages."""
-        self._jobs.put(("refresh", app_port))
+        button does. When given the battle scene, add its missing viewer chat source to an
+        existing split layout. Quiet if OBS isn't running."""
+        self._jobs.put(("refresh", (app_port, battle_scene)))
 
     def scenes(self, timeout: float = TIMEOUT + 2) -> dict:
         """Ask OBS for its scenes (dashboard "Check OBS"). Blocks the caller, not the main loop."""
@@ -195,16 +195,25 @@ class ObsSwitcher(threading.Thread):
             out.append((item, url))
         return out
 
-    def _add(self, scene: str, which: str, base: str) -> dict:
+    def _add(self, scene: str, which: str, base: str, *, chat_only: bool = False) -> dict:
         from live.layout import obs_plan, page_path
 
         video = self._do("GetVideoSettings")
         k = float(video.get("baseWidth") or STAGE_WIDTH) / STAGE_WIDTH
         items = self._scene_pages(scene)
+        # Only upgrade an existing split battle layout on startup. Leave custom scenes,
+        # hidden sources and the old full-screen /overlay (which includes chat) alone.
+        if chat_only:
+            widget_urls = {host + "/el/widget" for host in (base, base.replace("localhost", "127.0.0.1"))}
+            urls = {url for _, url in items if url}
+            if urls.isdisjoint(widget_urls) or {page_path(u) for u in urls} & {"/overlay", "/el/battle-chat"}:
+                return {"added": [], "hidden": []}
         names = {str(i.get("inputName")) for i in self._do("GetInputList").get("inputs") or []}
         added, hidden = [], []
         for src in obs_plan(which, [url for _, url in items], base):
             label, box = src["label"], src["box"]
+            if chat_only and (src["name"] != "battle-chat" or label in names):
+                continue
             if label in names:                    # already in OBS under that name: show it here too
                 sid = self._do("CreateSceneItem", {"sceneName": scene, "sourceName": label})["sceneItemId"]
             else:
@@ -219,7 +228,16 @@ class ObsSwitcher(threading.Thread):
                 "scaleX": k, "scaleY": k, "alignment": 5, "rotation": 0, "boundsType": "OBS_BOUNDS_NONE"}})
             if src["name"] == "background":          # under everything, the game included
                 self._do("SetSceneItemIndex", {"sceneName": scene, "sceneItemId": sid, "sceneItemIndex": 0})
+            if src["name"] == "battle-chat":
+                # Keep chat underneath existing chaos and cover sources.
+                above = [item["sceneItemIndex"] for item, url in items if "sceneItemIndex" in item
+                         and page_path(url) in ("/chaos/overlay", "/masks")]
+                if above:
+                    self._do("SetSceneItemIndex", {"sceneName": scene, "sceneItemId": sid,
+                                                   "sceneItemIndex": min(above)})
             added.append(label)
+        if chat_only:
+            return {"added": added, "hidden": []}
         for item, url in items:
             if url and page_path(url) in OLD_PAGES and item.get("sceneItemEnabled", True):
                 self._do("SetSceneItemEnabled", {"sceneName": scene, "sceneItemId": item["sceneItemId"],
@@ -299,10 +317,17 @@ class ObsSwitcher(threading.Thread):
                     self._drop()
                     self._report(state="error", error=f"Couldn't switch to {latest!r}: {exc}")
             elif kind == "refresh":
+                port, scene = data
                 try:
-                    self._refresh(data)
+                    self._refresh(port)
                 except Exception:
                     self._drop()                          # OBS closed or no password yet: nothing to do
+                    continue
+                if scene:
+                    try:
+                        self._add(scene, "battle", f"http://localhost:{port}", chat_only=True)
+                    except Exception as exc:
+                        self._report(state="error", error=f"Couldn't add battle chat: {exc}")
             elif kind in ("list", "add"):
                 args, box, done = data
                 try:

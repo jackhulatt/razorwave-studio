@@ -64,20 +64,21 @@
     <strong id="topicWarning" role="status"></strong>
   </div>
   <div class="block"><span class="label">Look</span>
-    <div class="choice" id="lookStyle"><button data-v="flat">Flat card</button><button data-v="soft">Soft</button></div>
+    <div class="choice" id="lookStyle"><button data-v="combined">Combined</button><button data-v="flat">Flat card</button><button data-v="soft">Soft</button></div>
     <span class="label" style="margin-top:10px">Font</span><select id="lookFont"></select>
     <span class="label" style="margin-top:10px">Framed port background</span>
-    <div class="choice" id="lookBg"><button data-v="slate">Slate</button><button data-v="navy">Navy</button><button data-v="plum">Plum</button><button data-v="paper">Paper</button></div>
+    <div class="choice" id="lookBg"><button data-v="charcoal">Charcoal</button><button data-v="slate">Slate</button><button data-v="navy">Navy</button><button data-v="plum">Plum</button><button data-v="paper">Paper</button></div>
     <div class="row" style="margin-top:8px"><button class="small primary" id="lookSave">Use this look on stream</button></div>
-    <p class="muted" id="lookMsg" style="font-size:13px">Fonts other than Inter and Anton load from Google Fonts while we try them.</p></div>
+    <p class="muted" id="lookMsg" style="font-size:13px"></p></div>
 
   <div class="block"><span class="label">In-battle style</span>
-    <div class="choice" id="hud"><button data-v="flat">Flat card</button><button data-v="synthwave">Synthwave</button></div></div>
+    <div class="choice" id="hud"><button data-v="flat">Match panels</button><button data-v="synthwave">Synthwave</button></div></div>
 
   <div class="block"><span class="label">Canvas</span>
     <div class="choice" id="canvas"><button data-v="2560">2560×1440</button><button data-v="1920">1920×1080</button></div></div>
 
   <div class="block">
+    <label class="check"><input type="checkbox" id="sampleChat"> Show sample viewer chat</label>
     <label class="check"><input type="checkbox" id="zonesOn"> Show game HUD zones (rough)</label>
   </div>
   <div class="block"><span class="label">Placing things</span>
@@ -95,8 +96,7 @@
            Kill feed and team chat lines weren't in that shot: positions from the 9 Dec notes.
            Facecam / chat: the locked in-battle layout (12-stream-layout.md) -->
       <div class="zone free" style="left:8px;top:8px;width:440px;height:150px">Widget (over FPS readout)</div>
-      <div class="zone free" style="left:8px;top:604px;width:720px;height:450px">Facecam</div>
-      <div class="zone free" style="left:445px;top:1070px;width:415px;height:360px">Chat</div>
+      <div class="zone free" style="left:8px;top:604px;width:720px;height:450px">Viewer chat · future facecam</div>
       <div class="zone" style="left:745px;top:0;width:1065px;height:195px">Ships left / score / caps</div>
       <div class="zone" style="left:0;top:165px;width:530px;height:430px">Our team</div>
       <div class="zone" style="left:2055px;top:165px;width:505px;height:430px">Enemy team</div>
@@ -236,6 +236,15 @@ $("zonesOn").onchange = () => $("zones").classList.toggle("on", $("zonesOn").che
 $("scenario").onchange = () => loadScenario($("scenario").value);
 $("play").onclick = play;
 $("stop").onclick = stop;
+function sampleMessages() {
+  const at = Date.now() / 1000;
+  bus.deliver("st", "chat", { lines: $("sampleChat").checked ? [
+    { platform: "youtube", name: "Alex", text: "What are you playing next?", at },
+    { platform: "twitch", name: "Sam", text: "One more game in the Belfast?", at },
+  ] : [] });
+}
+$("sampleChat").onchange = sampleMessages;
+setInterval(() => { if ($("sampleChat").checked) sampleMessages(); }, 45000);
 $("topicText").oninput = refreshLive;
 bus.on((kind, module, px) => {
   if (kind === "topicFit") $("topicWarning").textContent = px < 30
@@ -248,9 +257,13 @@ function look() { return settings.look = { ...StreamLook.DEFAULT, ...(settings.l
 function showLook() {
   mark("lookStyle", look().style); mark("lookBg", look().backdrop); $("lookFont").value = look().font;
   $("lookMsg").textContent = JSON.stringify(look()) === savedLook ? "This is the look on stream now."
-    : "Not saved: only this preview shows it.";
+    : "Only this preview shows the change.";
 }
-function setLook(key, value) { look()[key] = value; showLook(); refreshLive(); }
+function setLook(key, value) {
+  if (key === "style" && value === "combined") Object.assign(look(), StreamLook.DEFAULT);
+  else look()[key] = value;
+  showLook(); refreshLive();
+}
 function setupLook() {
   $("lookFont").innerHTML = Object.entries(StreamLook.FONTS).map(([id, f]) => `<option value="${id}">${f.name}</option>`).join("");
   savedLook = JSON.stringify(look());

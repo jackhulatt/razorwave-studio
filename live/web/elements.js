@@ -97,8 +97,9 @@ const Elements = (() => {
     // battles to say something, and never two periods with the same battles
     const rs = live.replay_stats;
     for (const per of (rs && rs.periods) || []) {
-      pages.push({ key: `most-${per.key}`, html: `<div class="flat-kicker">Most played · ${esc(per.label.toLowerCase())}</div>
-        <div class="list">${per.top.map(m => `<div><span>${esc(m.name)}</span><b>${num(m.battles)}</b></div>`).join("")}</div>
+      const max = Math.max(1, ...per.top.map(m => m.battles));
+      pages.push({ key: `most-${per.key}`, html: `<div class="flat-kicker">Most played<span class="period"> · ${esc(per.label.toLowerCase())}</span></div>
+        <div class="list ranked">${per.top.map(m => `<div style="--share:${m.battles * 100 / max}%"><span>${esc(m.name)}</span><b>${num(m.battles)}</b></div>`).join("")}</div>
         <p>${num(per.battles)} battles in ${num(per.ships)} ${per.ships === 1 ? "ship" : "ships"}</p>` });
     }
     const car = sel && sel.career;
@@ -135,9 +136,9 @@ const Elements = (() => {
   // The bottom bar's middle box (Jack, 11 Dec 2026: the results alone get boring, and the corner already
   // has the battle-by-battle list): the results boxes, then tonight's damage and kills, the best battle
   // and how often Jack survived. Each page only when there is something true to say
-  function centrePages(done, score) {
+  function centrePages(done, score, combined) {
     const pages = [{ k: "res", html: `<div class="flat-kicker">${esc(score)}</div><div class="boxes">${done.slice(-12)
-      .map(b => `<span class="${b.outcome || ""}">${b.n}</span>`).join("")}</div>` }];
+      .map(b => `<span class="${b.outcome || ""}">${combined ? (WORD[b.outcome]?.[0] || "–") : b.n}</span>`).join("")}</div>` }];
     const read = done.filter(b => b.replay && typeof b.replay.damage === "number");
     if (read.length) {
       const dmg = read.reduce((t, b) => t + b.replay.damage, 0), kills = read.reduce((t, b) => t + (b.replay.kills || 0), 0);
@@ -194,7 +195,8 @@ const Elements = (() => {
     if (!sh) return "";
     const cls = CLASS[sh.class_short] || "";
     const bits = [sh.tier_roman ? `Tier ${esc(sh.tier_roman)}` : "", cls].filter(Boolean).join(" ");
-    return bits ? `<small>${bits}</small>` : "";
+    const sub = [bits, sh.nation_label && esc(sh.nation_label)].filter(Boolean).join(" · ");
+    return sub ? `<small>${sub}</small>` : "";
   }
   function rowsHtml(live, rows, page = 0) {
     return rows.map(({ b, now }) => b
@@ -345,6 +347,10 @@ const Elements = (() => {
           requestAnimationFrame(() => {
             const rows = el.querySelector(".rows");
             while (rows && rows.children.length > 1 && rows.scrollHeight > rows.clientHeight + 1) rows.lastElementChild.remove();
+            for (const line of rows.querySelectorAll(".l1")) {
+              let px = parseFloat(getComputedStyle(line).fontSize);
+              while (line.scrollWidth > line.clientWidth + 1 && px > 18) line.style.fontSize = --px + "px";
+            }
             // a second line too long for the panel loses items from its end, never cut mid-word
             for (const small of el.querySelectorAll(".sh.stats small")) {
               while (small.children.length > 1 && small.scrollWidth > small.clientWidth + 1) {
@@ -391,8 +397,9 @@ const Elements = (() => {
           .filter(([k]) => s[k]).map(([k, w]) => `${s[k]} ${w}`).join(" · ");
         // Three equal thirds (Jack, 11 Dec 2026): the activity; tonight's stats taking turns; one handle at
         // a time. The next ship isn't here: the ship card shows it
-        const cpages = played ? centrePages(done, score)
-          : [{ k: "none", html: `<div class="flat-kicker">Tonight</div><div class="big">No battles yet</div>` }];
+        const combined = live.settings?.look?.style === "combined";
+        const cpages = played ? centrePages(done, score, combined)
+          : [{ k: "none", html: combined ? "" : `<div class="flat-kicker">Tonight</div><div class="big">No battles yet</div>` }];
         const centre = cpages[Math.floor(Date.now() / CENTRE_MS) % cpages.length];
         const fresh = cpages.length > 1 && el._ck !== undefined && el._ck !== centre.k ? " fresh" : "";
         const heading = own ? "" : `<div class="flat-kicker">${esc(kicker)}</div>`;
@@ -462,6 +469,34 @@ const Elements = (() => {
         el._html = lay;
         el._ck = centre.k;
         el._turn = turn;
+      },
+    },
+
+    // OBS only. The bottom of the future camera slot is also used by the chaos status and cards.
+    "battle-chat": {
+      fill: true, title: "Battle chat", tick: 1000,
+      draw(el, live, sel, size, chat, chaos) {
+        const now = Date.now() / 1000;
+        const lines = (chat?.lines || []).filter(line => now - line.at < 60).slice(-6);
+        const reserve = chaos?.run_state && chaos.run_state !== "killed" ? 100 + 113 * (chaos.active?.length || 0) : 0;
+        if (!lines.length || reserve >= 390) return false;
+        el.className = "fill battle-chat";
+        el.style.setProperty("--u", Math.min(size.w / 720, size.h / 450) + "px");
+        el.style.paddingBottom = reserve / 450 * size.h + "px";
+        const messages = lines.map(l => {
+          const twitch = l.platform === "twitch";
+          return `<div class="message"><b class="${twitch ? "twitch" : "youtube"}"><span>${twitch ? "TW" : "YT"}</span> ${esc(l.name)}</b> ${esc(l.text)}</div>`;
+        });
+        // Rebuild on a height change too, so previously trimmed messages can return.
+        if (el._reserve !== reserve) el._html = null;
+        el._reserve = reserve;
+        if (put(el, messages.join(""))) {
+          const room = size.h * (1 - reserve / 450);
+          while (el.children.length > 1 && el.lastElementChild.offsetTop + el.lastElementChild.offsetHeight
+              - el.firstElementChild.offsetTop > room) el.firstElementChild.remove();
+          const unit = Math.min(size.w / 720, size.h / 450);
+          if (unit) el.lastElementChild.style.webkitLineClamp = Math.max(1, Math.min(6, Math.floor((room / unit - 24) / 34.29)));
+        }
       },
     },
 
@@ -581,6 +616,8 @@ const Elements = (() => {
       if (!live) return;
       root._redraw = draw;
       StreamLook.apply(live);
+      const look = JSON.stringify(live.settings?.look);
+      if (root._look !== look) { root._look = look; root._html = null; }
       const k = def.fill ? 1 : innerWidth / def.natural;
       const size = { w: innerWidth / k, h: innerHeight / k };
       root.style.cssText = "";
@@ -590,9 +627,7 @@ const Elements = (() => {
       if (!def.fill) root.style.transform = `scale(${k})`;
     }
     addEventListener("resize", () => { root._html = null; draw(); });
-    if (name === "topic" || name === "widget") {
-      document.fonts.addEventListener("loadingdone", () => { root._lay = null; draw(); });
-    }
+    document.fonts.addEventListener("loadingdone", () => { root._lay = root._html = null; draw(); });
     if (def.tick) setInterval(draw, def.tick);
     LiveBus.on((kind, m, data) => {
       if (kind === "ui") return draw();

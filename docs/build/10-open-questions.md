@@ -2,6 +2,10 @@
 
 Ask before the milestone that needs the answer. Record the answer and date here. Proposed defaults in brackets.
 
+## Stream feedback (Jack, 15 Dec 2026)
+- Keep the port geometry. Combined uses Montserrat and dark information panels, reserving light styling for the ship selection. Keep the battle widget dark with orange emphasis.
+- Show YouTube and Twitch messages to OBS viewers only, over the WoWS team chat area until the camera is added. Keep the player's monitor unchanged.
+
 ## Stream feedback (Jack, 14 Dec 2026)
 - In-game widget: automatic by default with manual overrides. Use the active topic in Free Play and keep session results optional. Keep chaos indicators separate.
 - Omit Free Play from the in-game widget too. Keep the names of challenge modes.

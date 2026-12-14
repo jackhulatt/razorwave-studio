@@ -282,9 +282,12 @@ def test_bottom_bar_text_is_checked(make_app):
 
 def test_look_is_checked_and_merged(make_app):
     app = make_app()
-    assert app.settings["look"] == {"style": "flat", "font": "fredoka", "backdrop": "slate"}
+    assert app.settings["look"] == {"style": "combined", "font": "montserrat", "backdrop": "charcoal"}
     drive(app, "settings", {"look": {"font": "nunito"}})
-    assert app.settings["look"] == {"style": "flat", "font": "nunito", "backdrop": "slate"}
+    assert app.settings["look"] == {"style": "combined", "font": "nunito", "backdrop": "charcoal"}
+    old = {"style": "flat", "font": "fredoka", "backdrop": "slate"}
+    drive(app, "settings", {"look": old})
+    assert app.settings["look"] == old
     for bad in ({"font": "comic"}, {"colour": "red"}, "soft"):
         with pytest.raises(ValueError):
             drive(app, "settings", {"look": bad})
@@ -515,8 +518,9 @@ def post(url, body=None, headers=None):
 
 def test_pages_and_redirects(served):
     app, base = served
-    for path in ("/", "/overlay", "/intermission", "/preview", "/live/web/bus.js", "/flat.css",
-                 "/fonts/InterVariable.ttf", "/live/state", "/chaos/state"):
+    for path in ("/", "/overlay", "/intermission", "/preview", "/el/battle-chat", "/live/web/bus.js",
+                 "/flat.css", "/fonts/InterVariable.ttf", "/fonts/MontserratVariable.ttf",
+                 "/live/state", "/chaos/state"):
         status, _, _ = get(base + path)
         assert status == 200, path
     for path, page in (("/chaos/overlay", "chaos"), ("/masks", "chaos"), ("/banner", "selector")):

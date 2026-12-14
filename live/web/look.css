@@ -1,4 +1,4 @@
-/* The stream look (settings.look, picked in /preview). Two styles:
+/* The stream look (settings.look, picked in /preview). Combined is the default. Older looks:
    flat  the printed card (flat.css): thick borders, hard offset shadows, Anton capitals
    soft  Jack, 10 Dec: "too corporate, too tryhard ... clarity is most important as people may be watching on
          their phone". White cards with rounded corners, a hairline instead of a border, no shadows,
@@ -36,3 +36,70 @@ html.look-soft .lay-chat .msg b { font-weight: 800; color: #b0186d; }
 html.look-soft .boxes span, html.look-soft .w-box { border-radius: 10px; border-width: 0 !important;
   box-shadow: inset 0 0 0 2px rgba(21, 21, 21, .18); margin-left: 0 !important; }
 html.look-soft .w-boxes { gap: 6px; }
+
+/* Combined: dark supporting panels, one light ship card, and a compact match widget. */
+@font-face { font-family: "Montserrat"; src: url("/fonts/MontserratVariable.ttf") format("truetype");
+  font-weight: 100 900; font-display: swap; }
+html.look-combined {
+  --ink: #f7f9fc; --ink-soft: #b4bfcc; --white: #151e2a; --paper: #151e2a;
+  --accent: #ffac48; --win: #83bfff; --loss: #ff847b; --draw: #e5c58a;
+  --divider: #ffffff24; --rule: 1px; --border: 1px; --shadow: none;
+  letter-spacing: -.025em; font-variant-numeric: tabular-nums;
+}
+.look-combined .pnl { border-color: #ffffff16; border-radius: 9px; }
+.look-combined .frame { border: 5px solid #35404c; border-radius: 5px; }
+.look-combined .flat-kicker { font-weight: 680; color: var(--ink-soft); text-transform: none; letter-spacing: .005em; }
+.look-combined .shipcard:not(.pool) {
+  --ink: #0f1520; --ink-soft: #364456; --white: #fafbfc; --accent: #1456b4;
+  color: var(--ink); background: var(--white);
+}
+.look-combined .shipcard .nm { font-size: calc(var(--u) * 52); letter-spacing: -.04em; font-weight: 800; }
+.look-combined .shipcard .sub, .look-combined .shipcard .tier { font-size: calc(var(--u) * 24); font-weight: 600; }
+.look-combined .shipcard .stats, .look-combined .shipcard .stats div { border-color: #1016201f; }
+.look-combined .shipcard .stats span { text-transform: none; font-weight: 600; letter-spacing: -.02em; }
+.look-combined .shipcard .stats b { font-size: calc(var(--u) * 31); }
+.look-combined .shipcard .stats div { padding-block: calc(var(--u) * 20); }
+.look-combined .bar i { background: var(--win); border-radius: 5px; height: calc(var(--u) * 10); }
+.look-combined .sidefacts .flat-kicker { font-weight: 750; font-size: calc(var(--u) * 36); color: var(--ink); letter-spacing: -.035em; }
+.look-combined .sidefacts .big { font-size: calc(var(--u) * 56); overflow-wrap: anywhere; }
+.look-combined .sidefacts p { font-size: calc(var(--u) * 26); font-weight: 550; color: var(--ink-soft); }
+.look-combined .sidefacts .list div { border-color: var(--divider); font-size: calc(var(--u) * 28); font-weight: 650; }
+.look-combined .sidefacts .ranked div { border: 0; padding-block: calc(var(--u) * 18);
+  background: linear-gradient(to right, var(--win) var(--share), #ffffff17 var(--share)) left bottom / 100% calc(var(--u) * 6) no-repeat; }
+.look-combined .sidefacts .page:has(.ranked) { justify-content: space-evenly; }
+.look-combined .sidefacts .period { color: var(--ink-soft); font-size: .72em; }
+.look-combined .sidefacts .dots i, .look-combined .tonight .head .dots i {
+  width: 9px; height: 9px; background: #566170; border-radius: 6px; border: 0; }
+.look-combined .sidefacts .dots i.on, .look-combined .tonight .head .dots i.on { width: 24px; background: var(--ink); }
+.look-combined .topic > div { border-color: var(--divider); padding-inline: calc(var(--u) * 30); }
+.look-combined .topic .big { font-size: calc(var(--u) * 56); letter-spacing: -.04em; }
+.look-combined .topic .where .big { font-size: calc(var(--u) * 41); line-height: 1.11; }
+.look-combined .topic .flat-kicker { font-size: calc(var(--u) * 26); }
+.look-combined .topic .handle .hd { letter-spacing: -.045em; font-weight: 740; font-size: calc(var(--u) * 34); }
+.look-combined .topic .handle span { padding-block: .15em; }
+.look-combined .boxes span { color: #0b1928; border: 0; border-radius: 6px; font-weight: 800; }
+.look-combined .boxes span:not(.win,.loss,.draw) { background: var(--ink-soft); }
+.look-combined .tonight .head, .look-combined .tonight .row, .look-combined .chatbox .head { border-color: var(--divider); }
+.look-combined .tonight .flat-kicker, .look-combined .tonight .rate { font-size: 24px; font-weight: 680; }
+.look-combined .tonight .row { grid-template-columns: 68px 100px 1fr; }
+.look-combined .tonight .row .res { padding: 0; border: 0; font-size: 27px; background: transparent; }
+.look-combined .tonight .row.win .res { color: var(--win); }
+.look-combined .tonight .row.loss .res { color: var(--loss); }
+.look-combined .tonight .row.draw .res { color: var(--draw); }
+.look-combined .tonight .row .sh { padding-inline: 6px 20px; font-size: 30px; font-weight: 720; }
+.look-combined .tonight .row small { font-size: 21px; font-weight: 530; }
+.look-combined .tonight .tag { background: transparent; color: var(--ink-soft); border: none; font-size: 18px; }
+.look-combined .widget.hud-flat { background: rgba(11,17,25,.96); border-radius: 5px;
+  border: 0; border-left: 5px solid var(--accent); color: var(--ink); letter-spacing: -.01em; }
+.look-combined .widget.hud-flat.w-battle { padding: 11px 17px 13px; }
+.look-combined .widget.hud-flat .w-kicker { font-weight: 700; text-transform: none; letter-spacing: .005em; }
+.look-combined .widget.hud-flat .w-ship { font-size: 35px; letter-spacing: -.04em; margin-top: 2px; }
+.look-combined .widget.hud-flat .w-sub { font-weight: 550; color: #d5dee9; }
+.look-combined .widget.hud-flat .w-context { font-weight: 680; font-size: 18px; letter-spacing: -.025em; }
+.look-combined .widget.hud-flat .w-box { margin: 0; border: 0; border-radius: 3px; background: #35404c; }
+.look-combined .widget.hud-flat .w-boxes { gap: 4px; }
+.look-combined .widget.hud-flat .w-box:is(.win,.loss,.draw,.now) { color: #101620; }
+.look-combined .widget.hud-flat .w-box.win { background: var(--win); }
+.look-combined .widget.hud-flat .w-box.loss { background: var(--loss); }
+.look-combined .widget.hud-flat .w-box.draw { background: var(--draw); }
+.look-combined .widget.hud-flat .w-box.now { background: var(--ink); }

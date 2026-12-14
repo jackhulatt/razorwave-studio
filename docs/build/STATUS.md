@@ -2,7 +2,14 @@
 
 Update this at the end of every working session: date, milestone, what's done, what's left, decisions made (also copy decisions into `10-open-questions.md`), anything Jack needs to do.
 
-## Handover (14 Dec 2026)
+## Handover (15 Dec 2026)
+**Combined overlay and viewer chat** on `codex/combined-stream-overlay` from main. Jack's local look is Combined, Montserrat and Charcoal. Preview retains the older styles. The port keeps its OBS layout, with a light selection card, dark supporting panels and no permanent reveal over the game. The compact battle widget uses the same font with an orange accent.
+
+Viewer chat is OBS only. Open OBS before starting the live app. With scene switching enabled the app adds **Overlay: battle chat** to the configured battle scene if it already has the local widget. Otherwise use Settings → Add missing sources to OBS. The full-screen /overlay also includes chat. The new source occupies the future facecam area, 720×450 at (8,604), and hides with no recent messages. The source can be hidden in OBS. Preview → Show sample viewer chat uses fake messages. No player-side overlay or input changes.
+
+Checked both scenes in Chrome with game screenshots, simulated messages and results. OBS was closed. Verify the new source and real Streamer.bot delivery with Jack on Windows before merging. Named stream presets and the panel editor remain next.
+
+## Previous handover (14 Dec 2026)
 **Overlay readability milestone complete** (`codex/overlay-readability`, implementation through `33f91ff`). Jack tried the port overlay on Windows and confirmed the scene switch fix in OBS. He approved the widget design. A live match check of the new controls and map names is still useful.
 
 **In-game widget controls.** Live → In-game widget previews the current battle or a labelled example. Choose which heading and ship fields appear, choose the bottom section and apply to stream. Automatic uses the active topic in Free Play. Other choices are topic, objective (locked selector challenge), selection method, results, custom text or hidden. Missing text collapses the row. Settings persist globally for now. No change to OBS sources. Tested in Chrome with synthetic data and 880 layout cases, 230 pytest tests passed and Ruff clean.
