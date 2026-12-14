@@ -13,7 +13,7 @@ Checks passed on 14 Dec: 228 pytest tests, Ruff and 320 synthetic Chrome layout 
 
 **Next after Jack's test** is [in-app customisation and named presets](13-overlay-panels.md#stream-test-follow-up), keeping the layout. Later, try letting chat vote on a shortlist of ships. M2 still awaits the paper test (Q6).
 
-**Follow-up, 14 Dec.** Custom topics now stand alone throughout the session. OBS reloads the chaos browser source when WOWS Stream activates. Its stage now starts hidden until the first state, so the connection label cannot flash before the app reports chaos is off. Chrome checks passed for initial load, no feed, killed, running and paused, plus 400 overlay layout cases. Verify the scene transition in OBS. Jack saw the flash on the right, whereas the chaos heading is positioned on the left.
+**Follow-up, 14 Dec.** Custom topics now stand alone throughout the session. The chaos source starts hidden until the first state. Jack confirmed the scene switch flicker is fixed in OBS. The in-game widget now omits the Free Play heading throughout the session, including before a battle and at the final score.
 
 ## Previous handover (11 Dec 2026)
 **Where things are.** M1 is tested on Jack's Windows PC and merged into `main` (`41cbdea`). M1b steps 1 and 2 are tested on Jack's PC (4 random battles, 11 Dec) and merged into `main` (`8239c18`). Step 2c (potential, assists, captures), the battle widget redesign, the bottom bar in three boxes and the side panel cards from replays are merged into `main` (`4078200`, 11 Dec). Leaving early and co-op still to try on a stream. Next: Jack's styling pass (colours, fonts), mode tie-in and customisable text.

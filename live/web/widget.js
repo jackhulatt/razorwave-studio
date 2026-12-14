@@ -55,7 +55,9 @@ const Widget = (() => {
     const title = live.phase === "finished" ? "Final score"
       : `Battle ${n}${limit ? ` <small>/ ${limit}</small>` : ""}`;
     const line = s.battles ? `${s.wins} won · ${s.losses} lost` + (s.draws ? ` · ${s.draws} drawn` : "") : "";
-    return `<div class="w-kicker">${esc(live.mode_name || "Free play")}</div>
+    const heading = live.mode && live.mode !== "freeplay" && live.mode_name
+      ? `<div class="w-kicker">${esc(live.mode_name)}</div>` : "";
+    return `${heading}
       <div class="w-title">${title}</div>
       <div class="w-boxes">${boxes(live)}</div>
       ${line ? `<div class="w-line">${esc(line)}</div>` : ""}`;

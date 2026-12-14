@@ -3,6 +3,7 @@
 Ask before the milestone that needs the answer. Record the answer and date here. Proposed defaults in brackets.
 
 ## Stream feedback (Jack, 14 Dec 2026)
+- Omit Free Play from the in-game widget too. Keep the names of challenge modes.
 - Show custom topics without the Free Play heading or battle count above them. Leave the automatic activity display available.
 - Agreed order: map names and responsive text first, then in-app customisation and presets. Keep the layout.
 - Later idea: spin a shortlist of ships (suggested four) and let chat vote by number. Use eligible ships from the selector and keep a zero-vote fallback. Decide how to handle small pools, ties and clashes with chaos votes before building.

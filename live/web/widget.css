@@ -7,6 +7,7 @@
 .widget .w-title { font: var(--display-weight, 400) 46px/var(--display-lh, 1) var(--display); margin: 8px 0 14px; letter-spacing: .01em;
   text-transform: var(--display-case, uppercase); white-space: nowrap; }
 .widget .w-title small { font-size: 30px; opacity: .6; }
+.widget .w-title:first-child { margin-top: 0; }
 .widget .w-boxes { display: flex; gap: 0; }
 .widget .w-box { width: 34px; height: 34px; box-sizing: border-box; display: grid; place-items: center;
   font: 900 15px/1 var(--sans); }
