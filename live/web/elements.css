@@ -222,9 +222,10 @@ html.look-soft .frame { border: 0; border-radius: var(--radius); box-shadow: ins
 /* Battle browser source only. The panel disappears with the last message. */
 .battle-chat { display: flex; flex-direction: column; justify-content: flex-end; gap: calc(5 * var(--u)); }
 .battle-chat .message { flex: none; border-radius: calc(7 * var(--u)); background: rgba(11,17,25,.90);
-  color: #f7f9fc; font: 550 calc(27 * var(--u))/1.27 var(--sans); padding: calc(12 * var(--u)) calc(18 * var(--u));
-  overflow-wrap: anywhere; box-sizing: border-box; display: -webkit-box; -webkit-box-orient: vertical;
-  -webkit-line-clamp: 6; overflow: hidden; }
+  color: #f7f9fc; font: 550 calc(24 * var(--u))/1.27 var(--sans); padding: calc(10 * var(--u)) calc(14 * var(--u));
+  overflow-wrap: anywhere; box-sizing: border-box; }
+.battle-chat .message { animation: chat-out 2s linear forwards; }
+@keyframes chat-out { to { opacity: 0; } }
 .battle-chat b { margin-right: .25em; font-weight: 750; }
 .battle-chat b span { display: inline-block; font-size: .7em; padding: .1em .25em; vertical-align: .1em;
   color: #101620; background: #ff968c; border-radius: 4px; }

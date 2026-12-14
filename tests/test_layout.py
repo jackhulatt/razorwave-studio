@@ -31,7 +31,7 @@ def test_plan_skips_pages_a_scene_already_has_whatever_the_host():
     plan = obs_plan("battle", have, "http://localhost:8765")
     assert [p["name"] for p in plan] == ["battle-chat", "chaos"]
     assert plan[0]["url"] == "http://localhost:8765/el/battle-chat"
-    assert plan[0]["box"] == {"x": 8, "y": 604, "w": 720, "h": 450}
+    assert plan[0]["box"] == {"x": 8, "y": 604, "w": 467, "h": 450}
     assert page_path("http://localhost:8765/banner?pos=tr") == "/banner?pos=tr"
     assert page_path("http://localhost:8765") == "/"
 

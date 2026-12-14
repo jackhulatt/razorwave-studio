@@ -3,6 +3,7 @@
 Ask before the milestone that needs the answer. Record the answer and date here. Proposed defaults in brackets.
 
 ## Stream feedback (Jack, 15 Dec 2026)
+- Align viewer chat with the team panel, wrap long messages and let them disappear. Initial timeout is 30 seconds.
 - Keep the port geometry. Combined uses Montserrat and dark information panels, reserving light styling for the ship selection. Keep the battle widget dark with orange emphasis.
 - Show YouTube and Twitch messages to OBS viewers only, over the WoWS team chat area until the camera is added. Keep the player's monitor unchanged.
 

@@ -96,9 +96,9 @@
            Kill feed and team chat lines weren't in that shot: positions from the 9 Dec notes.
            Facecam / chat: the locked in-battle layout (12-stream-layout.md) -->
       <div class="zone free" style="left:8px;top:8px;width:440px;height:150px">Widget (over FPS readout)</div>
-      <div class="zone free" style="left:8px;top:604px;width:720px;height:450px">Viewer chat · future facecam</div>
+      <div class="zone free" style="left:8px;top:604px;width:467px;height:450px">Viewer chat</div>
       <div class="zone" style="left:745px;top:0;width:1065px;height:195px">Ships left / score / caps</div>
-      <div class="zone" style="left:0;top:165px;width:530px;height:430px">Our team</div>
+      <div class="zone" style="left:0;top:165px;width:475px;height:430px">Our team</div>
       <div class="zone" style="left:2055px;top:165px;width:505px;height:430px">Enemy team</div>
       <div class="zone" style="left:2055px;top:600px;width:505px;height:230px">Kill feed</div>
       <div class="zone" style="left:1975px;top:835px;width:585px;height:605px">Minimap</div>
@@ -240,11 +240,10 @@ function sampleMessages() {
   const at = Date.now() / 1000;
   bus.deliver("st", "chat", { lines: $("sampleChat").checked ? [
     { platform: "youtube", name: "Alex", text: "What are you playing next?", at },
-    { platform: "twitch", name: "Sam", text: "One more game in the Belfast?", at },
+    { platform: "twitch", name: "Sam", text: "One more game in the Belfast? I missed the last one.", at },
   ] : [] });
 }
 $("sampleChat").onchange = sampleMessages;
-setInterval(() => { if ($("sampleChat").checked) sampleMessages(); }, 45000);
 $("topicText").oninput = refreshLive;
 bus.on((kind, module, px) => {
   if (kind === "topicFit") $("topicWarning").textContent = px < 30

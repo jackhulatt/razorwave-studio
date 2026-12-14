@@ -43,6 +43,7 @@ const Elements = (() => {
   const PLURAL = { DD: "Destroyers", CA: "Cruisers", BB: "Battleships", CV: "Carriers", SS: "Submarines" };
   const ROTATE_MS = 15000;              // the side panel's facts change every 15 s
   const CHAT_FRESH_S = 300;             // chat holds the side panel while someone spoke in the last 5 min
+  const BATTLE_CHAT_S = 30;
 
   // a bar per class, longest = the most common class
   function classBars(counts) {
@@ -477,15 +478,19 @@ const Elements = (() => {
       fill: true, title: "Battle chat", tick: 1000,
       draw(el, live, sel, size, chat, chaos) {
         const now = Date.now() / 1000;
-        const lines = (chat?.lines || []).filter(line => now - line.at < 60).slice(-6);
+        const lines = (chat?.lines || []).filter(line => now - line.at < BATTLE_CHAT_S).slice(-6);
         const reserve = chaos?.run_state && chaos.run_state !== "killed" ? 100 + 113 * (chaos.active?.length || 0) : 0;
         if (!lines.length || reserve >= 390) return false;
         el.className = "fill battle-chat";
-        el.style.setProperty("--u", Math.min(size.w / 720, size.h / 450) + "px");
+        // Existing OBS sources can still be 720 px wide. Align both to the team list's right edge.
+        const unit = Math.min(size.w / 467, size.h / 450);
+        el.style.setProperty("--u", unit + "px");
+        el.style.width = 467 * unit + "px";
+        el.style.clipPath = `inset(0 0 ${reserve / 450 * 100}% 0)`;
         el.style.paddingBottom = reserve / 450 * size.h + "px";
         const messages = lines.map(l => {
           const twitch = l.platform === "twitch";
-          return `<div class="message"><b class="${twitch ? "twitch" : "youtube"}"><span>${twitch ? "TW" : "YT"}</span> ${esc(l.name)}</b> ${esc(l.text)}</div>`;
+          return `<div class="message" data-at="${Number(l.at)}"><b class="${twitch ? "twitch" : "youtube"}"><span>${twitch ? "TW" : "YT"}</span> ${esc(l.name)}</b> ${esc(l.text)}</div>`;
         });
         // Rebuild on a height change too, so previously trimmed messages can return.
         if (el._reserve !== reserve) el._html = null;
@@ -494,8 +499,19 @@ const Elements = (() => {
           const room = size.h * (1 - reserve / 450);
           while (el.children.length > 1 && el.lastElementChild.offsetTop + el.lastElementChild.offsetHeight
               - el.firstElementChild.offsetTop > room) el.firstElementChild.remove();
-          const unit = Math.min(size.w / 720, size.h / 450);
-          if (unit) el.lastElementChild.style.webkitLineClamp = Math.max(1, Math.min(6, Math.floor((room / unit - 24) / 34.29)));
+          // If one message fills the whole slot, pan through the overflow instead of clipping its end.
+          const last = el.lastElementChild;
+          const overflow = last.offsetHeight - room;
+          if (overflow > 0) {
+            const duration = Math.max(1000, (BATTLE_CHAT_S - (now - Number(last.dataset.at)) - 4) * 1000);
+            last.animate([{ transform: `translateY(${overflow}px)` }, { transform: "none" }],
+              { duration, delay: 1000, fill: "both" });
+          }
+        }
+        for (const message of el.children) {
+          if (!message.style.animationDelay) {
+            message.style.animationDelay = (Number(message.dataset.at) + BATTLE_CHAT_S - 2 - now) + "s";
+          }
         }
       },
     },
