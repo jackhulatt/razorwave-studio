@@ -498,6 +498,9 @@ def test_pages_and_redirects(served):
     for path, page in (("/chaos/overlay", "chaos"), ("/masks", "chaos"), ("/banner", "selector")):
         _, _, body = get(base + path)
         assert f'src="/live/web/bus.js" data-feed="{page}"'.encode() in body, path
+        if path == "/chaos/overlay":
+            # OBS can paint the source before the first feed message arrives.
+            assert b'<div id="stage" hidden>' in body
 
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *a, **kw):

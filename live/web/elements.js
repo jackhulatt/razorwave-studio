@@ -395,7 +395,8 @@ const Elements = (() => {
           : [{ k: "none", html: `<div class="flat-kicker">Tonight</div><div class="big">No battles yet</div>` }];
         const centre = cpages[Math.floor(Date.now() / CENTRE_MS) % cpages.length];
         const fresh = cpages.length > 1 && el._ck !== undefined && el._ck !== centre.k ? " fresh" : "";
-        const left = `<div class="where"><div class="flat-kicker">${esc(own ? (played ? kicker : live.mode_name || "Free play") : kicker)}</div><div class="big">${esc(own || live.mode_name || "Free play")}</div></div>`;
+        const heading = own ? "" : `<div class="flat-kicker">${esc(kicker)}</div>`;
+        const left = `<div class="where">${heading}<div class="big">${esc(own || live.mode_name || "Free play")}</div></div>`;
         const mid = (pg, cls = "") => `<div class="results c-${pg.k}${cls}">${pg.html}</div>`;
         const handles = handleBlocks(live);
         const turn = handles.length ? Math.floor(Date.now() / HANDLE_MS) % handles.length : 0;

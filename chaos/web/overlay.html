@@ -109,9 +109,10 @@
 </style>
 </head>
 <body>
-<div id="stage">
+<!-- OBS reloads this source on scene activation. Stay transparent until the first state. -->
+<div id="stage" hidden>
 <div id="hud">
-  <div id="status"><div class="tag"><span class="unskew">CHAOS</span></div><div class="info" id="statusText"><span>CONNECTING…</span></div></div>
+  <div id="status"><div class="tag"><span class="unskew">CHAOS</span></div><div class="info" id="statusText"></div></div>
   <div id="cards"></div>
 </div>
 
