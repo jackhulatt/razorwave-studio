@@ -1,5 +1,14 @@
 # Status
 
+## Analytics milestone · 14 December 2026
+
+Separate branch `codex/analytics-search` from main with analytics upkeep from dafb953.
+[Plan, capability matrix and usage](../SEARCH.md). Added weekly Analytics collection,
+optional Reporting and Studio imports, Search tab, experiment journal and local reports.
+Validated Analytics and Studio in an isolated copy. Reporting disabled in Google Cloud,
+VPS alias unavailable. Pending live bulk comparison and Windows review before any rollout.
+No deployment, stream changes or YouTube edits.
+
 Update this at the end of every working session: date, milestone, what's done, what's left, decisions made (also copy decisions into `10-open-questions.md`), anything Jack needs to do.
 
 ## Handover (14 Dec 2026)

@@ -114,3 +114,95 @@ def test_import_reach_accepts_vidiq_shape(tmp_path):
     con = connect(settings.db_path)
     rows = con.execute("SELECT impressions, ctr FROM video_reach WHERE video_id='v1'").fetchall()
     assert rows == [(2000, 4.5)]
+
+
+def _settings(tmp_path):
+    return Settings(data_dir=tmp_path, secrets_dir=tmp_path, schedule_utc_hour=3,
+                    refresh_days=7, display_tz="UTC")
+
+
+class RejectsEngaged(FakeAnalytics):
+    def query(self, **p):
+        if "engagedViews" in p["metrics"]:
+            self.calls.append(p)
+            from googleapiclient.errors import HttpError
+
+            class _Resp(dict):
+                status = 400
+                reason = "Bad Request"
+            raise HttpError(_Resp(), b"engagedViews not supported")
+        return super().query(**p)
+
+
+def test_engaged_views_stored_and_in_summary(tmp_path, monkeypatch):
+    settings = _settings(tmp_path)
+    monkeypatch.setattr(pipeline, "build_clients", lambda s: (FakeData(), FakeAnalytics()))
+    monkeypatch.setattr(pipeline.youtube, "is_short", lambda vid: False)
+    pipeline.run(settings, "backfill")
+    con = connect(settings.db_path)
+    missing = con.execute("SELECT COUNT(*) FROM video_daily WHERE engaged_views IS NULL").fetchone()[0]
+    assert missing == 0
+    eng28, views28 = con.execute(
+        "SELECT engaged_views_28d, views_28d FROM v_video_summary WHERE video_id='v1'").fetchone()
+    assert eng28 == views28 > 0
+
+
+def test_rejected_engaged_views_leave_daily_data_intact(tmp_path, monkeypatch):
+    settings = _settings(tmp_path)
+    fake = RejectsEngaged()
+    monkeypatch.setattr(pipeline, "build_clients", lambda s: (FakeData(), fake))
+    monkeypatch.setattr(pipeline.youtube, "is_short", lambda vid: False)
+    pipeline.run(settings, "backfill")
+    con = connect(settings.db_path)
+    assert con.execute("SELECT COUNT(*) FROM video_daily WHERE views IS NOT NULL").fetchone()[0] > 0
+    assert con.execute("SELECT COUNT(engaged_views) FROM video_daily").fetchone()[0] == 0
+    # After the first rejection it stops asking for the rest of the run.
+    assert sum("engagedViews" in c["metrics"] for c in fake.calls) == 1
+    assert con.execute("SELECT status FROM pipeline_runs").fetchone()[0] == "ok"
+
+
+def test_daily_backfills_engaged_views_for_old_databases(tmp_path, monkeypatch):
+    settings = _settings(tmp_path)
+    monkeypatch.setattr(pipeline, "build_clients", lambda s: (FakeData(), RejectsEngaged()))
+    monkeypatch.setattr(pipeline.youtube, "is_short", lambda vid: False)
+    pipeline.run(settings, "backfill")  # a database with no engaged views yet
+
+    fake = FakeAnalytics()
+    monkeypatch.setattr(pipeline, "build_clients", lambda s: (FakeData(), fake))
+    pipeline.run(settings, "daily")
+    engaged_calls = [c for c in fake.calls if c["metrics"] == "engagedViews"]
+    starts = {c["filters"]: c["startDate"] for c in engaged_calls}
+    assert starts == {"video==v1": "2026-11-20", "video==v2": "2026-11-25"}  # full history
+
+    fake2 = FakeAnalytics()
+    monkeypatch.setattr(pipeline, "build_clients", lambda s: (FakeData(), fake2))
+    pipeline.run(settings, "daily")  # now only the recent window
+    for c in (c for c in fake2.calls if c["metrics"] == "engagedViews"):
+        span = date.fromisoformat(c["endDate"]) - date.fromisoformat(c["startDate"])
+        assert span <= timedelta(days=6)
+
+
+def test_copy_db_is_a_working_copy(tmp_path):
+    from wows.db import connect as wg_connect
+
+    settings = _settings(tmp_path)
+    con = wg_connect(settings.db_path)
+    con.execute("INSERT INTO wg_sessions (label) VALUES ('stream 1')")
+    con.close()
+    out = pipeline.copy_db(settings)
+    copy = wg_connect(out)
+    assert copy.execute("SELECT label FROM wg_sessions").fetchall() == [("stream 1",)]
+    # The session sequence carries over, so new sessions in the copy don't collide.
+    assert copy.execute("INSERT INTO wg_sessions (label) VALUES ('x') RETURNING session_id"
+                        ).fetchone()[0] == 2
+
+
+def test_import_reach_records_when(tmp_path):
+    import json
+
+    settings = _settings(tmp_path)
+    f = tmp_path / "reach.json"
+    f.write_text(json.dumps([{"video_id": "v1", "impressions": 10, "ctr": 2.0}]))
+    pipeline.import_reach(settings, str(f))
+    con = connect(settings.db_path)
+    assert con.execute("SELECT imported_at IS NOT NULL FROM video_reach").fetchone()[0]
