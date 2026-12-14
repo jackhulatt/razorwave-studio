@@ -2,7 +2,12 @@
 
 Update this at the end of every working session: date, milestone, what's done, what's left, decisions made (also copy decisions into `10-open-questions.md`), anything Jack needs to do.
 
-## Handover: start here (11 Dec 2026)
+## Handover (14 Dec 2026)
+Jack streamed on Sunday 13 Dec. The port layout worked well as a prototype. Tracking worked, with manual result entry when leaving early. Co-op filtering remains unconfirmed. Keep the manual option.
+
+Next, preserve the layout and fix the names and readability issues before restyling. See [the stream test plan](13-overlay-panels.md#stream-test-follow-up) for the proposed order, examples from local replays and acceptance checks. Jack wants to tailor the overlay to each stream in the app. No runtime changes in this handover. M2 still awaits the paper test (Q6).
+
+## Previous handover (11 Dec 2026)
 **Where things are.** M1 is tested on Jack's Windows PC and merged into `main` (`41cbdea`). M1b steps 1 and 2 are tested on Jack's PC (4 random battles, 11 Dec) and merged into `main` (`8239c18`). Step 2c (potential, assists, captures), the battle widget redesign, the bottom bar in three boxes and the side panel cards from replays are merged into `main` (`4078200`, 11 Dec). Leaving early and co-op still to try on a stream. Next: Jack's styling pass (colours, fonts), mode tie-in and customisable text.
 
 **M1b step 1 built** (`11-replays.md` → Step 1): `live/replays/` watches the newest version folder of the replays folder (found automatically: `D:\Games\World_of_Warships\replays` on Jack's PC) once a second, read-only. `tempArenaInfo.json` appearing starts the battle with the ship you're in; the finished `.wowsreplay` (or the arena file gone for 10 s) ends it and opens the result form. Map, battle type and replay file go on the battle; the map shows in the dashboard's battles table. Hotkeys still work; whichever is first wins. Settings → Replays: on/off, folder, which battle types count (Random and Ranked by default). Locked ship ≠ the ship you're in → a dashboard notice. `python -m live replay FILE` shows what's read. Checked on Jack's real folder: auto-detect works, old replays are ignored, his newest replay reads as Smolensk on Faroe.
@@ -21,13 +26,9 @@ Jack confirmed the Encounter numbers are right (11 Dec).
 
 **Battle widget redone** (same branch): in a battle it shows the battle number, type and map, then the ship large, then tier, class and nation, then tonight's last 8 results as small boxes and the score. No drop shadow. Fits the 430x150 source; checked with a long name and nine results, and with the first battle of the night. Between battles it is unchanged.
 
-**Planned next on this branch:** potential damage, assists ("Assisted in destruction" ribbon) and captures ("Captured" + "Assisted in capture") on the Tonight panel's second line (`11-replays.md` → Step 2c).
-
-**Still to test with Jack:** play a few random battles with no F1/F2: start, end and the form filled in; one battle left early (form waits for win/loss, stats still there); a co-op battle (ignored, note on Settings → Replays).
-
 **After each game patch:** re-extract the game definitions into `wows-defs/res/` (git-ignored), or results stop being read (the form still works).
 
-**Next overlay work is planned in `13-overlay-panels.md`** (Jack, 10 Dec: keep the layout and the rotating cards; panels must follow the mode; his own text and choices; a new look). **Then** (Jack's call on order): M1b replays (`11-replays.md`; Jack's spike scripts need copying into the repo first) or the stream layout steps (`12-stream-layout.md` → Steps: chat and alerts from Streamer.bot, chaos HUD, overlay hotkeys). M2 Bingo needs Jack's paper test results (Q6).
+**Other stream layout work** in `12-stream-layout.md` includes chat and alerts from Streamer.bot, chaos HUD and overlay hotkeys.
 
 **Files Claude Code needs that are not in git** (on purpose): `.env` (OBS password, API keys), `data/` (settings, saved games, screenshots: `data/live/preview/` is empty on Windows, so Preview shows a grid until Jack adds `battle_*.png` / `port_*.png` at 2560×1440; they show other players' names, never commit them), `wows-defs/`.
 

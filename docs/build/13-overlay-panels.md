@@ -2,7 +2,16 @@
 
 Jack, 10 Dec 2026, after seeing the never-empty port scene: "the layout itself looks good, and I like the rotating panel cards. we just need to make sure this will always tie in with the mode selected, and that there's options for me to customise the text displayed … i'm not so much of a fan of the styling and stuff like that with colours and fonts."
 
-This is a **plan**. Layout stays as it is (`12-stream-layout.md`, "Never empty"). Three pieces of work, in this order.
+## Stream test follow-up
+
+Proposed order after Sunday's stream (13 Dec 2026). Keep the existing layout. Check each change in Preview at actual OBS source sizes and have Jack try it on Windows before merging.
+
+1. **Match map names.** The replay reader currently formats internal identifiers. In the installed English catalogue (`res/texts/en/LC_MESSAGES/global.mo`), all 23 distinct maps sampled from recent replays have matching keys. Use the upper-case `IDS_SPACES/<identifier>` key from either header field. For example, `57_RioDeJaneiro` is Raider's Bay, `16_OC_bees_to_honey` is Hotspot and `28_naval_mission` is Tears of the Desert. Resolve once for the widget, dashboard and replay statistics. Keep the existing formatter as a fallback for unknown maps or missing files. Test both header formats and the fallback. Keep game files local and read-only.
+2. **Fit the content.** Reproduce Sunday's bottom-right port topic at Jack's saved size. The bar currently shrinks all three boxes together down to 60% and still clips. Fit the topic independently, allowing two lines. In the 430×150 battle widget give the map its own line when needed, dropping the battle counter first. Test a 60-character topic, a long unbroken word, long map and ship names together, loaded fonts and a full stats rotation. Keep neighbouring boxes steady. If text cannot fit readably, warn in Preview before applying it.
+3. **Tailor each stream.** Start with Free Play. Give Jack an On stream editor with a live preview, editable headings and topic, custom cards, visibility, order and timing. Try named presets within a mode so two Free Play streams can have different line-ups. Verify switching presets restores both text and card choices without restarting OBS or resetting session stats. Use the mode interface below as new modes arrive.
+4. **Compare visual styles** with the same long examples in each mock-up. Choose fonts and colours after testing readability.
+
+The following sections describe the original proposal.
 
 ## 1. Panels come from the mode
 Today the fact pages are hard-coded in `live/web/elements.js` (`factPages`) and only know free play. Bingo (M2), The Gauntlet (M3) and Chat vs Me (M4) each need their own.
@@ -39,5 +48,5 @@ Jack doesn't like the current colours and fonts (flat Fredoka/Nunito, pink headi
 - **In-battle widget:** no shadow or 3D, like the port panels. "Battle 1" and the results boxes aren't much use to a viewer mid-battle; show what is: the ship with tier and class, map and battle type, what's at stake in the mode, the chaos effect. Plan and mock up before building (Jack: "no code now")
 - **"Last battle" card** in the rotating side panel after a battle: ship, result, damage, kills, spotting (from `battle["replay"]`, M1b step 2). Jack's own numbers only
 
-## Before any of this
-Finish M1 and merge it: chaos kill switch on stream, a spin with a pool (F5, F6, F1, F2) with the picture on the card. Then this work goes on its own branch (`live-overlay-panels`). M1b (battles start and end by themselves from the replays folder) can go before or after; it touches different code.
+## Branch
+M1 and the core M1b replay work have merged. Use a dedicated milestone branch for overlay work.

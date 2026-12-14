@@ -2,6 +2,10 @@
 
 Ask before the milestone that needs the answer. Record the answer and date here. Proposed defaults in brackets.
 
+## Stream feedback (Jack, 14 Dec 2026)
+- Keep the working port layout. Make it easier to tailor in-app for individual streams. Long topics and map names need to remain readable. Use the game's map names.
+- Tracking worked on Sunday. Leaving early still requires manual result entry.
+
 ## Before M1
 - None left (1–5 answered 9 Dec, see below)
 
