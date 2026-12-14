@@ -3,17 +3,19 @@
 Update this at the end of every working session: date, milestone, what's done, what's left, decisions made (also copy decisions into `10-open-questions.md`), anything Jack needs to do.
 
 ## Handover (14 Dec 2026)
-**In-game widget controls added on the readability branch.** Live → In-game widget previews the current battle or a labelled example. Choose which heading and ship fields appear, choose the bottom section and apply to stream. Automatic uses the active topic in Free Play. Other choices are topic, objective (locked selector challenge), selection method, results, custom text or hidden. Missing text collapses the row. Settings persist globally for now. No change to OBS sources. Tested in Chrome with synthetic data and 880 layout cases, 230 pytest tests passed and Ruff clean. Awaiting Jack's OBS check.
+**Overlay readability milestone complete** (`codex/overlay-readability`, implementation through `33f91ff`). Jack tried the port overlay on Windows and confirmed the scene switch fix in OBS. He approved the widget design. A live match check of the new controls and map names is still useful.
+
+**In-game widget controls.** Live → In-game widget previews the current battle or a labelled example. Choose which heading and ship fields appear, choose the bottom section and apply to stream. Automatic uses the active topic in Free Play. Other choices are topic, objective (locked selector challenge), selection method, results, custom text or hidden. Missing text collapses the row. Settings persist globally for now. No change to OBS sources. Tested in Chrome with synthetic data and 880 layout cases, 230 pytest tests passed and Ruff clean.
 
 Jack streamed on Sunday 13 Dec. The port layout worked well as a prototype. Tracking worked, with manual result entry when leaving early. Co-op filtering remains unconfirmed. Keep the manual option.
 
-**Ready for Jack to try on Windows** on `codex/overlay-readability`. Replay headers use the installed English map catalogue for both battle tracking and replay statistics. The reader looks beside the replays folder, caches the catalogue until restart and falls back to formatted identifiers. Existing saved battle records are unchanged. All 23 distinct maps in the local sample matched.
+**Map names.** Replay headers use the installed English map catalogue for both battle tracking and replay statistics. The reader looks beside the replays folder, caches the catalogue until restart and falls back to formatted identifiers. Existing saved battle records are unchanged. All 23 distinct maps in the local sample matched.
 
 The port bar fits its three columns independently. Long topics wrap over as many lines as needed within the existing box. The battle header drops the counter first, then tightens spacing and prioritises the map. Long ship names scale separately. Preview → Between battles → Try a stream topic is local to Preview. It warns below 30 px at the default source size. The dashboard still sets the live topic.
 
 Checks passed on 14 Dec: 228 pytest tests, Ruff and 320 synthetic Chrome layout checks across the four bundled fonts, both looks, two HUD styles, long topics, rotating content and long map and ship names. Still to check in OBS: try a long topic through a stats rotation and compare the next battle's map with the loading screen.
 
-**Next after Jack's test** is [in-app customisation and named presets](13-overlay-panels.md#stream-test-follow-up), keeping the layout. Later, try letting chat vote on a shortlist of ships. M2 still awaits the paper test (Q6).
+**Next** is [in-app customisation and named presets](13-overlay-panels.md#stream-test-follow-up), keeping the layout. Later, try letting chat vote on a shortlist of ships. M2 still awaits the paper test (Q6).
 
 **Follow-up, 14 Dec.** Custom topics now stand alone throughout the session. The chaos source starts hidden until the first state. Jack confirmed the scene switch flicker is fixed in OBS. The in-game widget now omits the Free Play heading throughout the session, including before a battle and at the final score.
 
