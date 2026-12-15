@@ -1,5 +1,7 @@
 # Razorwave Studio
 
+For ranking videos, run `start_tierlist.bat`. See the [tier list desk and OBS guide](tierlist/README.md).
+
 Creator tooling for the [Razorwave](https://www.youtube.com/@RazorwaveTV) YouTube channel.
 
 The first module is an **analytics pipeline**: it pulls channel and per-video data from the

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tier lists · Razorwave</title>
+<link rel="stylesheet" href="/desk.css">
+<body>
+<script>if (/^\/(obs|record)$/.test(location.pathname)) document.body.classList.add('obs')</script>
+<header>
+  <b class="brand"><i></i>RAZORWAVE</b><span class="divider"></span>
+  <select id="projects" aria-label="Board"></select>
+  <button id="create">＋ New list</button>
+  <span id="sync">Connecting…</span>
+  <a href="/record" target="_blank">Record ↗</a>
+  <a href="/obs" target="_blank">OBS view ↗</a>
+  <button id="export" class="primary">↓ Export PNG</button>
+</header>
+<main>
+  <div class="heading">
+    <h1 id="title"></h1><span id="progress"></span>
+    <button id="marker" title="Add a timestamp to the edit log (M)">⚑ Mark</button>
+    <button id="undo" title="Undo placement (Ctrl+Z)">↶ Undo</button>
+    <button id="final">Show board on OBS</button>
+  </div>
+  <div id="closeup" hidden></div>
+  <div class="track"><div id="fill"></div></div>
+  <div class="workspace">
+    <section>
+      <article id="hero" draggable="true"></article>
+      <div id="voteBar"><span id="connection"></span><span id="tally"></span><button id="vote"></button></div>
+      <div id="keys"></div>
+    </section>
+    <aside>
+      <div class="row"><b>Queue</b><span id="left"></span><select id="group" aria-label="Category"></select></div>
+      <input id="search" type="search" placeholder="Search all entries…" aria-label="Search entries">
+      <div id="queue"></div>
+    </aside>
+  </div>
+  <div class="heading sub">
+    <h2>Rankings</h2><span id="comparison"></span>
+    <select id="zoom" aria-label="OBS close-up"></select>
+    <button id="prev" aria-label="Previous page">←</button><span id="page"></span><button id="next" aria-label="Next page">→</button>
+    <button id="labels">Edit tiers</button>
+  </div>
+  <div id="lanes"></div>
+  <footer id="dates"></footer>
+</main>
+<dialog id="newList"><form id="newForm">
+<h2>New tier list</h2>
+<label>Starting list<select id="template"></select></label>
+<label>Board name<input id="boardName" required maxlength="80" placeholder="Give this list a name"></label>
+<label id="entries" hidden>One name per line · exact ship names include stats<textarea id="names" rows="9"></textarea></label>
+<div class="actions"><button type="button" class="cancel">Cancel</button><button class="primary">Create list</button></div>
+</form></dialog>
+<dialog id="edit"><form id="editForm">
+<h2>Edit tier labels</h2><div id="fields"></div>
+<div class="actions"><button type="button" class="cancel">Cancel</button><button class="primary">Save labels</button></div>
+</form></dialog>
+<div id="notice" role="status" hidden></div>
+<svg id="pointer" hidden viewBox="0 0 30 36" aria-hidden="true">
+  <path d="M2 2L26 21H15L21 32L15 35L9 23L2 30Z" stroke="#101722" stroke-width="2" fill="white" stroke-linejoin="round"/>
+</svg>
+<script type="module" src="/desk.js"></script>
+</body></html>

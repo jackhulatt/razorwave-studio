@@ -3,6 +3,8 @@
 Ask before the milestone that needs the answer. Record the answer and date here. Proposed defaults in brackets.
 
 ## Stream feedback (Jack, 15 Dec 2026)
+- Show the tier buttons and mouse deliberation on the recording page. Hide top bar, chat connection status and OBS controls.
+- Tier lists use the Combined overlay style. Include ship names, Roman numeral tiers and class codes even on crowded lists. Support all 150 Christmas drops, manual ranking with optional chat, OBS, editing markers and a full PNG.
 - Use the large API artwork on ship cards. Keep the existing card dimensions.
 - Align viewer chat with the team panel, wrap long messages and let them disappear. Initial timeout is 30 seconds.
 - Keep the port geometry. Combined uses Montserrat and dark information panels, reserving light styling for the ship selection. Keep the battle widget dark with orange emphasis.

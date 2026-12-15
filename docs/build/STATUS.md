@@ -3,6 +3,16 @@
 Update this at the end of every working session: date, milestone, what's done, what's left, decisions made (also copy decisions into `10-open-questions.md`), anything Jack needs to do.
 
 ## Handover (15 Dec 2026)
+The Santa template and existing default board now use **2026 Santa Crate Ship Tier List**. The queue remains grouped by rarity.
+
+Recording cards now include ship artwork beside the name, tier and class in the Rankings rows. Direct Chrome window capture works from `/record` with cursor capture enabled.
+
+Tier list recording update. Set up at `/`, click **Record** to rank in Chrome at `/record`, and capture `/obs` in OBS. Both recording pages show the tier buttons and queue. The source mirrors the presenter’s pointer and button highlights. The desk stays private.
+
+**Tier lists** on `codex/tier-list`. Run `start_tierlist.bat` and use `http://127.0.0.1:8770/obs` as a 1920×1080 browser source. The separate desk has the 150 Santa drops, maps, tech trees, custom entries, optional Streamer.bot votes, undo, autosave, edit logs and PNG export. See [tier list guide](../../tierlist/README.md). Combined colours and font are fixed for this tool.
+
+Chrome practice check covered all 150 images, a full PNG download and a 125-ship tier split across seven close-ups. Confirm OBS capture and real chat with Jack on Windows before merging. No changes to existing scenes or the live app.
+
 Ship cards now use the large Wargaming image, falling back to medium then small when a URL is missing. Existing cached image URLs work without a resync.
 
 **Combined overlay and viewer chat** on `codex/combined-stream-overlay` from main. Jack's local look is Combined, Montserrat and Charcoal. Preview retains the older styles. The port keeps its OBS layout, with a light selection card, dark supporting panels and no permanent reveal over the game. The compact battle widget uses the same font with an orange accent.
