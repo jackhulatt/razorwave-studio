@@ -516,6 +516,18 @@ def post(url, body=None, headers=None):
             return e.code, {"error": raw.decode()}
 
 
+def test_mic_dashboard_guards(served, monkeypatch):
+    app, base = served
+    url = base + "/api/live/microphone"
+    headers = {"X-Live": "1"}
+    assert post(url, {"action": "start"})[0] == 403
+    assert post(url, {"action": "start"}, headers)[0] == 400
+    monkeypatch.setattr(app, "headless", False)
+    monkeypatch.setattr(app.engine, "dry_run", False)
+    assert post(url, {"action": "status"}, headers)[1]["active"] is False
+    assert post(url, {"action": "bad"}, headers)[0] == 400
+
+
 def test_pages_and_redirects(served):
     app, base = served
     for path in ("/", "/overlay", "/intermission", "/preview", "/el/battle-chat", "/live/web/bus.js",

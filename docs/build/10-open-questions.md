@@ -2,6 +2,17 @@
 
 Ask before the milestone that needs the answer. Record the answer and date here. Proposed defaults in brackets.
 
+## Studio mic (Jack, 15 Dec 2026)
+- Use 50% de-essing and 30% RNNoise blend on Typing gate, keeping speech detection
+  enabled and the typing gate opening at −24 dB. Let both gates close more
+  slowly for quiet sentence endings and laughter. Whisper pickup is optional.
+- Keep the separate Speech gate 30% preset for comparison. Typing gate uses a 45%
+  speech threshold, 30 ms lookahead, 120 ms hold and 180 ms fade.
+- Process in OBS directly. Use keyboard reduction, 75 Hz high-pass, Gentle 2:1 compression,
+  de-essing, a 3:1 RMS expander at −44 dB and a −2 dB limiter. Studio offers 3:1 compression.
+  Leave OBS's separate suppression filter off. Use the dashboard for metering and preset changes.
+- Check the live route and sync locally with OBS before a stream.
+
 ## Stream feedback (Jack, 15 Dec 2026)
 - Show the tier buttons and mouse deliberation on the recording page. Hide top bar, chat connection status and OBS controls.
 - Tier lists use the Combined overlay style. Include ship names, Roman numeral tiers and class codes even on crowded lists. Support all 150 Christmas drops, manual ranking with optional chat, OBS, editing markers and a full PNG.

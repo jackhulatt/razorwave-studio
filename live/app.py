@@ -44,6 +44,7 @@ from chaos.triggers import RandomTimer, Wheel
 from . import layout
 from .content import Content, ContentError, chaos_effect_info, load_content
 from .feed import Feed
+from .microphone import Microphone
 from .modes import MODE_CLASSES
 from .obs import ObsSwitcher
 from .replays.header import BATTLE_TYPES, DEFAULT_TYPES
@@ -394,6 +395,7 @@ class LiveApp:
                  clock: Callable[[], float] = time.monotonic, rng: random.Random | None = None,
                  log: EventLog | None = None, obs: ObsSwitcher | None = None):
         self.profile, self.port, self.headless = profile, port, headless
+        self.microphone = Microphone()
         self.data_dir = data_dir
         self.notices: list[str] = []
         self.replay_note = ""
@@ -930,6 +932,7 @@ class LiveApp:
 
     def shutdown(self) -> None:
         self.filt.clear()
+        self.microphone.shutdown()
         self.selector.stop()
         self.obs.stop()
         self.replays.stop()
