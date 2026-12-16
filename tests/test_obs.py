@@ -50,7 +50,8 @@ class FakeObs:
         if kind == "GetSceneItemList":
             if rq["sceneName"] not in self.items:
                 return False, {}
-            return True, {"sceneItems": [dict(i) for i in self.items[rq["sceneName"]]]}
+            items = self.items[rq["sceneName"]]
+            return True, {"sceneItems": [dict(i, sceneItemIndex=n) for n, i in enumerate(items)]}
         if kind == "GetInputSettings":
             return True, {"inputSettings": {"url": self.inputs[rq["inputName"]][1]}}
         if kind == "GetInputList":
@@ -240,7 +241,7 @@ def test_adds_missing_sources_scaled_to_the_obs_canvas(obs):
         # battle: the masks Jack added by hand count (matched on the page), the rest are added
         done = sw.add_sources("Battle", "battle", "http://127.0.0.1:8765")
         assert done["hidden"] == []
-        assert done["added"] == ["Overlay: battle widget", "Overlay: chaos"]
+        assert done["added"] == ["Overlay: battle widget", "Overlay: battle chat", "Overlay: chaos"]
         assert obs.names("Battle").count("Chaos Agent Masks") == 1
 
         # a second go adds nothing and moves nothing
@@ -249,6 +250,25 @@ def test_adds_missing_sources_scaled_to_the_obs_canvas(obs):
         assert obs.transforms == before
         with pytest.raises(ValueError, match="no scene called “Gone”"):
             sw.add_sources("Gone", "battle", "http://localhost:8765")
+    finally:
+        sw.stop()
+
+
+def test_refresh_adds_only_missing_chat_to_existing_battle_layout(obs):
+    sw, _ = switcher(obs)
+    try:
+        obs.inputs["Widget"] = ("browser_source", "http://localhost:8765/el/widget")
+        obs.items["Battle"].append(obs._item(5, "Widget"))
+        for _ in range(2):
+            sw.refresh_pages(8765, "Battle")
+            sw.scenes()  # wait for earlier worker jobs
+        assert obs.names("Battle") == ["WOWS", "Overlay: battle chat", "Chaos Agent Masks", "Widget"]
+        assert len(obs.transforms) == 1
+        transform = next(iter(obs.transforms.values()))
+        assert (transform["positionX"], transform["positionY"]) == (6, 453)
+        sw.refresh_pages(8765, "Port")
+        sw.scenes()
+        assert obs.names("Port") == ["WOWS", "Intermission"]
     finally:
         sw.stop()
 

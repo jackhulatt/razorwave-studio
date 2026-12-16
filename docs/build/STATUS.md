@@ -8,7 +8,8 @@ collect playback by Pacific day and video, with a Playback tab, status coverage 
 and weekly report in a separate local database under `data/playback`. Both Reporting jobs
 delivered 30 days through 13 December. The Analytics playback report reaches the same date.
 Recheck Latouche-Tréville when 14 December onwards is available. Studio and API periods
-must match. VPS schedule unverified, no deployment or merge. Windows review pending.
+must match. Jack requested the PR and merge on 16 December. Windows checks include
+the live API refresh and Streamlit smoke test. VPS schedule unverified, no deployment.
 
 ## Analytics milestone · 14 December 2026
 
@@ -24,7 +25,171 @@ and explicit deployment approval still pending. No stream or published content c
 
 Update this at the end of every working session: date, milestone, what's done, what's left, decisions made (also copy decisions into `10-open-questions.md`), anything Jack needs to do.
 
-## Handover (14 Dec 2026)
+## Audio Lab (15 Dec 2026, codex/audio-lab)
+
+Jack settled on Typing gate with 50% de-essing and 30% RNNoise audio blend.
+Speech detection stays enabled at 45%. Reapplying Typing gate preserves these choices.
+
+Typing-only meter test reached about −25 dBFS despite the speech gate. Added Typing gate
+with a second OBS gate just before the limiter. To preserve quiet endings and laughter,
+it opens at −24 dB and closes at −44 dB with 2 ms attack, 200 ms hold and 180 ms release.
+The companion speech gate holds for 120 ms and fades over 180 ms. Check on a fresh take.
+Speech gate 30% returns to the single gate.
+
+Installed razorwave-speech.dll alongside the native mic module. The new Speech gate 30%
+preset uses Gentle plus RNNoise after the expander and before the final limiter. The dashboard
+shows speech probability and offers 30%, 55%, 80% and 100% blends. Gentle removes the gate.
+Gate settings are adjustable in Mic/Aux filters. At 30 ms lookahead the gate adds 40 ms,
+bringing the custom filters to 72 ms in isolation. Check live sync and quiet starts on
+a new recording. Comparison WAVs are under data/audio-lab/native-211554.
+
+The Windows dashboard now monitors OBS Mic/Aux and changes native presets under Settings.
+OBS 32.1.1 loaded razorwave-mic.dll from ProgramData and confirmed Gentle on the Scarlett
+before the speech gate trial.
+The old cable route is retired. Studio can close during a recording. Restore original uses
+data/audio-lab/before-native.json. Only switch presets with streaming and recording stopped.
+The native filters together delayed a test impulse by 32 ms. Verify total sync, breathing
+and quiet word endings on a local OBS recording. See native/mic/README.md for rebuild steps.
+
+Reduced Solo gain passed the new excited test. Leave Windows at 0 dB. The approved
+keyboard profile is local in data/audio-lab/studio-keys.npy. To regenerate, run
+`uv run python -m audio_studio path/to/Close.wav --start 5 --end 11` with isolated keys
+in that interval and rebuild the plug-in. The retired FFmpeg bridge added about 151 ms
+in simulation. The native filters use neither FFmpeg nor VB-CABLE.
+
+Scarlett at 0 dB in Windows and full hardware gain reduced high-frequency room noise
+relative to close speech. Excited clipped at the interface (red halo, repeated −6 dBFS
+plateaux in mono). Added a warning for this pattern.
+
+Offline NVIDIA 70% test (set before Load, confirmed by readback). Compared the bright EQ,
+fixed cuts and a dynamic cut on quiet tails with gentle de-essing. The dynamic preview
+reduced the measured tails after “heal” and “today” by 6.6 and 5.5 dB after level matching.
+Local nvidia70_preview.py recreates the clips. No OBS or dashboard changes.
+
+NVIDIA SDK denoiser improved overall sound but Jack heard swishing. The original test
+requested 85% after loading the effect. Post-load intensity changes read back correctly
+but sounded effectively full strength. Set intensity before Load on a fresh handle for
+each test. Verified distinct 60% and 85% results on local recordings. OBS advertises
+nvidia_audiofx_filter but its live intensity behaviour has not been tested.
+
+Jack still heard a muddy, underwater sound on the presence preview. Open-AB.wav compares
+that version with fresh EQ from raw takes, using four broad bands of light hiss control
+above 2 kHz. EQ-vs-open.wav isolates the effect of that control. No click repair, gate
+or live changes. Local experiment saved in open_preview.py alongside the noise takes.
+
+Jack accepts loud clicks. Prioritise voice clarity and low hiss. Clip 1B nearly removed
+the hiss but sounded slightly muddy, especially in gameplay. Latest offline comparison
+(Clarity-check.wav in the noise take folder) drops click repair and lifts stronger speech
+around 2–5 kHz. No change to Live light. Check quieter off-axis speech separately.
+
+Jack heard less underwater processing on the Light + gap previews but still heard hiss
+during speech and a prominent click on “activate”. Latest offline trial (clear_preview.py
+in the local noise take folder) uses a room spectrum, smooth band attenuation and brief
+click repair. Compare Speech-AB and Key-press-AB before considering live changes.
+High-frequency energy during vowels is a proxy, not an isolated measurement of hiss.
+
+Jack heard hiss under speech and an artificial, underwater voice in the Combined previews.
+Those used raw takes without Live light. Keep Combined out of live use. Revised offline
+listening samples use the Light filter with five seconds of Room prepended to learn noise,
+then lower the whole signal in speech gaps by up to 12.4 dB. No separate frequency masks
+on voice. Check speech quality before considering a live change, particularly since the
+offline experiment looks ahead and lets some clicks through.
+
+All eight noise takes completed. Added an offline Combined preview for full sets and
+10 ms event measurements on reserved noise samples so pauses do not hide isolated clicks.
+Chair gets the lowest weight to preserve speech. No live filter changes. Compare the
+original and processed Play, Shift and Voice takes before moving this into the live chain.
+
+Jack liked the keyboard reduction preview, with slight processing during simultaneous
+speech. Noise profiles (or launch audio_lab with --noise) captures eight standalone
+Scarlett takes in data/audio-lab/noise-*. Keep the first five speech-free. Record Voice
+alone, Play with keys and mouse, then Shift with chair movement. Keep gain fixed.
+Each noise is tested separately on Voice and its relevant mixed take. The final quarter
+of each isolated sample is reserved for evaluation, excluding the last half second.
+Mild and Strong previews play original then processed with gain matched on Voice.
+Results are raw input experiments, without the Live light or OBS chain. Inspect for
+speech damage and intermittent squeaks before considering live use. The final take
+builds previews automatically. Build previews can run a partial set (Room, Voice and
+at least one noise). New set or switching modes starts a fresh folder.
+
+Standalone Windows tool via `start_audio_lab.bat` (uv supplies sounddevice and numpy).
+No admin rights required. Monitor OBS uses a separate read-only localhost connection on
+4455 with the existing .env password. Shows Mic/Aux history and selected input peaks.
+Silence can be intentional. Meters alone cannot diagnose lost syllables or mute state.
+
+Select the Scarlett and press Record take for each prompt. Keep gain fixed throughout.
+Stop discards an incomplete take. New set starts a separate folder. Open results for WAVs
+and report.json under ignored data/audio-lab. Repeating a step replaces that take.
+The speech comparison uses the 80th percentile of 50 ms RMS levels. Room uses the median.
+Movement previews approximate expansion alone at the original input level, without
+suppression or compression. The gentle threshold (room + 6 dB) is a listening test only.
+Windows input levels may differ from OBS. Calibration itself leaves OBS untouched.
+
+Jack completed all six takes and repeated Excited with lower gain. Repeat room measurements
+at the same gain as speech. Compare live mic opens the selected input for peak and level
+drop warnings without saving audio. Treat these as prompts to listen.
+
+Hiss and speech offers explicit OBS trials with or without RNNoise. Both replace settings
+and order on the four existing Mic/Aux filters. The first backup stays in
+data/audio-lab/before-trial.json until Restore original. Trials persist after closing.
+Record both starts a normal OBS scene recording (including video) plus a separate raw input
+for 24 seconds. Keep OBS idle beforehand and leave its controls alone during capture.
+Requires Advanced recording with track 2 as the first recorded audio stream, Mic/Aux
+on track 2, FFmpeg on PATH or in ShareX. Silence other sources on that track.
+OBS keeps its video even if cancelled. Check recording status if the connection drops.
+Open results for the aligned, speech-matched listening comparison and frequency bands.
+Noise measurements cover the quiet section only. A muted track or ordinary pauses can
+mislead level comparisons. Check word endings by ear before choosing a preset.
+
+Jack's first real RNNoise trial confirmed the preset and paired recording. FFmpeg initially
+returned 20.736 s before the MKV finished. Recovered 23.893 s from the same MKV. Now retry
+partial decodes and allow Retry last pair from disk without OBS. No remux required.
+Live meter warnings and restore still need real OBS testing. No dashboard integration yet.
+
+Jack prefers RNNoise off and liked the offline FFmpeg noise profile. The next live trial
+uses Speex at −9 dB with the same gentle dynamics. The 24 s prompts now separate typing
+alone (15–18 s) from speech with typing (18–21 s). Only new pairs report the isolated
+typing peak. Listen-raw-then-light.wav uses the quiet opening as an offline noise sample,
+separate from the live OBS filters. Leave Air and phantom power off for this comparison.
+
+Speex −9 dB tested with Jack. Speech continued into the first second of the typing prompt,
+so the typing peak now uses 16–17.5 s. Check the clip before interpreting peak changes.
+
+Jack prefers the offline light preview. Experimental Live light in Hiss and speech sends
+the first Scarlett channel through the same FFmpeg filter to the installed 48 kHz VB-CABLE.
+Only use with the cable free. Other apps listening to it can hear the mic. Start light
+and stay quiet for four seconds. Switch OBS saves Mic/Aux routing in data/audio-lab/light-route.json,
+selects CABLE Output, bypasses OBS suppression and keeps the remaining dynamics.
+Record both before going live. Stop and restore with OBS idle returns the previous mic and
+suppression state. If interrupted, reopen the same collection and use Stop and restore.
+The pipe and simulated devices passed a short playback check. Verify actual latency, level,
+long-run stability and restoration on Jack's setup before stream use.
+
+Fixed Windows Live light startup error −9999. Reproduced with silent output alone on the
+worker thread. Initialising COM on that thread allowed six seconds of synthetic silence
+through the real VB-CABLE with zero interruptions. Device errors now name the local
+endpoint. Restart Audio Lab before retrying. Mic capture and OBS routing remain to test.
+
+## Handover (15 Dec 2026)
+The Santa template and existing default board now use **2026 Santa Crate Ship Tier List**. The queue remains grouped by rarity.
+
+Recording cards now include ship artwork beside the name, tier and class in the Rankings rows. Direct Chrome window capture works from `/record` with cursor capture enabled.
+
+Tier list recording update. Set up at `/`, click **Record** to rank in Chrome at `/record`, and capture `/obs` in OBS. Both recording pages show the tier buttons and queue. The source mirrors the presenter’s pointer and button highlights. The desk stays private.
+
+**Tier lists** on `codex/tier-list`. Run `start_tierlist.bat` and use `http://127.0.0.1:8770/obs` as a 1920×1080 browser source. The separate desk has the 150 Santa drops, maps, tech trees, custom entries, optional Streamer.bot votes, undo, autosave, edit logs and PNG export. See [tier list guide](../../tierlist/README.md). Combined colours and font are fixed for this tool.
+
+Chrome practice check covered all 150 images, a full PNG download and a 125-ship tier split across seven close-ups. Confirm OBS capture and real chat with Jack on Windows before merging. No changes to existing scenes or the live app.
+
+Ship cards now use the large Wargaming image, falling back to medium then small when a URL is missing. Existing cached image URLs work without a resync.
+
+**Combined overlay and viewer chat** on `codex/combined-stream-overlay` from main. Jack's local look is Combined, Montserrat and Charcoal. Preview retains the older styles. The port keeps its OBS layout, with a light selection card, dark supporting panels and no permanent reveal over the game. The compact battle widget uses the same font with an orange accent.
+
+Viewer chat is OBS only. Open OBS before starting the live app. With scene switching enabled the app adds **Overlay: battle chat** to the configured battle scene if it already has the local widget. Otherwise use Settings → Add missing sources to OBS. The full-screen /overlay also includes chat. The viewer chat box is 467×450 at (8,604), aligned with the team list. Older 720 px sources show the narrower column too. Messages wrap, scroll when oversized and fade away after 30 seconds. Port chat is unchanged. The source can be hidden in OBS. Preview → Show sample viewer chat uses fake messages. No player-side overlay or input changes.
+
+Jack approved the overlay for merge on 15 Dec. The three implementation commits are `b538f7e`, `b98c357` and `a799edb`. Both scenes were checked in Chrome using game screenshots and simulated chat. The automated checks covered OBS source setup with a test server. Live Streamer.bot delivery in OBS remains unconfirmed. Named stream presets and the panel editor are next.
+
+## Previous handover (14 Dec 2026)
 **Overlay readability milestone complete** (`codex/overlay-readability`, implementation through `33f91ff`). Jack tried the port overlay on Windows and confirmed the scene switch fix in OBS. He approved the widget design. A live match check of the new controls and map names is still useful.
 
 **In-game widget controls.** Live → In-game widget previews the current battle or a labelled example. Choose which heading and ship fields appear, choose the bottom section and apply to stream. Automatic uses the active topic in Free Play. Other choices are topic, objective (locked selector challenge), selection method, results, custom text or hidden. Missing text collapses the row. Settings persist globally for now. No change to OBS sources. Tested in Chrome with synthetic data and 880 layout cases, 230 pytest tests passed and Ruff clean.

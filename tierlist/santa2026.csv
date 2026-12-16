@@ -1,0 +1,151 @@
+category,ship_id,name,tier,type,nation
+Uncommon,3765384528,Rio de Janeiro,5,Battleship,pan_america
+Uncommon,3765319120,Okhotnik,5,Destroyer,ussr
+Uncommon,3765351888,Krasny Krym,5,Cruiser,ussr
+Uncommon,3765352400,Exeter,5,Cruiser,uk
+Uncommon,3765319664,Hill,5,Destroyer,usa
+Uncommon,3543577808,Xin Zhong Guo 14,6,Submarine,pan_asia
+Uncommon,3764303152,Elli,6,Cruiser,europe
+Uncommon,3764270416,Juruá,6,Destroyer,pan_america
+Uncommon,3753817456,Mysore,6,Cruiser,commonwealth
+Uncommon,3659445712,Admiral Makarov,6,Cruiser,ussr
+Uncommon,3743364816,Ise,6,Battleship,japan
+Uncommon,3764336336,Mutsu,6,Battleship,japan
+Uncommon,3764369232,Béarn,6,AirCarrier,france
+Uncommon,3544102864,Orion '44,6,Cruiser,uk
+Uncommon,3764271088,Monaghan,6,Destroyer,usa
+Uncommon,3763254608,Nueve de Julio,7,Cruiser,pan_america
+Uncommon,3763287408,Yukon,7,Battleship,commonwealth
+Uncommon,3752736208,Tashkent '39,7,Destroyer,ussr
+Uncommon,3763221968,Leningrad,7,Destroyer,ussr
+Uncommon,3543086544,Arkhangelsk,7,Battleship,ussr
+Uncommon,3762238928,Poltava,7,Battleship,ussr
+Uncommon,3763222224,Yūdachi,7,Destroyer,japan
+Uncommon,3752769232,Maya,7,Cruiser,japan
+Uncommon,3763254992,Tokachi,7,Cruiser,japan
+Uncommon,3752802000,Hyūga,7,Battleship,japan
+Uncommon,3763287760,Ashitaka,7,Battleship,japan
+Uncommon,3763222256,FR25,7,Destroyer,italy
+Uncommon,3658397424,Gorizia,7,Cruiser,italy
+Uncommon,3752769264,Francesco Ferruccio,7,Cruiser,italy
+Uncommon,3763255024,Duca degli Abruzzi,7,Cruiser,italy
+Uncommon,3752769328,Weimar,7,Cruiser,germany
+Uncommon,3763255088,München,7,Cruiser,germany
+Uncommon,3763287856,Scharnhorst,7,Battleship,germany
+Uncommon,3763255120,Toulon,7,Cruiser,france
+Uncommon,3763287888,Strasbourg,7,Battleship,france
+Uncommon,3543021520,Jupiter '42,7,Destroyer,uk
+Uncommon,3522115536,Royal Sovereign,7,Battleship,uk
+Uncommon,3543087056,Rodney,7,Battleship,uk
+Uncommon,3731830736,Collingwood,7,Battleship,uk
+Uncommon,3763288016,Hood,7,Battleship,uk
+Uncommon,4264441840,Sims,7,Destroyer,usa
+Uncommon,3668883440,Boise,7,Cruiser,usa
+Uncommon,3763255280,Indianapolis,7,Cruiser,usa
+Uncommon,4288591856,Atlanta,7,Cruiser,usa
+Uncommon,3553572848,California,7,Battleship,usa
+Uncommon,3752802288,Florida,7,Battleship,usa
+Uncommon,3720296272,Picardie,8,Battleship,france
+Uncommon,3542071248,Theseus,8,AirCarrier,uk
+Rare,3542004944,Narai,8,Cruiser,pan_asia
+Rare,3762173232,Orkan,8,Destroyer,europe
+Rare,3542037808,Turgut Reis,8,Battleship,europe
+Rare,3542005040,Regele Carol I,8,Cruiser,europe
+Rare,3552490832,Comandante Aguirre,8,Cruiser,pan_america
+Rare,3762206032,Almirante Grau,8,Cruiser,pan_america
+Rare,3762206128,Numancia,8,Cruiser,spain
+Rare,3761681872,S-189,8,Submarine,ussr
+Rare,3541972432,Provorny,8,Destroyer,ussr
+Rare,3730748880,Pyotr Bagration,8,Cruiser,ussr
+Rare,3741234640,Ochakov,8,Cruiser,ussr
+Rare,3741267408,Borodino,8,Battleship,ussr
+Rare,3531486928,Shigure,8,Destroyer,japan
+Rare,4276008656,Tone,8,Cruiser,japan
+Rare,3542038256,Marcantonio Colonna,8,Battleship,italy
+Rare,3762271984,Aquila,8,AirCarrier,italy
+Rare,3751687984,Z-35,8,Destroyer,germany
+Rare,3531519792,Wiesbaden,8,Cruiser,germany
+Rare,3741234992,Schill,8,Cruiser,germany
+Rare,3541972816,Hoche,8,Destroyer,france
+Rare,3730782032,Flandre,8,Battleship,france
+Rare,3761682384,Alliance,8,Submarine,uk
+Rare,3541972944,Eskimo,8,Destroyer,uk
+Rare,3730749392,Hampshire,8,Cruiser,uk
+Rare,3751720912,Tiger '59,8,Cruiser,uk
+Rare,3762206672,Cheshire,8,Cruiser,uk
+Rare,3762272208,Indomitable,8,AirCarrier,uk
+Rare,3730782192,Constellation,8,Battleship,usa
+Rare,3552524240,Prince of Wales,8,Battleship,uk
+Rare,3761157328,Dalian,9,Cruiser,pan_asia
+Rare,3740218576,Sun Yat-Sen,9,Battleship,pan_asia
+Rare,3761124656,Velos,9,Destroyer,europe
+Rare,3540989360,Victoria,9,Battleship,spain
+Rare,3540956624,Kozma Minin,9,Cruiser,ussr
+Rare,3761190352,Navarin,9,Battleship,ussr
+Rare,3540924112,Minegumo,9,Destroyer,japan
+Rare,3519985360,Suzuya,9,Cruiser,japan
+Rare,3719247568,Tsurugi,9,Battleship,japan
+Rare,3540956912,Ferrante Gonzaga,9,Cruiser,italy
+Rare,3750704880,Giuseppe Verdi,9,Battleship,italy
+Rare,3761190640,Marco Polo,9,Battleship,italy
+Rare,3761125136,Groningen,9,Destroyer,netherlands
+Rare,3750639408,Z-44,9,Destroyer,germany
+Rare,3540957136,Aberdeen,9,Cruiser,uk
+Rare,3656333264,Scarlet Thunder,9,Battleship,uk
+Rare,3750639600,Halford,9,Destroyer,usa
+Rare,3540957168,Cambridge,9,Cruiser,usa
+Rare,3750672368,Tulsa,9,Cruiser,usa
+Rare,3530470608,Baotou,9,Cruiser,pan_asia
+Rare,3530471408,Fort Worth,9,Cruiser,usa
+Rare,3551409520,Cayuga,9,Destroyer,commonwealth
+Rare,3551475120,Triunfante,9,Battleship,spain
+Rare,3540989744,Friedrich Carl,9,Battleship,germany
+Epic,4293801424,Gremyashchy,5,Destroyer,ussr
+Epic,4267587280,Kamikaze R,5,Destroyer,japan
+Epic,4268635856,Kamikaze,5,Destroyer,japan
+Epic,4277024464,Fūjin,5,Destroyer,japan
+Epic,3765384944,Giulio Cesare,5,Battleship,italy
+Epic,3764270896,T-61,6,Destroyer,germany
+Epic,3764303664,Admiral Graf Spee,6,Cruiser,germany
+Epic,3764369200,Erich Loewenhardt,6,AirCarrier,germany
+Epic,3762173744,Z-39,7,Destroyer,germany
+Epic,3763255248,Belfast,7,Cruiser,uk
+Epic,3752802256,Nelson,7,Battleship,uk
+Epic,3762239280,Odin,8,Battleship,germany
+Epic,3751753168,Lenin,8,Battleship,ussr
+Epic,3751687888,Asashio,8,Destroyer,japan
+Epic,3741300688,Colossus,8,AirCarrier,uk
+Epic,3751720944,Anchorage,8,Cruiser,usa
+Epic,3751753712,Massachusetts,8,Battleship,usa
+Epic,3751786480,Enterprise,8,AirCarrier,usa
+Epic,3762206160,Mikhail Kutuzov,8,Cruiser,ussr
+Epic,3761157584,Kronshtadt,9,Cruiser,ussr
+Epic,3750704848,Hizen,9,Battleship,japan
+Epic,3761190608,Musashi,9,Battleship,japan
+Epic,3751753552,Jean Bart,9,Battleship,france
+Epic,3761125360,Benham,9,Destroyer,usa
+Epic,3540923696,Błyskawica '52,9,Destroyer,europe
+Epic,3530504176,Georgia,9,Battleship,usa
+Epic,3540989936,Indiana,9,Battleship,usa
+Epic,3761190896,Missouri,9,Battleship,usa
+Epic,3760075984,Lüshun,10,Destroyer,pan_asia
+Epic,3655218480,Småland,10,Destroyer,europe
+Epic,3550360912,La Pampa,10,Destroyer,pan_america
+Epic,3760076208,Álvaro de Bazán,10,Destroyer,spain
+Epic,3655251408,Smolensk,10,Cruiser,ussr
+Epic,3550394160,Hildebrand,10,Cruiser,germany
+Epic,3760142288,Thunderer,10,Battleship,uk
+Epic,3655251952,Puerto Rico,10,Cruiser,usa
+Epic,3549869840,Tonijn,10,Submarine,netherlands
+Epic,4273911760,Monmouth,10,Cruiser,uk
+Epic,3539941360,Rhode Island,10,Battleship,usa
+Epic,3539941104,Conte Verde,10,Battleship,italy
+Epic,3550361296,Fuyutsuki,10,Destroyer,japan
+Epic,3550393680,Almirante Irízar,10,Cruiser,pan_america
+Golden Gift,3529455312,Tōgasa,10,Battleship,japan
+Golden Gift,3539940816,Rodina,10,Battleship,ussr
+Golden Gift,3539908432,Latouche-Tréville,10,Cruiser,france
+Golden Gift,3340646384,Somers Golden,10,Destroyer,usa
+Golden Gift,3340711632,Tōgasa Golden,10,Battleship,japan
+Golden Gift,3340711376,Rodina Golden,10,Battleship,ussr
+Golden Gift,3342809040,Tywysog Cymru,8,Battleship,uk

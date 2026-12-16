@@ -1,11 +1,11 @@
-// The stream look: style (soft | flat), font and the framed port's backdrop colour (settings.look,
+// The stream look: style, font and the framed port's backdrop colour (settings.look,
 // checked by live/app.py; tried and saved in /preview). Every stream page calls StreamLook.apply(live)
 // on each draw; it only touches the page when something changed.
 //
-// Fonts: Inter, Anton, Fredoka and Nunito are bundled (/fonts, flat.css). Jack picked Fredoka + Nunito
-// (10 Dec). The rest are still on trial from Google Fonts, so they need the internet.
+// Only entries marked google need an internet connection.
 (function () {
   const FONTS = {
+    montserrat: { name: "Montserrat", sans: "Montserrat", display: "Montserrat", weight: 740 },
     inter:    { name: "Inter", display: "Inter", weight: 800 },
     anton:    { name: "Anton + Inter (old)", display: "Anton", weight: 400 },
     nunito:   { name: "Nunito", sans: "Nunito", display: "Nunito", weight: 800 },
@@ -16,8 +16,8 @@
     rubik:    { name: "Rubik", sans: "Rubik", display: "Rubik", weight: 700, google: "Rubik:wght@400;500;600;700;800;900" },
     outfit:   { name: "Outfit", sans: "Outfit", display: "Outfit", weight: 700, google: "Outfit:wght@400;500;600;700;800;900" },
   };
-  const BACKDROPS = { slate: "#2a313b", navy: "#1d2a3a", plum: "#3a2a3e", paper: "#f3eee5" };
-  const DEFAULT = { style: "flat", font: "fredoka", backdrop: "slate" };   // Jack, 10 Dec
+  const BACKDROPS = { charcoal: "#0e1620", slate: "#2a313b", navy: "#1d2a3a", plum: "#3a2a3e", paper: "#f3eee5" };
+  const DEFAULT = { style: "combined", font: "montserrat", backdrop: "charcoal" };
   let drawn = "";
 
   function apply(live) {
@@ -26,8 +26,7 @@
     if (key === drawn) return;
     drawn = key;
     const f = FONTS[look.font] || FONTS.inter, root = document.documentElement;
-    root.classList.toggle("look-soft", look.style === "soft");
-    root.classList.toggle("look-flat", look.style !== "soft");
+    for (const style of ["soft", "flat", "combined"]) root.classList.toggle("look-" + style, look.style === style);
     if (f.google && !document.getElementById(`font-${look.font}`)) {
       const l = document.createElement("link");
       l.id = `font-${look.font}`; l.rel = "stylesheet";

@@ -1,0 +1,10 @@
+LIBRARY obs.dll
+EXPORTS
+obs_register_source_s
+obs_data_get_double
+obs_data_set_default_double
+obs_properties_create
+obs_properties_add_float_slider
+obs_get_audio
+audio_output_get_sample_rate
+audio_output_get_channels

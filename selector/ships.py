@@ -55,7 +55,7 @@ class Ship:
     survived: int = 0
     last_battle: datetime | None = None
     score: float | None = None      # see module docstring
-    image: str | None = None        # small ship picture URL (Wargaming CDN), if synced
+    image: str | None = None        # largest available ship picture URL (Wargaming CDN), if synced
 
     @property
     def kind(self) -> str:
@@ -118,7 +118,11 @@ def load_records(db_path: Path | str, account_id: int) -> tuple[dict[int, Ship],
         images = {}
         if con.execute("SELECT count(*) FROM information_schema.tables "
                        "WHERE table_name = 'wg_ship_images'").fetchall()[0][0]:
-            images = dict(con.execute("SELECT ship_id, small FROM wg_ship_images").fetchall())
+            images = dict(con.execute("""
+                SELECT ship_id, coalesce(nullif(trim(large), ''), nullif(trim(medium), ''),
+                                         nullif(trim(small), ''))
+                FROM wg_ship_images
+            """).fetchall())
         snap = con.execute("SELECT max(snapshot_at), arg_max(kind, snapshot_at) FROM wg_snapshots "
                            "WHERE account_id = ?", [account_id]).fetchall()[0]
     finally:

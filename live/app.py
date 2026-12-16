@@ -44,6 +44,7 @@ from chaos.triggers import RandomTimer, Wheel
 from . import layout
 from .content import Content, ContentError, chaos_effect_info, load_content
 from .feed import Feed
+from .microphone import Microphone
 from .modes import MODE_CLASSES
 from .obs import ObsSwitcher
 from .replays.header import BATTLE_TYPES, DEFAULT_TYPES
@@ -81,7 +82,7 @@ DEFAULT_SETTINGS = {
     "sounds": True,
     # the stream look (Jack, 10 Dec: clearer, less corporate): soft | flat, font, framed-port backdrop.
     # Tried and saved in /preview (live/web/look.js has the fonts)
-    "look": {"style": "flat", "font": "fredoka", "backdrop": "slate"},
+    "look": {"style": "combined", "font": "montserrat", "backdrop": "charcoal"},
     # the bottom bar between battles: the current activity, or Jack's own text ("Ranked grind")
     # youtube/twitch: channel handles shown in the bottom bar with the platform's logo; empty hides one
     "topic": {"mode": "activity", "text": "", "youtube": "@RazorwaveTV", "twitch": "@RazorwaveTV"},
@@ -101,9 +102,10 @@ TOPIC_TEXT_MAX = 60
 WIDGET_FOOTERS = ("auto", "topic", "objective", "selection", "results", "custom", "hidden")
 HANDLE_KEYS = ("youtube", "twitch")
 HANDLE_MAX = 30
-LOOK_CHOICES = {"style": ("soft", "flat"),
-                "font": ("inter", "anton", "nunito", "lexend", "atkinson", "fredoka", "rubik", "outfit"),
-                "backdrop": ("slate", "navy", "plum", "paper")}
+LOOK_CHOICES = {"style": ("combined", "soft", "flat"),
+                "font": ("montserrat", "inter", "anton", "nunito", "lexend", "atkinson",
+                         "fredoka", "rubik", "outfit"),
+                "backdrop": ("charcoal", "slate", "navy", "plum", "paper")}
 TICK_STYLES = ("stamp", "fill", "cross")
 
 
@@ -393,6 +395,7 @@ class LiveApp:
                  clock: Callable[[], float] = time.monotonic, rng: random.Random | None = None,
                  log: EventLog | None = None, obs: ObsSwitcher | None = None):
         self.profile, self.port, self.headless = profile, port, headless
+        self.microphone = Microphone()
         self.data_dir = data_dir
         self.notices: list[str] = []
         self.replay_note = ""
@@ -449,7 +452,7 @@ class LiveApp:
         self.obs = obs or ObsSwitcher(os.environ.get("OBS_WEBSOCKET_PASSWORD", ""), self._obs_status)
         self.obs.configure(self.settings["obs"]["host"], self.settings["obs"]["port"])
         if self.settings["obs"]["enabled"]:          # new run, maybe new page code: refresh OBS's sources
-            self.obs.refresh_pages(port)
+            self.obs.refresh_pages(port, self.settings["obs"]["battle_scene"] if not headless else "")
         # the replays folder (started by the run functions, like the selector)
         self.replays = WatcherThread(lambda: self.settings["replays"],
                                      lambda kind, h: self.calls.put((f"replay_{kind}", h)),
@@ -929,6 +932,7 @@ class LiveApp:
 
     def shutdown(self) -> None:
         self.filt.clear()
+        self.microphone.shutdown()
         self.selector.stop()
         self.obs.stop()
         self.replays.stop()

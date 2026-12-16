@@ -1,5 +1,7 @@
 # 12: Stream layout (chat, alerts, facecam, scenes)
 
+**15 Dec 2026 update.** The Combined look is the default. Before the camera arrives, `/el/battle-chat` uses a 467×450 box at (8,604) aligned to the team list in OBS. It shows up to six recent YouTube and Twitch messages, newest at the bottom. Messages wrap, scroll if taller than the slot and fade out over the last two seconds of a 30-second lifetime. Chaos status and effect cards take priority when space runs out. Port chat keeps its own five-minute timeout and rotating facts. The in-game chat source never appears on Jack's monitor over the game.
+
 Jack, 9 Dec 2026: "build this towards being a stream overlay too, so it can include sources that have the chat, alerts, potential space for a facecam, etc, both in-game and out-of-game."
 
 This is a **plan only**. Answered 10 Dec: chat and alerts are ours (Jack has neither today), Jack makes Starting soon / Break / Ending scenes himself. In-battle layout **locked 10 Dec** (below). Between battles **picked 10 Dec: P2, the framed port** (below). Since 10 Dec evening every overlay part is **its own OBS browser source**, placed and sized in OBS (below: "OBS sources"). Still open: the chaos HUD (Q29).

@@ -15,6 +15,7 @@
   <span class="pill" id="phase">…</span>
   <span class="soft" id="count"></span>
   <span class="grow"></span>
+  <a href="#settings" id="micBadge" class="pill" hidden></a>
   <span class="soft">Chaos</span>
   <span class="pill" id="chaosState">…</span>
   <span class="pill dry" id="dry" hidden>Dry run</span>
@@ -175,6 +176,30 @@
 <section id="t-settings">
   <div class="cols2">
     <div>
+      <div class="panel stack">
+        <h2>Studio microphone</h2>
+        <p class="soft">OBS processes the Scarlett directly, even when Studio is closed.
+          Change presets while streaming and recording are stopped. Built-in uses only the
+          compressor, expander and limiter.</p>
+        <div class="row">
+          <label for="micPreset">Preset</label>
+          <select id="micPreset">
+            <option value="typing">Typing gate · 30% RNNoise · 50% de-esser</option>
+            <option value="speech30">Speech gate · 30% RNNoise</option>
+            <option value="speech55">Speech gate · 55% RNNoise</option>
+            <option value="speech80">Speech gate · 80% RNNoise</option>
+            <option value="speech100">Speech gate · 100% RNNoise</option>
+            <option value="gentle">Gentle · 2:1</option>
+            <option value="studio">Studio · 3:1</option><option value="basic">Built-in · 2:1</option></select>
+          <button id="micStart" class="primary" disabled>Apply in OBS</button>
+          <button id="micStop" disabled>Restore original</button>
+        </div>
+        <div class="row"><meter id="micMeter" min="-60" max="0" value="-60" aria-label="Mic peak"></meter>
+          <span id="micState" class="soft">Checking mic…</span></div>
+        <div id="speechRow" hidden><meter id="speechMeter" min="0" max="100" value="0"
+          aria-label="Speech probability"></meter> <span id="speechLabel" class="soft"></span></div>
+        <div id="micError" role="alert" hidden></div>
+      </div>
       <div class="panel stack">
         <h2>OBS scenes</h2>
         <p class="soft">Switches OBS to your in-battle scene when a battle starts, and back when it ends.
@@ -644,6 +669,49 @@ $("obsBattle").onchange = () => obsSet({ battle_scene: $("obsBattle").value }, "
 $("obsBetween").onchange = () => obsSet({ between_scene: $("obsBetween").value }, "Saved");
 $("obsSaveConn").onclick = () => obsSet({ host: $("obsHost").value, port: Number($("obsPort").value) }, "Saved");
 document.querySelectorAll("[data-obs-now]").forEach(b => b.onclick = () => liveCmd("obs_scene", { which: b.dataset.obsNow }, "Sent to OBS"));
+let micBusy = false, micShown = "";
+async function microphone(action = "status") {
+  if (micBusy || LiveBus.preview) return;
+  micBusy = true;
+  const changing = action !== "status";
+  if (changing) {
+    $("micStart").disabled = $("micStop").disabled = $("micPreset").disabled = true;
+    $("micState").textContent = "Updating OBS…";
+    $("micError").hidden = true;
+  }
+  try {
+    const m = await LiveBus.post("live", "microphone", {action, preset: $("micPreset").value});
+    $("micStart").disabled = $("micPreset").disabled = !m.active;
+    $("micStop").disabled = !m.restore || !m.active || m.preset === "original";
+    const option = Array.from($("micPreset").options).find(o => o.value === m.preset);
+    if (micShown !== m.preset && option) {
+      $("micPreset").value = m.preset;
+    }
+    micShown = m.preset;
+    const name = option?.textContent || {original:"Original",
+      custom:"Custom",checking:"Checking OBS…",offline:"OBS unavailable"}[m.preset];
+    $("micMeter").value = m.peak;
+    $("speechRow").hidden = m.speech == null;
+    $("speechMeter").value = m.speech ?? 0;
+    $("speechLabel").textContent = "Speech probability · " + m.speech + "%";
+    $("micBadge").hidden = !m.active && !m.warning;
+    $("micBadge").className = "pill " + (m.warning ? "paused" : "running");
+    $("micBadge").textContent = m.warning ? "Check mic" : "Mic · " + m.peak + " dB";
+    $("micState").textContent = [name, m.active ? m.peak + " dBFS" : "", m.warning,
+      m.gaps ? "Meter gaps · " + m.gaps : ""].filter(Boolean).join(" · ");
+  } catch (e) {
+    $("micStart").disabled = $("micStop").disabled = true;
+    $("micState").textContent = e.message;
+    if (changing) {
+      $("micError").hidden = false;
+      $("micError").textContent = e.message;
+    }
+  } finally { micBusy = false; }
+}
+$("micStart").onclick = () => microphone("apply");
+$("micStop").onclick = () => microphone("restore");
+microphone();
+setInterval(() => microphone(), 500);
 $("obsCheck").onclick = async () => {
   $("obsState").textContent = "Asking OBS…";
   try {

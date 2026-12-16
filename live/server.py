@@ -197,6 +197,10 @@ def make_handler(app, preview_dir: Path = PREVIEW_DIR):
                     reply = {}
                 elif module == "selector":
                     reply = app.selector_command(cmd, payload)
+                elif module == "live" and cmd == "microphone":
+                    if app.headless or app.engine.dry_run:
+                        raise ValueError("Microphone controls are off in dry runs.")
+                    reply = app.microphone.change(payload.get("action"), payload.get("preset", "studio"))
                 elif module == "live" and cmd == "obs_scenes":
                     reply = app.obs_scenes()              # waits on OBS, not on the main loop
                 elif module == "live" and cmd == "obs_sources":
