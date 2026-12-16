@@ -98,6 +98,13 @@ def video_engaged_views(client, video_id: str, start: date, end: date) -> pd.Dat
                      filters=f"video=={video_id}", sort="day")
 
 
+def video_playback(client, video_id: str, start: date, end: date) -> pd.DataFrame | None:
+    """Where playback occurred, independently of how the viewer found the video."""
+    return try_query(client, start=start, end=end, dimensions=["day", "insightPlaybackLocationType"],
+                     metrics=["views", "engagedViews", "estimatedMinutesWatched"],
+                     filters=f"video=={video_id}", sort="day")
+
+
 def video_retention(client, video_id: str, start: date, end: date) -> pd.DataFrame | None:
     return try_query(client, start=start, end=end, dimensions=["elapsedVideoTimeRatio"],
                      metrics=["audienceWatchRatio", "relativeRetentionPerformance"],

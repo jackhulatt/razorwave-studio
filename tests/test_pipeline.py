@@ -38,7 +38,7 @@ class FakeData:
         assert "snippet" in part
         return _Call({"items": [
             {"id": "v1", "snippet": {"title": "VERMONT – An Idiot's Guide | World of Warships",
-                                     "publishedAt": "2026-11-20T14:00:00Z"},
+                                     "publishedAt": "2026-11-20T01:00:00Z"},
              "contentDetails": {"duration": "PT10M15S"}, "statistics": {"viewCount": "100"},
              "status": {"privacyStatus": "public"}},
             {"id": "v2", "snippet": {"title": "Ship Requests Saturday | World of Warships LIVE",
@@ -68,6 +68,9 @@ class FakeAnalytics:
             rows = [[end.isoformat(), "VIDEO_ON_DEMAND", 10, 120.0]]
         elif dims == ["elapsedVideoTimeRatio"]:
             rows = [[i / 100, 1 - i / 100, 0.5] for i in range(1, 101)]
+        elif dims == ["day", "insightPlaybackLocationType"]:
+            assert metrics == ["views", "engagedViews", "estimatedMinutesWatched"]
+            rows = [[end.isoformat(), "WATCH", 8, 5, 20], [end.isoformat(), "BROWSE", 7, 2, 3]]
         elif dims == ["insightTrafficSourceType"]:
             rows = [["YT_SEARCH", 5, 10.0], ["BROWSE", 3, 6.0]]
         else:
@@ -89,6 +92,12 @@ def test_backfill_then_daily(tmp_path, monkeypatch):
     fmts = dict(con.execute("SELECT video_id, format FROM videos").fetchall())
     assert fmts == {"v1": "idiots_guide", "v2": "stream"}
     assert con.execute("SELECT COUNT(*) FROM video_retention").fetchone()[0] == 200
+    assert con.execute("SELECT COUNT(*) FROM video_playback_daily").fetchone()[0] == 4
+    first, recent = [c for c in fake.calls if c.get("filters") == "video==v1"
+                     and c.get("dimensions") == "day,insightPlaybackLocationType"]
+    assert first["startDate"] == "2026-11-19"  # UTC upload falls on previous Pacific day
+    assert date.fromisoformat(recent["endDate"]) - date.fromisoformat(
+        recent["startDate"]) == timedelta(days=6)
     assert con.execute("SELECT subscriber_count FROM channel_snapshots").fetchone()[0] == 1860
     runs = con.execute("SELECT mode, status FROM pipeline_runs ORDER BY run_at").fetchall()
     assert runs == [("backfill", "ok"), ("daily", "ok")]
@@ -156,8 +165,10 @@ def test_rejected_engaged_views_leave_daily_data_intact(tmp_path, monkeypatch):
     con = connect(settings.db_path)
     assert con.execute("SELECT COUNT(*) FROM video_daily WHERE views IS NOT NULL").fetchone()[0] > 0
     assert con.execute("SELECT COUNT(engaged_views) FROM video_daily").fetchone()[0] == 0
-    # After the first rejection it stops asking for the rest of the run.
-    assert sum("engagedViews" in c["metrics"] for c in fake.calls) == 1
+    # Daily and playback reports can be rejected independently. Try each only once.
+    assert sorted(c["dimensions"] for c in fake.calls if "engagedViews" in c["metrics"]) == [
+        "day", "day,insightPlaybackLocationType"]
+    assert con.execute("SELECT count(*) FROM video_playback_daily").fetchone()[0] == 0
     assert con.execute("SELECT status FROM pipeline_runs").fetchone()[0] == "ok"
 
 

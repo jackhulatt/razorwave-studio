@@ -24,6 +24,7 @@ from analytics.config import (  # noqa: E402
 )
 from analytics.db import busy, connect  # noqa: E402
 from analytics.periods import VIEW_COUNT_CHANGE, comeback_date  # noqa: E402
+from analytics.playback import SUMMARY  # noqa: E402
 
 # Categorical slots in fixed order (validated palette). A format keeps its colour everywhere.
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
@@ -36,7 +37,7 @@ st.set_page_config(page_title="Razorwave Studio", layout="wide")
 settings = get_settings()
 
 
-def read(path: Path, sql: str) -> pd.DataFrame:
+def read(path: Path, sql: str, params=()) -> pd.DataFrame:
     """Open, query, close. The pipeline needs the file to itself while it writes, so the
     dashboard never holds a connection open; during a daily run it waits briefly."""
     try:
@@ -47,7 +48,7 @@ def read(path: Path, sql: str) -> pd.DataFrame:
             st.stop()
         raise
     try:
-        return con.execute(sql).df()
+        return con.execute(sql, params).df()
     finally:
         con.close()
 
@@ -67,8 +68,8 @@ if not path.exists():
 
 
 @st.cache_data(ttl=600)
-def q(sql: str) -> pd.DataFrame:
-    return read(path, sql)
+def q(sql: str, params=()) -> pd.DataFrame:
+    return read(path, sql, params)
 
 
 def style(fig: go.Figure, height: int = 380) -> go.Figure:
@@ -135,8 +136,43 @@ if not runs.empty:
     r = runs.iloc[0]
     st.caption(f"Last pipeline run: {r.run_at:%Y-%m-%d %H:%M} UTC ({r.mode}, {r.status})")
 
-tab_money, tab_formats, tab_timing, tab_retention, tab_table, tab_search = st.tabs(
-    ["Monetisation", "Formats", "Upload timing", "Retention", "All videos", "Search"])
+tab_money, tab_formats, tab_timing, tab_retention, tab_playback, tab_table, tab_search = st.tabs(
+    ["Monetisation", "Formats", "Upload timing", "Retention", "Playback", "All videos", "Search"])
+
+with tab_playback:
+    st.subheader("Where viewers watched")
+    st.caption("Browse includes Home and subscription feeds. A watch-page view can come from "
+               "a Home recommendation. Neither location proves a click or autoplay.")
+    if q("SELECT 1 FROM information_schema.tables WHERE table_name='video_playback_daily'").empty:
+        st.info("Run the updated daily pipeline to collect playback locations.")
+    elif compare.empty:
+        st.info("No videos match the sidebar filters.")
+    else:
+        titles = compare.sort_values("published_at", ascending=False).set_index("video_id")["title"]
+        selected = st.selectbox("Playback video", titles.index, format_func=titles.get)
+        bounds = q("SELECT min(day) AS lo, max(day) AS hi FROM video_playback_daily WHERE video_id=?",
+                   (selected,)).iloc[0]
+        if pd.isna(bounds.lo):
+            st.info("No playback rows reported yet for this video. Recent dates can be delayed.")
+        else:
+            lo, hi = bounds.lo.date(), bounds.hi.date()
+            dates = st.date_input("Playback dates (Pacific time)", (lo, hi), min_value=lo, max_value=hi,
+                                  key=f"playback-{selected}-{hi}")
+            if len(dates) == 2:
+                split = q(f"SELECT * FROM ({SUMMARY}) WHERE video_id=? ORDER BY views DESC",
+                          (*dates, selected))
+                if split.empty:
+                    st.info("No reported playback in this period.")
+                else:
+                    split["location"] = split["location"].replace(
+                        {"WATCH": "Watch page", "BROWSE": "Browse features"})
+                    st.dataframe(split.drop(columns="video_id").rename(columns={
+                        "location": "Location", "days": "Days reported", "first_day": "First",
+                        "last_day": "Latest", "views": "Views", "engaged": "Engaged views",
+                        "engaged_pct": "Engaged %", "hours": "Watch hours",
+                        "watch_share_pct": "Watch share %"}), hide_index=True)
+                    st.caption("Engaged % = engaged views / views. Watch share uses reported minutes. "
+                               "Missing days are unknown. The publication day can be a partial day.")
 
 with tab_search:
     from dashboard.search_tab import render

@@ -7,7 +7,7 @@ import os
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from . import bulk, search
+from . import bulk, playback, search
 from .auth import build_clients
 from .config import get_settings
 from .db import connect, log_run
@@ -116,6 +116,16 @@ def weekly(con, folder, end):
         GROUP BY 1 ORDER BY 1""",
         [start - timedelta(days=1), end],
     )
+    section(
+        "Playback location · public long-form videos, reported Pacific days",
+        f"""SELECT title, p.* EXCLUDE(video_id)
+            FROM ({playback.SUMMARY}) p JOIN videos USING(video_id)
+            WHERE privacy='public' AND content_type='long'
+            ORDER BY published_at DESC, views DESC""",
+        [start, end],
+    )
+    lines.append("Engaged % divides engaged views by views. Watch share uses each video's reported "
+                 "minutes. Location cannot distinguish autoplay from clicks. Missing days are unknown.")
     comparison = """
         WITH stats AS (
           SELECT video_id, sum(views) FILTER(day>=?) AS current_views,

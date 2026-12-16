@@ -126,6 +126,16 @@ def build_demo(settings: Settings, seed: int = 7) -> str:
     vdf, ddf = pd.DataFrame(videos), pd.DataFrame(daily)
     upsert(con, "videos", vdf)
     upsert(con, "video_daily", ddf)
+    # Split each synthetic day without changing the totals.
+    con.execute("""
+        INSERT INTO video_playback_daily
+        SELECT video_id, day, 'BROWSE', views // 3, engaged_views // 3, minutes_watched / 4
+        FROM video_daily WHERE views >= 3
+        UNION ALL
+        SELECT video_id, day, 'WATCH', views - views // 3, engaged_views - engaged_views // 3,
+               IF(views >= 3, minutes_watched * 0.75, minutes_watched)
+        FROM video_daily WHERE views > 0
+    """)
     upsert(con, "video_retention", pd.DataFrame(retention))
     upsert(con, "video_traffic", pd.DataFrame(traffic))
     upsert(con, "video_reach", pd.DataFrame(reach))

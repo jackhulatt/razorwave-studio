@@ -72,9 +72,12 @@ def _status(settings) -> None:
                           "COUNT(DISTINCT video_id) FROM video_daily").fetchall()[0]
     reach = con.execute("SELECT COUNT(*), MAX(imported_at) FROM video_reach").fetchall()[0]
     for table in ["channel_snapshots", "videos", "channel_daily", "channel_daily_by_type",
-                  "video_daily", "video_retention", "video_traffic", "video_reach"]:
+                  "video_daily", "video_retention", "video_traffic", "video_playback_daily", "video_reach"]:
         n = con.execute(f"SELECT COUNT(*) FROM {table}").fetchall()[0][0]
         print(f"{table:24} {n:>8} rows")
+    count, latest = con.execute(
+        "SELECT count(DISTINCT video_id), max(day) FROM video_playback_daily").fetchone()
+    print(f"Playback locations for {count} videos, latest reported Pacific day {latest or 'none'}")
     print(f"\nEngaged views stored for {engaged[0]} of {engaged[1]} videos")
     print(f"CTR/impressions for {reach[0]} videos, last imported {reach[1] or 'never'}")
     last = con.execute("SELECT * FROM pipeline_runs ORDER BY run_at DESC LIMIT 3").fetchall()

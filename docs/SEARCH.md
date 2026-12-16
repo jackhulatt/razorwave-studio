@@ -105,6 +105,29 @@ The bulk command reports missing jobs, pending delivery or the latest available 
 number of imported files per type. Re-run weekly after importing. The Search tab and
 Markdown compare distinct original labels and disclosed views for matching channel weeks.
 Incomplete traffic weeks have blank bulk metrics. Reach files are counted separately.
-Compare Studio only for the same dates and scope. First file validation is pending.
+Compare Studio only for the same dates and scope. Both jobs delivered 30 files through
+13 December in the isolated trial. Raw CTR units still need independent validation.
 Existing [reach imports](CTR-REFRESH.md) still
 feed packaging comparisons. Keep exports, reports and experiment results under data/.
+
+## Playback location
+
+`uv run python -m analytics daily` and `backfill` include the
+[Analytics playback location report](https://developers.google.com/youtube/analytics/channel_reports).
+No Reporting job or additional scope is needed. Each video adds one query per run.
+The first run requests history from the Pacific date of publication. Daily runs
+revisit the refresh window and catch up from the last reported day. Each returned
+day replaces its location split atomically. Empty responses preserve previous data.
+`status` shows coverage and `export` includes `video_playback_daily`.
+
+In the Playback tab choose a video and Pacific calendar dates. The sidebar filters
+publication dates and privacy. The weekly Markdown report includes public long-form
+videos with data in the selected week. Missing rows are unknown. A first calendar
+day can cover only a few hours. Compare similar windows, formats and counting rules.
+
+The [location codes](https://developers.google.com/youtube/analytics/dimensions#insightPlaybackLocationType)
+describe where playback occurred. A Browse recommendation can lead to a WATCH play.
+BROWSE includes playback in Home and subscription feeds. Neither proves viewer intent.
+Engaged percentage divides summed engaged views by summed views. Watch share divides
+location minutes by the video's reported minutes across all locations. Zero denominators
+are blank. The API omits average duration here, so use Studio for that measure.

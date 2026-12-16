@@ -64,6 +64,12 @@ CREATE TABLE IF NOT EXISTS video_traffic (
     PRIMARY KEY (video_id, source)
 );
 
+CREATE TABLE IF NOT EXISTS video_playback_daily (
+    video_id VARCHAR, day DATE, location VARCHAR,
+    views BIGINT, engaged_views BIGINT, minutes_watched DOUBLE,
+    PRIMARY KEY (video_id, day, location)
+);
+
 CREATE TABLE IF NOT EXISTS video_reach (
     video_id VARCHAR PRIMARY KEY,
     impressions BIGINT, ctr DOUBLE,     -- ctr as a percentage, e.g. 4.2

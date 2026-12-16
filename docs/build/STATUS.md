@@ -1,5 +1,15 @@
 # Status
 
+## Playback location · 16 December 2026
+
+Branch `codex/playback-location` extends `codex/analytics-search`. Daily and backfill now
+collect playback by Pacific day and video, with a Playback tab, status coverage and
+[weekly breakdown](../SEARCH.md#playback-location). Verified the channel refresh, dashboard
+and weekly report in a separate local database under `data/playback`. Both Reporting jobs
+delivered 30 days through 13 December. The Analytics playback report reaches the same date.
+Recheck Latouche-Tréville when 14 December onwards is available. Studio and API periods
+must match. VPS schedule unverified, no deployment or merge. Windows review pending.
+
 ## Analytics milestone · 14 December 2026
 
 Separate branch `codex/analytics-search` from main with analytics upkeep from dafb953.
