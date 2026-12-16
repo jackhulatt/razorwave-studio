@@ -49,10 +49,14 @@ def query(client, *, start: date, end: date, metrics: list[str], dimensions: lis
             break
         except HttpError as e:
             status = getattr(e.resp, "status", 0)
-            if status in (429, 500, 503) and attempt < retries - 1:
+            if status in (429, 500, 502, 503, 504) and attempt < retries - 1:
                 time.sleep(2 ** attempt)
                 continue
             raise
+        except (TimeoutError, ConnectionError):
+            if attempt == retries - 1:
+                raise
+            time.sleep(2 ** attempt)
     cols = [h["name"] for h in resp.get("columnHeaders", [])]
     return pd.DataFrame(resp.get("rows", []), columns=cols)
 
@@ -81,6 +85,24 @@ def channel_daily_by_type(client, start: date, end: date) -> pd.DataFrame | None
 def video_daily(client, video_id: str, start: date, end: date) -> pd.DataFrame:
     return query(client, start=start, end=end, dimensions=["day"], metrics=VIDEO_DAILY_METRICS,
                  filters=f"video=={video_id}", sort="day")
+
+
+def video_engaged_views(client, video_id: str, start: date, end: date) -> pd.DataFrame | None:
+    """Daily engaged views (views past the first few seconds). None if YouTube rejects it.
+
+    Kept apart from video_daily so a rejection can't break the main daily numbers. Engaged
+    views were not affected by YouTube's 2025-26 view-counting changes, so they compare
+    fairly across 27 Aug 2026 (when long-form views started counting from the first frame).
+    """
+    return try_query(client, start=start, end=end, dimensions=["day"], metrics=["engagedViews"],
+                     filters=f"video=={video_id}", sort="day")
+
+
+def video_playback(client, video_id: str, start: date, end: date) -> pd.DataFrame | None:
+    """Where playback occurred, independently of how the viewer found the video."""
+    return try_query(client, start=start, end=end, dimensions=["day", "insightPlaybackLocationType"],
+                     metrics=["views", "engagedViews", "estimatedMinutesWatched"],
+                     filters=f"video=={video_id}", sort="day")
 
 
 def video_retention(client, video_id: str, start: date, end: date) -> pd.DataFrame | None:

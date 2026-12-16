@@ -1,5 +1,28 @@
 # Status
 
+## Playback location · 16 December 2026
+
+Branch `codex/playback-location` extends `codex/analytics-search`. Daily and backfill now
+collect playback by Pacific day and video, with a Playback tab, status coverage and
+[weekly breakdown](../SEARCH.md#playback-location). Verified the channel refresh, dashboard
+and weekly report in a separate local database under `data/playback`. Both Reporting jobs
+delivered 30 days through 13 December. The Analytics playback report reaches the same date.
+Recheck Latouche-Tréville when 14 December onwards is available. Studio and API periods
+must match. Jack requested the PR and merge on 16 December. Windows checks include
+the live API refresh and Streamlit smoke test. VPS schedule unverified, no deployment.
+
+## Analytics milestone · 14 December 2026
+
+Separate branch `codex/analytics-search` from main with analytics upkeep from dafb953.
+[Plan, capability matrix and usage](../SEARCH.md). Added weekly Analytics collection,
+optional Reporting and Studio imports, Search tab, experiment journal and local reports.
+Validated Analytics and Studio in an isolated copy. Jack enabled Reporting. Verified
+the channel and created the approved daily traffic and combined reach jobs on 14 December.
+Both jobs are awaiting first delivery. Search and weekly Markdown now compare matching
+channel weeks once seven traffic files arrive. Next, import into the isolated copy and
+validate actual CSVs, CTR units and query coverage. VPS alias unavailable. Windows review
+and explicit deployment approval still pending. No stream or published content changes.
+
 Update this at the end of every working session: date, milestone, what's done, what's left, decisions made (also copy decisions into `10-open-questions.md`), anything Jack needs to do.
 
 ## Audio Lab (15 Dec 2026, codex/audio-lab)
