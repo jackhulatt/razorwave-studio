@@ -43,10 +43,11 @@ The Status page can ask the scheduler for an early YouTube refresh. Studio only 
 `data/requests/refresh`. The scheduler checks for it every minute, runs the daily refresh,
 search and Reporting tasks, then publishes the copy. It skips the Wargaming snapshot, so
 there stays one snapshot a day. It refuses requests within an hour of its last run,
-counting the 03:00 run. Create the folder for Studio's UID before recreating both services:
+counting the 03:00 run. Like `data/copy`, the folder belongs to the pipeline user (1000 in the
+private override) with Studio's group (10001), and both may write. Create it before recreating:
 
 ```bash
-mkdir -p data/requests && sudo chown 10001:10001 data/requests && sudo chmod 750 data/requests
+mkdir -p data/requests && sudo chown 1000:10001 data/requests && sudo chmod 2770 data/requests
 sudo docker compose up -d pipeline studio
 ```
 

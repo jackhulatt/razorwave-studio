@@ -103,3 +103,15 @@ def test_refresh_route_is_opt_in(tmp_path, monkeypatch):
         assert post_refresh(demo) == 503
     finally:
         demo.shutdown()
+
+
+def test_unreadable_folder_never_stops_the_schedule(tmp_path, monkeypatch):
+    monkeypatch.setenv("RW_DATA_DIR", str(tmp_path))
+
+    def refuse(*args):
+        raise PermissionError("requests")
+
+    monkeypatch.setattr(rr, "take", refuse)
+    until = datetime.now(UTC) + timedelta(milliseconds=30)
+    monkeypatch.setattr("analytics.__main__.time.sleep", lambda s: None)
+    assert not _wait(get_settings(), until, None, poll=0.01)

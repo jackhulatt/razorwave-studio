@@ -29,8 +29,12 @@ def _wait(settings, until, last_run, poll=60.0) -> bool:
     from . import refresh_request
 
     while (now := datetime.now(UTC)) < until:
-        if refresh_request.take(settings.data_dir, now, last_run):
-            return True
+        try:
+            if refresh_request.take(settings.data_dir, now, last_run):
+                return True
+        except OSError:  # a misconfigured folder must never stop the daily schedule
+            logging.getLogger("scheduler").warning("Cannot read refresh requests", exc_info=True)
+            poll = max(poll, 3600.0)
         time.sleep(min(poll, (until - now).total_seconds()))
     return False
 
@@ -68,7 +72,10 @@ def _schedule(settings) -> None:
     from . import refresh_request
 
     log = logging.getLogger("scheduler")
-    refresh_request.clear_stale(settings.data_dir)
+    try:
+        refresh_request.clear_stale(settings.data_dir)
+    except OSError:
+        log.warning("Cannot clear the refresh marker", exc_info=True)
     last_run = None
     while True:
         now = datetime.now(UTC)
@@ -84,7 +91,10 @@ def _schedule(settings) -> None:
             _refresh(settings, wargaming=not manual)
         finally:
             # Scheduled runs count too, so Studio shows the cool-down after 03:00.
-            refresh_request.finish(settings.data_dir, datetime.now(UTC))
+            try:
+                refresh_request.finish(settings.data_dir, datetime.now(UTC))
+            except OSError:
+                log.warning("Cannot record the refresh time", exc_info=True)
 
 
 def _status(settings) -> None:
