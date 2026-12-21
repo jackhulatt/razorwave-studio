@@ -82,3 +82,13 @@ def test_absent_optional_tables_are_not_errors(tmp_path):
     assert checks["Account snapshot"]["state"] == "off"
     assert checks["Planner sync"]["state"] == "off"
     assert "Reporting traffic files" not in checks
+
+
+def test_imported_research_without_runs_is_not_missing(tmp_path):
+    with connect(":memory:") as con:
+        seed(con)
+        con.execute("CREATE TABLE research_checks(ship VARCHAR, checked DATE, results INT, g DATE)")
+        con.execute("INSERT INTO research_checks VALUES ('Thor', '2026-12-16', 5, NULL)")
+        checks = rows(health(con, NOW, tmp_path / "x.duckdb", None, {}))
+    assert "Ship research" not in checks
+    assert checks["Ship research samples"]["state"] == "ok"

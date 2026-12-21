@@ -8,7 +8,9 @@ summary. Each source reads Current, Behind, Age unknown, Missing, Failed or Not 
 expect reach to read Age unknown until the next CTR import, because the stored rows predate `imported_at`.
 Status also has Notion **Sync now** and **Refresh YouTube data**. The button writes `data/requests/refresh`;
 the scheduler polls each minute, runs the refresh without the Wargaming snapshot and enforces a one-hour
-cool-down from its own memory. Needs the `data/requests` folder on the VPS (DEPLOY.md) before deploying.
+cool-down from its own memory. Deployed to the VPS on 21 December as a source export (`REVISION` names the
+commit). `data/requests` is 2770, 1000:10001. Source backup in `backups-20261221-1303-source`. Health, folder
+access from both containers and `/api/channel` verified. A real refresh request has not been run yet.
 
 ## Studio website · 21 December 2026
 

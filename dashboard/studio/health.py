@@ -136,7 +136,8 @@ def health(con, now, db_path: Path, planner=None, sync=None):
         checks.append(_run(con, "search", "Ranked search collection", now, DAILY_HOURS))
         if bulk:
             checks.append(_run(con, "bulk", "Reporting download", now, DAILY_HOURS))
-        if research:
+        # Research data can be imported without the collector, so show runs only once logged.
+        if research and _one(con, "SELECT count(*) FROM pipeline_runs WHERE mode='research'")[0]:
             checks.append(_run(con, "research", "Ship research", now))
     else:
         checks.append(_check("Collection", "Daily YouTube refresh", "missing", detail="No runs table."))
