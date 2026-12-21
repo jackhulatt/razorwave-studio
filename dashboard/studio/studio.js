@@ -5,7 +5,7 @@ let sync = {},
   notion,
   days,
   metric = "hours",
-  report = "Formats",
+  report = "formats",
   stage = "Production",
   topic = "All topics";
 const routes = {
@@ -312,56 +312,11 @@ function detail(v) {
  ${data.demo ? "<p>Illustrative results from synthetic analytics.</p>" : anchor("https://www.youtube.com/watch?v=" + encodeURIComponent(v.id), "Watch video")}`);
   wireEditor(v);
 }
+// Analytics pages are the Streamlit app, shown inside Studio so the sidebar stays.
+const analyticsPages = ["formats", "retention", "timing", "playback", "search", "monetisation", "videos"];
 function analytics() {
-  const { goals, terms, playback, curves } = data.reports;
-  let body = "";
-  if (report === "Monetisation")
-    body =
-      goals
-        .map(
-          ({ label, value, target }) =>
-            `<div class="row"><h3>${esc(label)}</h3><b>${val(value)} / ${fmt(target)}</b></div><div class="track"><div style="width:${Math.max(0, Math.min(100, (100 * value) / target))}%"></div></div>`,
-        )
-        .join("") +
-      "<p>Estimates using the project’s configured targets. Check YouTube Studio for eligibility.</p>";
-  if (report === "Formats") body = formatsView();
-  if (report === "Timing") body = timingView();
-  if (report === "Playback")
-    body =
-      "<p>Public videos · 28 days ending " +
-      date(data.end) +
-      "</p>" +
-      table(
-        ["Location", "Views", "Watch hours"],
-        playback.map((r) => [r.location, val(r.views), val(r.hours)]),
-      );
-  if (report === "Search")
-    body = terms.length
-      ? "<p>Reported channel queries · " +
-        date(terms[0].first_day) +
-        " – " +
-        date(terms[0].last_day) +
-        "</p>" +
-        table(
-          ["Search term", "Views", "Minutes"],
-          terms.map((r) => [r.term, val(r.views), val(r.minutes)]),
-        )
-      : "<p>No ranked search queries available. Search terms require a collected channel window.</p>";
-  if (report === "Retention") {
-    const choices = data.videos.filter((v) => curves[v.id]);
-    body = choices.length
-      ? picker(
-          "video",
-          "Select a video",
-          choices.map((v) => [v.id, v.title]),
-          choices[0].id,
-        ) +
-        '<div id="curve">' +
-        curve(choices[0]) +
-        "</div>"
-      : "No retention curves available.";
-  }
-  return `<div class="toolbar">${controls(["Formats", "Timing", "Monetisation", "Retention", "Playback", "Search"], report, "report")}</div><section class="report"><div class="row"><h2>${report === "Timing" ? "Upload timing" : report}</h2><a href="#library">All videos →</a></div>${body}</section>`;
+  const src = document.body.dataset.analytics + report + "?embed=true";
+  return `<iframe class="analytics" title="Analytics" data-page="${report}" src="${esc(src)}"></iframe>`;
 }
 function home() {
   const ideas = items().filter((v) => active(v) && v.status === "Idea");
@@ -396,14 +351,16 @@ function render() {
           ? handbook()
           : page === "Status"
             ? statusView()
-            : !data
-            ? "<section>Analytics unavailable. Check the database and reload.</section>"
             : page === "Analytics"
               ? analytics()
+              : !data
+            ? "<section>Analytics unavailable. Check the database and reload.</section>"
               : page === "Library"
                 ? `<div class="toolbar"><input type="search" placeholder="Find a video or format" aria-label="Find a video or format"></div><section class="list" id="results">${library()}</section>`
                 : opportunities();
   document.title = page + " · Razorwave Studio";
+  // Keep the analytics frame alive across background re-renders, so its own navigation survives.
+  if (page === "Analytics" && $("main iframe.analytics")?.dataset.page === report) return;
   $("main").innerHTML =
     `<div class="row"><div><h1>${page === "Home" ? "Channel overview" : page}</h1><p>${sub}</p></div>${page === "Home" && data ? controls(Object.keys(data.periods).map(Number), days, "days") : ""}</div>${body}`;
 }
@@ -528,10 +485,6 @@ document.addEventListener("click", (e) => {
     location.hash = "planner/" + id.toLowerCase();
     return;
   }
-  if (action === "report") {
-    location.hash = "analytics/" + id.toLowerCase();
-    return;
-  }
   render();
 });
 document.addEventListener("change", (e) => {
@@ -563,10 +516,7 @@ function navigate() {
   stage =
     ["Production", "Ideas", "Calendar", "Published"].find((s) => s.toLowerCase() === tab) ||
     "Production";
-  report =
-    ["Formats", "Timing", "Monetisation", "Retention", "Playback", "Search"].find(
-      (s) => s.toLowerCase() === tab,
-    ) || "Formats";
+  report = analyticsPages.includes(tab) ? tab : "formats";
   topic = "All topics";
   render();
   if (route() === "Status") loadHealth();

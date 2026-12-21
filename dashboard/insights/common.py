@@ -1,0 +1,179 @@
+"""Shared data access, filters and chart styling for the analytics pages."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+from analytics.classify import FORMAT_LABELS, FORMATS
+from analytics.config import get_settings
+from analytics.db import busy, connect
+from analytics.periods import VIEW_COUNT_CHANGE, comeback_date
+
+# Categorical slots in fixed order (validated palette). A format keeps its colour everywhere.
+SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
+FORMAT_COLOURS = {FORMAT_LABELS[f]: SERIES[i] for i, f in enumerate(FORMATS)}
+NEUTRAL = "#9c9c9c"
+INK = "#222145"
+SEQ_BLUE = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
+WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+settings = get_settings()
+
+
+def read(path: Path, sql: str, params=()) -> pd.DataFrame:
+    """Open, query, close. The pipeline needs the file to itself while it writes, so the
+    dashboard never holds a connection open; during a daily run it waits briefly."""
+    try:
+        con = connect(path, read_only=True, lock_timeout_s=30)
+    except Exception as e:
+        if busy(e):
+            st.warning("The pipeline is updating the database right now. Refresh in a minute.")
+            st.stop()
+        raise
+    try:
+        return con.execute(sql, params).df()
+    finally:
+        con.close()
+
+
+def database() -> Path:
+    """The VPS reads the scheduler's published copy, like Studio."""
+    if os.getenv("RW_STUDIO_USE_COPY") == "1":
+        return settings.copy_db_path
+    return settings.db_path
+
+
+@st.cache_data(ttl=600)
+def db_path() -> tuple[Path, bool]:
+    real = database()
+    if real.exists() and read(real, "SELECT COUNT(*) AS n FROM videos")["n"][0]:
+        return real, False
+    return settings.demo_db_path, True
+
+
+@st.cache_data(ttl=600)
+def _q(path: Path, sql: str, params=()) -> pd.DataFrame:
+    return read(path, sql, params)
+
+
+def q(sql: str, params=()) -> pd.DataFrame:
+    return _q(db_path()[0], sql, tuple(params))
+
+
+def tables() -> set[str]:
+    return set(q("SHOW TABLES").iloc[:, 0])
+
+
+def style(fig: go.Figure, height: int = 380) -> go.Figure:
+    fig.update_layout(
+        height=height,
+        margin=dict(l=10, r=10, t=40, b=10),
+        legend=dict(orientation="h", y=-0.2),
+        hoverlabel=dict(namelength=-1),
+        font=dict(family="Inter, Arial, sans-serif", color=INK),
+        title_font=dict(family="Montserrat, Arial, sans-serif", size=16),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+    )
+    fig.update_xaxes(showgrid=False)
+    fig.update_yaxes(gridcolor="rgba(128,128,128,0.15)", zeroline=False)
+    return fig
+
+
+def fmt_time(seconds: float) -> str:
+    s = int(round(seconds))
+    return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
+
+
+@dataclass
+class View:
+    """The catalogue and the filters chosen at the top of every page."""
+
+    videos: pd.DataFrame  # every video
+    in_period: pd.DataFrame  # published in the chosen period, any privacy
+    compare: pd.DataFrame  # in period, public unless hidden videos are included
+    period: str
+    include_hidden: bool
+    metric: str  # "Engaged views" or "Views"
+    m28: str  # 28-day column for the metric
+    is_demo: bool
+
+    @property
+    def m_label(self) -> str:
+        return self.metric.lower()
+
+
+def load_videos() -> pd.DataFrame:
+    videos = q("SELECT * FROM v_video_summary")
+    videos["format_label"] = videos["format"].map(FORMAT_LABELS).fillna("Other")
+    videos["published_at"] = pd.to_datetime(videos["published_at"])
+    return videos
+
+
+def filters(videos: pd.DataFrame, is_demo: bool) -> View:
+    """Draw the shared filter row. Widgets live in the entry script, so choices persist
+    while moving between pages."""
+    has_engaged = videos["engaged_views_lifetime"].notna().any()
+    comeback = comeback_date(videos, settings.comeback_date)
+    periods: dict[str, object] = {"All time": None}
+    if comeback:
+        periods[f"Since the comeback ({comeback:%d %b %Y})"] = comeback
+    periods[f"Since the view-count change ({VIEW_COUNT_CHANGE:%d %b %Y})"] = VIEW_COUNT_CHANGE
+    periods["Custom date"] = "custom"
+
+    with st.expander("Filters", expanded=False, icon=":material/tune:"):
+        c1, c2, c3 = st.columns([2, 3, 2])
+        metric = c1.radio(
+            "Compare videos on",
+            ["Engaged views", "Views"],
+            index=0 if has_engaged else 1,
+            horizontal=True,
+            key="metric",
+            help="Since 27 Aug 2026 YouTube counts long-form views from the first frame (about "
+            "1.7–1.9× more than before). Engaged views (past the first few seconds) aren't "
+            "affected, so they compare old and new videos fairly.",
+        )
+        period = c2.selectbox("Published", list(periods), key="period")
+        since = periods[period]
+        if since == "custom":
+            since = c2.date_input("Published since", value=videos["published_at"].min().date(), key="since")
+        include_hidden = c3.toggle(
+            "Include unlisted and private videos",
+            value=False,
+            key="hidden",
+            help="Off by default: unlisted and private videos get little or no traffic, so they "
+            "drag format and timing comparisons down.",
+        )
+        if comeback and not settings.comeback_date:
+            st.caption(
+                "Comeback = first WoWS upload after the longest break. Set RW_COMEBACK_DATE in "
+                ".env to change it."
+            )
+    if metric == "Engaged views" and not has_engaged:
+        st.caption("No engaged views stored yet: showing views. The next daily run backfills them.")
+        metric = "Views"
+
+    in_period = videos if since is None else videos[videos["published_at"].dt.date >= since]
+    public = in_period["privacy"].fillna("public") == "public"
+    compare = in_period if include_hidden else in_period[public]
+    return View(
+        videos=videos,
+        in_period=in_period,
+        compare=compare,
+        period=period,
+        include_hidden=include_hidden,
+        metric=metric,
+        m28="engaged_views_28d" if metric == "Engaged views" else "views_28d",
+        is_demo=is_demo,
+    )
+
+
+def describe(view: View, n: int) -> str:
+    hidden = "" if view.include_hidden else ", public only"
+    return f"{n} videos ({view.period}{hidden}). Change this under Filters."

@@ -573,3 +573,13 @@ footer {
 .override button {
   margin-top: 12px;
 }
+iframe.analytics {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 190px);
+  min-height: 560px;
+  margin-top: 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}

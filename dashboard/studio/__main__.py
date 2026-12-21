@@ -1,6 +1,7 @@
 """Run the channel hub on loopback. Keep private snapshots out of static assets."""
 
 import argparse
+import html
 import json
 import logging
 import os
@@ -9,6 +10,7 @@ from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
 
 from analytics import refresh_request
 from analytics.brief import briefing
@@ -53,6 +55,28 @@ def snapshot(settings, demo):
     return data
 
 
+def analytics_url():
+    """Where the Streamlit analytics pages live. On the VPS Caddy serves them at /analytics/ on the
+    same site; locally they run on their own port, e.g. RW_ANALYTICS_URL=http://127.0.0.1:8501/analytics/."""
+    url = os.getenv("RW_ANALYTICS_URL", "").strip() or "/analytics/"
+    parts = urlsplit(url)
+    local = not parts.scheme and not parts.netloc and url.startswith("/") and not url.startswith("//")
+    remote = parts.scheme in ("http", "https") and bool(parts.netloc)
+    if not (local or remote) or any(c in url for c in "\"'<> "):
+        logging.warning("Ignoring RW_ANALYTICS_URL %r; using /analytics/", url)
+        return "/analytics/"
+    return url if url.endswith("/") else url + "/"
+
+
+def content_policy(url):
+    parts = urlsplit(url)
+    frames = "'self'" + (f" {parts.scheme}://{parts.netloc}" if parts.netloc else "")
+    return (
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+        f"frame-src {frames}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+    )
+
+
 def refresh_enabled(demo):
     """Studio may ask for early refreshes only when the server opts in and never in demo mode."""
     return not demo and os.getenv("RW_REFRESH_REQUESTS") == "1"
@@ -81,6 +105,8 @@ def status(settings, demo, sync):
 
 def handler(settings, demo, sync=None):
     sync = sync or Sync(settings.data_dir)
+    analytics = analytics_url()
+    policy = content_policy(analytics)
 
     def get_json(route):
         if route == "/api/sync":
@@ -183,6 +209,11 @@ def handler(settings, demo, sync=None):
                 if route in ASSETS:
                     asset, mime = ASSETS[route]
                     body = asset.read_bytes()
+                    if route == "/":
+                        body = body.replace(
+                            b'data-analytics="/analytics/"',
+                            f'data-analytics="{html.escape(analytics)}"'.encode(),
+                        )
                 elif route in ("/api/channel", "/api/health", "/api/notion", "/api/sync"):
                     mime = "application/json"
                     body = json.dumps(get_json(route), default=str, allow_nan=False).encode()
@@ -196,11 +227,7 @@ def handler(settings, demo, sync=None):
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header(
-                "Content-Security-Policy",
-                "default-src 'self'; style-src 'self' 'unsafe-inline'; "
-                "frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
-            )
+            self.send_header("Content-Security-Policy", policy)
             self.end_headers()
             self.wfile.write(body)
 

@@ -17,6 +17,33 @@ the loopback listener. Strip credentials at the proxy. Check for 401 on signed-o
 API requests, 403 on cross-origin writes and a fresh authenticated planner sync.
 Keep caching disabled. Never expose either Python listener directly.
 
+### Analytics inside Studio
+
+Studio's Analytics item shows the Streamlit pages (`dashboard/app.py`) in a frame, so the
+sidebar stays. The Studio overlay starts Streamlit with `--server.baseUrlPath=analytics`, and
+Caddy must serve `/analytics/*` from it behind the same login as the rest of the site. The
+pages load Studio's fonts from `/Inter.ttf` and `/Montserrat.ttf`, which Caddy already sends to
+Studio. Add a route like this inside the authenticated site block, before the Studio
+`reverse_proxy`, adapting it to the private configuration in `STUDIO-ACCESS.md`:
+
+```caddy
+handle /analytics/* {
+	reverse_proxy 127.0.0.1:8501 {
+		# Streamlit uses a websocket and compares Origin with Host: rewrite both alike.
+		header_up Host 127.0.0.1:8501
+		header_up Origin http://127.0.0.1:8501
+	}
+}
+```
+
+Keep the same authentication, credential stripping and disabled caching as the Studio route,
+and don't send `X-Frame-Options: DENY` or `frame-ancestors 'none'` on `/analytics/*`, or the
+frame stays blank. Studio's own responses keep `frame-ancestors 'none'`. Then check that
+`/analytics/` returns 401 signed out, the Analytics page loads signed in, and the browser
+console shows no websocket errors. For local testing, run Streamlit with
+`--server.baseUrlPath analytics` and start Studio with
+`RW_ANALYTICS_URL=http://127.0.0.1:8501/analytics/`.
+
 ### Enable Wargaming on the existing server
 
 From the Windows checkout with the verified `rw-vps` SSH alias, run outside the

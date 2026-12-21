@@ -1,0 +1,34 @@
+# Streamlit reads this from the working directory: the repo root locally, /app in Docker.
+# Colours and fonts follow Studio (dashboard/brief/style.css), so the embedded pages match.
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+
+[theme]
+base = "light"
+primaryColor = "#5644c8"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f5f5fc"
+textColor = "#222145"
+borderColor = "#e4e4f1"
+showWidgetBorder = true
+baseRadius = "8px"
+font = "Inter, Arial, sans-serif"
+headingFont = "Montserrat, Arial, sans-serif"
+
+# Studio serves these on the same site, so no extra copies are needed.
+[[theme.fontFaces]]
+family = "Inter"
+url = "/Inter.ttf"
+weight = "100 900"
+
+[[theme.fontFaces]]
+family = "Montserrat"
+url = "/Montserrat.ttf"
+weight = "100 900"

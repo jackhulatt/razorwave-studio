@@ -7,6 +7,7 @@ import streamlit as st
 
 from analytics import bulk
 from analytics.search import INTENTS, PACKAGING, ship_matcher
+from dashboard.insights.common import View, q
 
 
 def summarise(rows, group):
@@ -15,12 +16,12 @@ def summarise(rows, group):
     return result.sort_values("views", ascending=False).round(2).reset_index()
 
 
-def render(q, videos):
+def render(view: View) -> None:
+    videos = view.videos
     tables = set(q("SHOW TABLES").iloc[:, 0])
     if "search_windows" not in tables:
         st.info("Run analytics.strategy collect on an updated catalogue to begin.")
         return
-    st.subheader("Search intelligence")
     st.caption(
         "Captured traffic only. Hidden terms and reporting delays limit coverage. "
         "Seconds per view uses watch minutes and views. Treat small samples as exploratory."

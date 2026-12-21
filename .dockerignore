@@ -6,6 +6,7 @@
 !analytics/
 !wows/
 !dashboard/
+!.streamlit/config.toml
 !streamui/web/fonts/InterVariable.ttf
 !streamui/web/fonts/MontserratVariable.ttf
 !streamui/web/fonts/OFL-Inter.txt
