@@ -6,6 +6,9 @@ Branch `codex/studio-health` from main. Adds a read-only `/api/health` route and
 summary. Each source reads Current, Behind, Age unknown, Missing, Failed or Not set up, with thresholds in
 `dashboard/studio/health.py`. Checked against the 9 December local database. Not deployed. On the VPS,
 expect reach to read Age unknown until the next CTR import, because the stored rows predate `imported_at`.
+Status also has Notion **Sync now** and **Refresh YouTube data**. The button writes `data/requests/refresh`;
+the scheduler polls each minute, runs the refresh without the Wargaming snapshot and enforces a one-hour
+cool-down from its own memory. Needs the `data/requests` folder on the VPS (DEPLOY.md) before deploying.
 
 ## Studio website · 21 December 2026
 

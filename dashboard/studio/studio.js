@@ -36,6 +36,21 @@ function healthSummary() {
   const attention = health.checks.filter((c) => !["ok", "off"].includes(c.state)).length;
   return `<a href="#status" class="health ${states[health.overall][1]}">${attention ? attention + (attention === 1 ? " source needs" : " sources need") + " attention" : "All sources current"}</a>`;
 }
+const clock = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+function refreshNote(r) {
+  if (r.phase === "requested") return "Requested. The server starts within a minute.";
+  if (r.phase === "running") return "Refreshing since " + clock(r.started) + ". This takes a few minutes.";
+  if (r.phase === "cooling") return "Last refresh finished " + clock(r.finished) + ". Available again at " + clock(r.readyAt) + ".";
+  return r.finished ? "Last refresh finished " + when(r.finished) + "." : "";
+}
+function groupActions(g) {
+  const r = health.refresh || { phase: "off" };
+  if (g === "Collection" && r.phase !== "off")
+    return `<p class="sub">${esc(refreshNote(r))} ${r.available ? button("Refresh YouTube data", "refreshYoutube", "", "link") : ""}</p>`;
+  if (g === "Notion" && health.notion)
+    return `<p class="sub">${sync.busy ? "Refreshing Notion…" : ""} ${button("Sync now", "sync", "", "link")}</p>`;
+  return "";
+}
 function statusView() {
   if (!health) return "<section>Source checks unavailable. Check the database and reload.</section>";
   const groups = [...new Set(health.checks.map((c) => c.group))];
@@ -43,7 +58,7 @@ function statusView() {
     groups
       .map(
         (g) =>
-          `<section class="report"><h2>${esc(g)}</h2><div class="tablebox"><table><thead><tr><th>Source</th><th>State</th><th>Latest</th><th>Notes</th></tr></thead><tbody>${health.checks
+          `<section class="report"><div class="row"><h2>${esc(g)}</h2>${groupActions(g)}</div><div class="tablebox"><table><thead><tr><th>Source</th><th>State</th><th>Latest</th><th>Notes</th></tr></thead><tbody>${health.checks
             .filter((c) => c.group === g)
             .map(
               (c) =>
@@ -54,12 +69,16 @@ function statusView() {
       .join("") + `<p class="note">Checked ${esc(when(health.checked))}. YouTube usually reports a day within two to three days.</p>`
   );
 }
+let healthTimer;
 async function loadHealth() {
   try {
     health = await read("health");
   } catch {
     health = null;
   }
+  clearTimeout(healthTimer);
+  if (["requested", "running"].includes(health?.refresh?.phase) && route() === "Status")
+    healthTimer = setTimeout(loadHealth, 20000);
   if (route() === "Status" && !$("dialog").open) render();
   else $("#sources").innerHTML = sources();
 }
@@ -456,13 +475,26 @@ function editProject(v) {
 document.addEventListener("click", (e) => {
   const { action, id } = e.target.dataset;
   if (!action) return;
+  if (action === "refreshYoutube") {
+    e.target.disabled = true;
+    post("refresh", {})
+      .then((r) => {
+        if (r.status !== 202 && r.status !== 409) throw Error();
+        return loadHealth();
+      })
+      .catch(() => {
+        e.target.textContent = "Retry refresh";
+        e.target.disabled = false;
+      });
+    return;
+  }
   if (action === "sync") {
     e.target.disabled = true;
     post("sync", {})
       .then((r) => {
         if (!r.ok) throw Error();
         e.target.textContent = "Refresh requested";
-        setTimeout(() => reloadNotion(true).catch(() => {}), 2000);
+        setTimeout(() => reloadNotion(true).then(loadHealth).catch(() => {}), 2000);
       })
       .catch(() => {
         e.target.textContent = "Retry sync";

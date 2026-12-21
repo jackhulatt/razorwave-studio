@@ -3,12 +3,14 @@
 import argparse
 import json
 import logging
+import os
 import threading
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
 
+from analytics import refresh_request
 from analytics.brief import briefing
 from analytics.classify import FORMAT_LABELS
 from analytics.config import get_settings
@@ -51,6 +53,17 @@ def snapshot(settings, demo):
     return data
 
 
+def refresh_enabled(demo):
+    """Studio may ask for early refreshes only when the server opts in and never in demo mode."""
+    return not demo and os.getenv("RW_REFRESH_REQUESTS") == "1"
+
+
+def refresh_state(settings, demo):
+    if not refresh_enabled(demo) or not refresh_request.folder(settings.data_dir).is_dir():
+        return {"phase": "off", "available": False}
+    return refresh_request.state(settings.data_dir, datetime.now(UTC))
+
+
 def status(settings, demo, sync):
     db = studio_database(settings, demo)
     try:
@@ -60,7 +73,10 @@ def status(settings, demo, sync):
     # Without the file, check an empty schema so every source reads as missing.
     source = db if db.is_file() else ":memory:"
     with connect(source, read_only=source != ":memory:", lock_timeout_s=4) as con:
-        return health(con, datetime.now(UTC), db, planner, sync.status())
+        result = health(con, datetime.now(UTC), db, planner, sync.status())
+    result["refresh"] = refresh_state(settings, demo)
+    result["notion"] = sync.status()["configured"]
+    return result
 
 
 def handler(settings, demo, sync=None):
@@ -90,6 +106,23 @@ def handler(settings, demo, sync=None):
             self.end_headers()
             self.wfile.write(body)
 
+        def request_refresh(self):
+            before = refresh_state(settings, demo)
+            if before["phase"] == "off":
+                return self.send_error(503)
+            try:
+                state = refresh_request.ask(settings.data_dir, datetime.now(UTC))
+            except (LookupError, OSError):
+                logging.exception("Could not queue a refresh")
+                return self.send_error(503)
+            body = json.dumps(state).encode()
+            self.send_response(202 if before["available"] and state["phase"] == "requested" else 409)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def do_POST(self):
             if (
                 not self.valid_host()
@@ -98,8 +131,10 @@ def handler(settings, demo, sync=None):
                 or self.headers.get("X-Studio") != "planner"
             ):
                 return self.send_error(403)
-            if self.path not in ("/api/project", "/api/sync", "/api/format", "/api/idea"):
+            if self.path not in ("/api/project", "/api/sync", "/api/format", "/api/idea", "/api/refresh"):
                 return self.send_error(404)
+            if self.path == "/api/refresh":
+                return self.request_refresh()
             if self.path != "/api/format" and not sync.status()["configured"]:
                 return self.send_error(503)
             if self.path == "/api/sync":
