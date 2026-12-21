@@ -1,3 +1,4 @@
+import os
 from datetime import date, timedelta
 
 import pytest
@@ -7,7 +8,7 @@ from analytics.classify import video_format
 from analytics.config import get_settings
 from analytics.db import connect
 from analytics.opportunities import pitches, rank_ideas
-from dashboard.studio.formats import read_formats, save_format
+from dashboard.studio.formats import path_for, read_formats, save_format
 
 
 def idea(title, **changes):
@@ -80,6 +81,9 @@ def test_corrections_and_complete_metrics(tmp_path, monkeypatch):
                    if(i=1,NULL,70),1,40 FROM range(28) t(i)""")
     edit = dict(id="abc", format="idiots_guide", effort=4, demo=True)
     save_format(settings, True, edit)
+    if os.name == "posix":
+        # The analytics dashboard reads the corrections through Studio's group.
+        assert path_for(settings, True).stat().st_mode & 0o777 == 0o640
     assert not read_formats(settings, False)
     with connect(settings.demo_db_path, read_only=True) as con:
         v = catalogue(con, date.today() - timedelta(days=1), read_formats(settings, True))[0]

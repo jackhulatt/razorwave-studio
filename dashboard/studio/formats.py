@@ -53,4 +53,6 @@ def save_format(settings, demo, payload):
             entries[vid] = dict(format=code, effort=hours)
         with tempfile.NamedTemporaryFile(dir=settings.data_dir, mode="w", delete=False) as tmp:
             json.dump(entries, tmp)
+        # Readable by Studio's group, so the analytics dashboard can share the corrections.
+        os.chmod(tmp.name, 0o640)
         Path(tmp.name).replace(path_for(settings, demo))

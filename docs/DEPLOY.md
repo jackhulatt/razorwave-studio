@@ -46,9 +46,9 @@ console shows no websocket errors. For local testing, run Streamlit with
 
 `docker-compose.studio.yml` also mounts Studio's `studio-state` volume read-only in the
 dashboard at `/app/studio-state`, so the analytics pages use Studio's format corrections and
-production hours. Studio writes `formats.json` readable only by its own user (10001). If a
-private override runs the dashboard as another non-root user, the corrections are skipped and
-the automatic formats are used.
+production hours. Studio writes `formats.json` readable by its own group (10001). If a
+private override runs the dashboard as another non-root user, add `group_add: ["10001"]` to the
+dashboard there; without it the corrections are skipped and the automatic formats are used.
 
 ### Enable Wargaming on the existing server
 
