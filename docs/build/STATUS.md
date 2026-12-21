@@ -1,5 +1,13 @@
 # Status
 
+## Studio handover · 21 December 2026
+
+**Current branch** `codex/studio-m0` from `codex/analytics-reach` at `ad227f0`.
+**Production** last verified at `8cc3a40`. Jack's Windows acceptance is pending.
+Start with the [shared roadmap](../STUDIO-ROADMAP.md). Next, inventory M0.1 branches,
+check the live revision and data health read-only, then exercise all reports and
+Catalogue on isolated data. Preserve unrelated work. The Windows migration is complete.
+
 ## Studio: full-page analytics and Catalogue · 21 December 2026
 
 Deployed as a source export of `8cc3a40` on `codex/analytics-reach`, unmerged. The Analytics page drops Studio's heading and fills the page

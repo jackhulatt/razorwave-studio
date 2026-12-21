@@ -4,6 +4,11 @@ Tools for Jack's Razorwave channel (World of Warships streams and videos): YouTu
 
 ## Studio website
 
+Read [Studio roadmap](docs/STUDIO-ROADMAP.md) and the top of [build status](docs/build/STATUS.md)
+before Studio or Live analytics work. Update the roadmap checklist and handover together
+when work changes. Record what was tested, what was deployed and the next action.
+Studio M0–M10 are separate from the original Live build milestones.
+
 For the Studio website and analytics migration, start with [Windows handover](docs/WINDOWS-HANDOFF.md)
 and [Studio setup](docs/STUDIO.md). Keep the Windows-only Live app separate.
 

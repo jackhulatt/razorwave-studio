@@ -19,6 +19,9 @@ ship selection and replay results. The analytics tools help decide what to make 
 
 ## Studio website
 
+See the [Studio roadmap](docs/STUDIO-ROADMAP.md) for the current milestone and
+[build status](docs/build/STATUS.md) for the latest handover.
+
 **Continuing on Windows?** Start with the [Windows handover](docs/WINDOWS-HANDOFF.md).
 The migration is complete. See [production operations](docs/DEPLOY.md#existing-studio-server) before updating the server.
 

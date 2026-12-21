@@ -1,0 +1,186 @@
+# Razorwave Studio roadmap
+
+Agreed 21 December 2026. **Current milestone · Studio M0**. Start with the
+[latest handover](build/STATUS.md) for the branch, deployment, checks and next task.
+These numbers belong to Studio and Live analytics. The original [Live build](build/README.md)
+uses its own numbering.
+
+## Working agreement for Claude Code and Codex
+
+- Read [project guidance](../CLAUDE.md), [Windows handover](WINDOWS-HANDOFF.md)
+  and [existing server operations](DEPLOY.md#existing-studio-server). Check the current
+  branch, worktrees and local changes before editing. Preserve work in progress.
+- Keep this file as the shared plan. Tick only verified outcomes. Record partial work,
+  evidence, unresolved decisions and the next concrete action at the top of
+  [build status](build/STATUS.md) before handing over. Keep earlier entries as history.
+  Distinguish local tests, deployed revision and Jack's sign-off. Update both files
+  when progress changes. Use one branch per milestone. Jack tests on Windows before merge.
+- Keep Live usable offline and with zero chatters. Studio receives events only.
+  OBS, microphones, input and game controls stay on Windows. Preserve channel history.
+  Keep private data, tokens, databases and Notion snapshots outside Git.
+
+## Delivery order
+
+| Stage | Priority | Effort | Outcome |
+| --- | --- | --- | --- |
+| M0 | P0 | Medium | Reproducible release and verified data |
+| M1 | P0 | Medium | Durable Live sessions and background sync |
+| M2 | P1 | Medium | One-click markers and creator observations |
+| M3 | P1 | Medium | Competitor and ship research |
+| M4 | P1 | Medium | Home for daily decisions |
+| M5 | P1 | Large | Evidence-backed observations |
+| M6 | P1 | Medium | Optional DeepSeek analysis via OpenRouter |
+| M7 | P2 | Large | Stream timelines and post-stream reviews |
+| M8 | P2 | Medium | Production history and experiments |
+| M9 | P2 | Large | Questions, weekly reviews and content briefs |
+| M10 | P3 | Ongoing | Evaluate advanced analysis as evidence accumulates |
+
+Capture time-sensitive Live events early. M3 and M4 can progress while stream history
+accumulates. Prototype M6 with synthetic evidence alongside M5. M7 needs M1–M2.
+M9 combines M3, M5–M8. Keep the existing Streamlit reports accessible throughout.
+
+## M0 · Production readiness
+
+### M0.1 · Releases
+
+- [ ] Map the analytics stack, other worktrees, outstanding files and deployed source.
+- [ ] Review the research collector for integration in M3. Assess tier chapters
+  separately. Reconcile ownership of outstanding work without discarding local files.
+- [ ] Show the running revision in Studio. Document repeatable export, verification,
+  rollback and a recovery drill. Preserve server-only overrides and credentials.
+- [ ] Record Jack's Windows acceptance and merge approved changes into main.
+
+### M0.2 · Operations
+
+- [ ] Check scheduler, copy publication, Studio, dashboard, Notion and Wargaming health.
+- [ ] Verify an unattended daily cycle and an early refresh, including cooldown and
+  publishing. Confirm backup restoration on an isolated copy.
+- [ ] Audit search, reach, retention, playback and research freshness. Surface failed,
+  incomplete and stale inputs before using them for recommendations.
+
+### M0.3 · Acceptance and data quality
+
+- [ ] Exercise all eleven reports and Catalogue on isolated data. Cover empty and
+  incomplete data. Add browser regressions for navigation, edits and retry.
+- [ ] Check signed-in navigation and real report coverage. Verify a deliberate
+  Catalogue edit and reset with Jack. Review classifications and missing hours.
+- [ ] Reconcile metric definitions, launch dates and sparse reporting across pages.
+
+Exit when we can reproduce and restore the release, explain gaps and trust the
+verified reports. A passing test suite alone leaves Windows acceptance open.
+
+## M1 · Live analytics foundation
+
+- [ ] Give each broadcast a stable ID, UTC times, platform IDs, title, topic, preset
+  and linked games, modes and battles. Separate preview sessions from broadcasts.
+- [ ] Journal timestamped gameplay, replay results, votes, activities, aggregate
+  chat, breaks, scenes and editorial events locally. Check platform support for
+  audience sampling and distinguish missing samples from zero viewers.
+- [ ] Upload in the background through a dedicated authenticated endpoint. Validate
+  versioned events, deduplicate retries, expose sync status and let the pipeline
+  own DuckDB writes. Import usable history with provenance.
+
+Exit test · disconnect mid-stream, restart Live, reconnect and verify one complete
+session in Studio with no duplicate events or disruption to gameplay.
+
+## M2 · Live markers and creator journal
+
+- [ ] Add operator-only buttons and optional configurable hotkeys for highlight,
+  funny moment, great battle, idea, community insight, technical issue and note.
+  One click, no mandatory typing. Allow 30, 60 or 120 seconds backdating.
+- [ ] Link stream and recording offsets to the relevant battle, ship, tier, class,
+  map and mode. Check markers never appear on viewer overlays.
+- [ ] Offer an optional debrief covering successes, problems, next changes, clips
+  and enjoyment. Attach free-text notes or hypotheses to content, streams, battles,
+  formats, ships, thumbnails, experiments, competitor videos and Planner records.
+
+Exit test · retrieve a backdated marker and its original context alongside later results.
+
+## M3 · Competitor and content research
+
+- [ ] Integrate the reviewed collector and existing Ships report. Schedule public
+  snapshots with quota, freshness and failure reporting. Manage tracked creators.
+- [ ] Compare similar-aged uploads to each creator's own baseline using public
+  metrics. Track titles, subjects, dates, duration, cadence and growth.
+- [ ] Add Research views for creators, ships, trends, gaps, queries and saved leads.
+  Connect coverage age, game changes, available footage, viewer requests and
+  channel searches. Label inferred demand and unavailable competitor metrics.
+
+Exit test · trace a recommended subject to dated evidence and explain uncertainty.
+
+## M4 · Studio Home
+
+- [ ] Show channel performance over 7, 28 and 90 days against equivalent periods,
+  freshness, recent upload pace and the most important issues.
+- [ ] Link findings to reports, upcoming Notion projects, latest stream, content
+  opportunities and experiment reviews. Add configurable sections and dismissal.
+  Show useful empty states until each source is available. Add optional M6 briefing.
+
+Exit test · identify channel health, recent performance, urgent actions, next content,
+last stream and open questions in a two-minute review.
+
+## M5 · Automated insights
+
+- [ ] Start with tested rules for packaging, retention, launch pace, evergreen growth,
+  search, formats, production return and subscriber conversion. Expand towards
+  25–30 useful observations including competitors and streams as data permits.
+- [ ] Show evidence, comparison group, sample size, confidence, possible explanation,
+  suggested action and review date. Handle sparse data, seasonality and confounders.
+  Suppress repeats and distinguish association from causation.
+- [ ] Support useful, already aware, misleading, investigate, experiment, Planner
+  draft and dismiss feedback. Refresh after successful collection.
+
+Exit test · reproduce each finding from linked figures and suppress unsupported claims.
+
+## M6 · Optional AI via OpenRouter
+
+- [ ] Evaluate Jack's exact DeepSeek model on synthetic and reviewed cases. Keep
+  calculations in Python and DuckDB. Send selected evidence and validate structured
+  outputs, numerical claims and evidence references before display.
+- [ ] Keep credentials server-side. Configure model, provider privacy and retention,
+  sharing, connection test, schedule, caching, usage and spending limits. The proposed
+  US$5 monthly cap needs confirmation before paid use.
+- [ ] Exclude raw chat, viewer identities, private documents and full databases.
+  Require approval for Notion writes. Preserve deterministic views during outages.
+
+Exit test · reject an invented number, enforce the budget and demonstrate offline fallback.
+
+## M7 · Stream reviews
+
+- [ ] Compare similar broadcasts on audience, chat, participation, downtime, battles,
+  results, activities and subscriber gains. Show coverage and sampling gaps.
+- [ ] Align the interactive timeline with battles, markers, notes, breaks and audience
+  samples. Export editing markers, chapter drafts, clip candidates and footage links.
+
+Exit test · find a recorded moment from a review and verify its editing timestamp.
+
+## M8 · Experiments and content lifecycle
+
+- [ ] Link research, Notion, Catalogue, stream footage and publication. Add series,
+  ships, objectives, effort, topicality, thumbnail style, introductions and game updates.
+- [ ] Extend the existing experiment journal with hypotheses, variants, measures,
+  review dates and outcomes. Compare effort, subscriber return and reusable footage.
+
+Exit test · follow one idea through publication, measurement and a documented decision.
+
+## M9 · AI-assisted strategy
+
+- [ ] Answer questions through controlled analytics queries with supporting links.
+  Produce weekly reviews and draft briefs with audience, differentiation, structure,
+  titles, thumbnail concepts, footage and previous lessons.
+- [ ] Keep editorial approval with Jack. Explain uncertainty and missing evidence.
+
+Exit test · reproduce the figures behind a recommendation and approve or reject its draft.
+
+## M10 · Longer-term options
+
+- [ ] Evaluate thumbnail vision, transcripts, clip detection, patch notes, seasonal
+  planning, portfolio forecasts, scheduling, cross-platform comparisons, personalisation
+  and long-term goals against measurable benefit, data availability and cost.
+
+## Navigation direction
+
+Group Home, Insights and Ask Studio under Overview. Group Planner, Catalogue,
+Opportunities and Research under Content. Keep Analytics, Streams and Experiments
+under Performance, Journal, Library and Handbook under Knowledge, and Status and
+Settings under System. Introduce links as features ship.
