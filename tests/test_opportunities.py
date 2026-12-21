@@ -96,3 +96,24 @@ def test_corrections_and_complete_metrics(tmp_path, monkeypatch):
             save_format(settings, True, edit | bad)
     save_format(settings, True, dict(edit, format=None, effort=None))
     assert not read_formats(settings, True)
+
+
+def test_suggest_learns_from_manual_formats():
+    from dashboard.studio.formats import suggest
+
+    def row(vid, title, kind="long", auto="other", override=None):
+        return dict(id=vid, title=title, kind=kind, auto=auto, override=override)
+
+    rows = [
+        row("a", "Every Santa Crate Ship Ranked | World of Warships", override="tier_list"),
+        row("b", "Every Halloween Crate Ship Ranked", auto="crate_opening"),
+        row("c", "Every Santa Crate Ship Ranked", kind="live"),
+        row("d", "Every Premium Ship Ranked", auto="tier_list"),
+        row("e", "Bismarck replay"),
+        row("f", "Every Santa Crate Ship Ranked", kind="short"),
+    ]
+    out = suggest(rows)
+    assert out["b"]["format"] == "tier_list" and out["b"]["like"].startswith("Every Santa")
+    assert 0.34 <= out["b"]["score"] < 1
+    # Streams never learn from uploads, matching automatic formats and Shorts are left alone.
+    assert set(out) == {"b"}

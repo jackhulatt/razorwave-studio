@@ -1,5 +1,14 @@
 # Status
 
+## Studio: full-page analytics and Catalogue · 21 December 2026
+
+On `codex/analytics-reach`, not deployed. The Analytics page drops Studio's heading and fills the page
+with the Streamlit frame. New **Catalogue** page: every public video with its type, format (Automatic or
+set by hand) and production hours, saved per change through `/api/format`; tabs To review, All and Set by
+hand. Title-likeness suggestions (`dashboard/studio/formats.py` `suggest`) propose the format of the
+closest hand-set title of the same type, with Use and Use all. Checked locally against a copy of the VPS
+database.
+
 ## Analytics: reach, engagement, ships and early pace · 21 December 2026
 
 Branch `codex/analytics-reach`, stacked on `codex/analytics-parity`; deployed to the VPS on 21 December with the `/analytics/` Caddy route, not merged. New

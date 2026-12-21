@@ -176,3 +176,92 @@ function addPitch(pitch) {
     }
   };
 }
+
+// Catalogue: every public video, its format and production hours, set by hand in one place.
+const catalogueTabs = ["To review", "All", "Set by hand"];
+let catalogueTab = catalogueTabs[0];
+const KINDS = { long: "Upload", live: "Stream", short: "Short" };
+const toReview = (v) => !v.override && v.kind !== "short" && (v.auto === "other" || data.suggestions?.[v.id]);
+function suggestionCell(v) {
+  const s = !v.override && data.suggestions?.[v.id];
+  if (!s) return "";
+  return `<b>${esc(data.formats[s.format])}</b><small>Like “${esc(s.like)}”</small>${button("Use", "acceptFormat", v.id)}`;
+}
+function catalogueRows(q = "") {
+  const rows = data.videos.filter(
+    (v) =>
+      (catalogueTab === "All" ||
+        (catalogueTab === "Set by hand" ? v.override || v.effort != null : toReview(v))) &&
+      match(v.title + " " + v.format + " " + KINDS[v.kind], q),
+  );
+  if (!rows.length) return "<p>No videos in this selection.</p>";
+  return `<div class="tablebox"><table class="catalogue"><thead><tr><th>Video</th><th>Type</th><th>Format</th><th>Production hours</th><th>Suggested</th></tr></thead><tbody>${rows
+    .map(
+      (v) => `<tr data-video="${esc(v.id)}"><td><button class="title" data-action="detail" data-id="${esc(v.id)}">${esc(v.title)}</button><small>${date(v.date)}</small></td>
+ <td>${KINDS[v.kind] || "—"}</td>
+ <td><select aria-label="Format for ${esc(v.title)}">${[["", "Automatic · " + (data.formats[v.auto] || "Other")], ...Object.entries(data.formats)]
+   .map(([k, label]) => `<option value="${esc(k)}" ${k === (v.override || "") ? "selected" : ""}>${esc(label)}</option>`)
+   .join("")}</select><small role="status"></small></td>
+ <td><input type="number" min="0.01" step="0.01" max="10000" placeholder="Unknown" aria-label="Production hours for ${esc(v.title)}" value="${v.effort ?? ""}"></td>
+ <td class="suggested">${suggestionCell(v)}</td></tr>`,
+    )
+    .join("")}</tbody></table></div>`;
+}
+function catalogue() {
+  const review = data.videos.filter(toReview).length,
+    manual = data.videos.filter((v) => v.override).length,
+    open = Object.keys(data.suggestions || {}).length;
+  return `<div class="toolbar"><input type="search" placeholder="Find a video or format" aria-label="Find a video or format">${controls(catalogueTabs, catalogueTab, "catTab")}${open ? button("Use all " + open + " suggestions", "acceptAll") : ""}</div>
+ <p class="note">${review} to review · ${manual} set by hand. Automatic formats come from title rules. Set one video in a series by hand and Studio suggests the same format for uploads with similar titles. Changes save as you go and apply to Studio and Analytics.</p>
+ <section id="results">${catalogueRows()}</section>`;
+}
+let catalogueRefresh;
+async function saveCatalogue(row, format) {
+  const v = data.videos.find((x) => x.id === row.dataset.video),
+    select = row.querySelector("select"),
+    hours = row.querySelector("input").valueAsNumber || null,
+    status = row.querySelector("[role=status]"),
+    code = format ?? select.value;
+  status.textContent = "Saving…";
+  try {
+    const r = await post("format", { id: v.id, format: code || null, effort: hours, demo: data.demo });
+    if (!r.ok) throw Error();
+    Object.assign(v, {
+      override: code || null,
+      code: code || v.auto,
+      format: data.formats[code || v.auto] || "Other",
+      effort: hours,
+    });
+    select.value = code;
+    row.querySelector(".suggested").innerHTML = "";
+    status.textContent = "Saved";
+    // Suggestions learn from each change: fetch them again once the edits settle.
+    clearTimeout(catalogueRefresh);
+    catalogueRefresh = setTimeout(async () => {
+      try {
+        installChannel(await read("channel"));
+        if (route() !== "Catalogue") return;
+        const all = $("[data-action=acceptAll]"),
+          open = Object.keys(data.suggestions || {}).length;
+        if (all && !all.disabled) all.textContent = open ? "Use all " + open + " suggestions" : "No suggestions";
+        document.querySelectorAll(".catalogue tr[data-video]").forEach((tr) => {
+          tr.querySelector(".suggested").innerHTML = suggestionCell(data.videos.find((x) => x.id === tr.dataset.video));
+        });
+      } catch {
+        /* Keep the current suggestions. */
+      }
+    }, 1500);
+    return true;
+  } catch {
+    status.textContent = "Not saved · check the hours";
+    return false;
+  }
+}
+async function acceptAll(target) {
+  target.disabled = true;
+  for (const tr of document.querySelectorAll(".catalogue tr[data-video]")) {
+    const s = data.suggestions?.[tr.dataset.video];
+    if (s && !(await saveCatalogue(tr, s.format))) break;
+  }
+  target.textContent = "Suggestions applied";
+}

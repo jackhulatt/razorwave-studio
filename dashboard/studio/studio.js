@@ -14,6 +14,7 @@ const routes = {
   Analytics: "M4 20V12M12 20V4M20 20V9",
   Opportunities: "M12 2L15 9 22 12 15 15 12 22 9 15 2 12 9 9Z",
   Library: "M3 6H21V21H3ZM6 2H18M10 10L15 13 10 16Z",
+  Catalogue: "M4 5H20M4 10H20M4 15H13M4 20H13M16 17L18 19 22 14",
   Handbook: "M12 6Q8 3 2 4V19Q8 18 12 21Q16 18 22 19V4Q16 3 12 6V21",
   Status: "M2 12H6L9 4L15 20L18 12H22",
 };
@@ -363,10 +364,18 @@ function render() {
             ? "<section>Analytics unavailable. Check the database and reload.</section>"
               : page === "Library"
                 ? `<div class="toolbar"><input type="search" placeholder="Find a video or format" aria-label="Find a video or format"></div><section class="list" id="results">${library()}</section>`
-                : opportunities();
+                : page === "Catalogue"
+                  ? catalogue()
+                  : opportunities();
   document.title = page + " · Razorwave Studio";
   // Keep the analytics frame alive across background re-renders, so its own navigation survives.
   if (page === "Analytics" && $("main iframe.analytics")?.dataset.page === report) return;
+  // Analytics fills the page: the Streamlit app has its own page bar and headings.
+  $("main").classList.toggle("full", page === "Analytics");
+  if (page === "Analytics") {
+    $("main").innerHTML = body;
+    return;
+  }
   $("main").innerHTML =
     `<div class="row"><div><h1>${page === "Home" ? "Channel overview" : page}</h1><p>${sub}</p></div>${page === "Home" && data ? controls(Object.keys(data.periods).map(Number), days, "days") : ""}</div>${body}`;
 }
@@ -473,6 +482,13 @@ document.addEventListener("click", (e) => {
       <div class="actions">${sync.ready && v.id && v.edited && !v.archive && !v.published ? button("Edit project", "editProject", v.url, "primary") : ""}${anchor(v.url, "Open in Notion")}</div>`);
   }
   if (action === "detail") return detail(data.videos.find((v) => v.id === id));
+  if (action === "catTab") {
+    catalogueTab = id;
+    location.hash = "catalogue/" + id.toLowerCase().replaceAll(" ", "-");
+    return;
+  }
+  if (action === "acceptFormat") return saveCatalogue(e.target.closest("tr"), data.suggestions[id].format);
+  if (action === "acceptAll") return acceptAll(e.target);
   if (action === "days") days = Number(id);
   if (action === "opTab") {
     location.hash = "opportunities/" + id.toLowerCase().replaceAll(" ", "-");
@@ -495,6 +511,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("change", (e) => {
   const { id, value } = e.target;
+  if (e.target.matches(".catalogue select, .catalogue input")) saveCatalogue(e.target.closest("tr"));
   if (id === "video") $("#curve").innerHTML = curve(data.videos.find((v) => v.id === value));
   if (id === "topic") {
     topic = value;
@@ -507,7 +524,12 @@ document.addEventListener("change", (e) => {
 });
 document.addEventListener("input", (e) => {
   if (e.target.type === "search")
-    $("#results").innerHTML = route() === "Library" ? library(e.target.value) : projects(e.target.value);
+    $("#results").innerHTML =
+      route() === "Library"
+        ? library(e.target.value)
+        : route() === "Catalogue"
+          ? catalogueRows(e.target.value)
+          : projects(e.target.value);
 });
 function navigate() {
   $("dialog").close();
@@ -518,6 +540,7 @@ function navigate() {
     ["Production", "Ideas", "Calendar", "Published"].find((s) => s.toLowerCase() === tab) ||
     "Production";
   report = analyticsPages.includes(tab) ? tab : "formats";
+  catalogueTab = catalogueTabs.find((x) => x.toLowerCase().replaceAll(" ", "-") === tab) || catalogueTabs[0];
   topic = "All topics";
   render();
   if (route() === "Status") loadHealth();

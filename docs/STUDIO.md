@@ -5,7 +5,7 @@ Open [Home](http://127.0.0.1:8510). Reload the page after refreshing either data
 
 - **Home** marks uploads (▲) and streams (◆) on the Channel pulse chart. **Early pace** lists uploads under 28 days old with watch hours so far against the median of at least three comparable uploads (same game, format and type) over the same number of days: Ahead at 1.5× or more, Behind at 0.6× or less. It needs every day reported, so it appears from the third day.
 - **Planner** reads the Notion snapshot. Open a project to read notes or update its title and status after connecting. Published uses the checkbox even for archived projects. Calendar lists dated records.
-- **Analytics** shows the Streamlit analytics app (`dashboard/app.py`) in a frame, with its own page bar: Formats, Peers, Retention, Reach, Engagement, Upload timing, Playback, Search, Ships, Monetisation and All videos. Ships compares Jack's ship videos with other creators' from the content research and needs that collector to have run. The filters at the top apply to every page. Studio and Streamlit share the same login on the server ([setup](DEPLOY.md#analytics-inside-studio)). Search needs a collected Analytics window. The demo database has no search terms.
+- **Analytics** shows the Streamlit analytics app (`dashboard/app.py`) in a frame that fills the page, with its own page bar: Formats, Peers, Retention, Reach, Engagement, Upload timing, Playback, Search, Ships, Monetisation and All videos. Ships compares Jack's ship videos with other creators' from the content research and needs that collector to have run. The filters at the top apply to every page. Studio and Streamlit share the same login on the server ([setup](DEPLOY.md#analytics-inside-studio)). Search needs a collected Analytics window. The demo database has no search terms.
 - **Library** includes public videos and first-month comparisons. **Opportunities** uses the same rules as the offline briefing. Suggestions never write to Notion automatically.
 - **Status** shows how current each source is: the database Studio reads, the latest daily, search, Reporting and research runs, the newest reported YouTube day, retention and reach coverage, ranked searches, the Wargaming snapshot and the Notion sync. Optional collectors appear once they have run. The sidebar summarises sources that need attention. Status also offers **Sync now** for Notion and, on the server, **Refresh YouTube data**, which asks the scheduler for an early refresh ([setup](DEPLOY.md#refresh-requests-from-studio)). Thresholds live in `dashboard/studio/health.py`.
 - **Handbook** reads selected pages as text, headings, links, lists and tables. Open Notion for diagrams, embedded media or editing.
@@ -77,8 +77,15 @@ Razorwave Live remains a standalone Windows application.
 
 ## Formats and editorial priorities
 
-Open a video in the Library and expand **Format and production time** to correct the automatic
-label or enter production hours. Saving recalculates Studio comparisons and ideas. Select
+Use **Catalogue** to set formats and production hours for every public video in one table, or
+open a video in the Library and expand **Format and production time**. Catalogue saves each change
+as you make it. Its tabs are To review (uploads still labelled Other, or with a suggestion), All and
+Set by hand. When you set a format by hand, Studio suggests the same format for unreviewed videos of
+the same type whose titles share at least a third of their words with it (Shorts excluded). It shows
+which title the suggestion came from; select **Use** or **Use all** to accept. Suggestions are never
+applied on their own. For a lasting rule across future uploads, add a pattern to
+`analytics/classify.py` and run `python -m analytics reclassify`. To correct the automatic
+label or enter production hours from the Library, open the video. Saving recalculates Studio comparisons and ideas. Select
 Automatic to undo the correction. Clear the hours to exclude an upload from effort analysis.
 The server stores these choices in `formats.json` or `formats-demo.json` inside the private data
 directory. They survive catalogue refreshes. The original database and Notion records are

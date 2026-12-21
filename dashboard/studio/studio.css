@@ -569,3 +569,45 @@ iframe.analytics {
   border-radius: 10px;
   background: #fff;
 }
+main.full {
+  max-width: none;
+  padding: 0;
+}
+main.full iframe.analytics {
+  height: 100vh;
+  min-height: 560px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.catalogue td small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 3px;
+}
+.catalogue td:first-child {
+  min-width: 220px;
+}
+.catalogue td:nth-child(2) {
+  white-space: nowrap;
+}
+.catalogue th,
+.catalogue td {
+  min-width: 0;
+}
+.catalogue select {
+  width: 100%;
+  min-width: 140px;
+  margin: 0;
+}
+.catalogue input {
+  width: 110px;
+  margin: 0;
+}
+.catalogue .suggested {
+  min-width: 170px;
+}
+.catalogue .suggested button {
+  margin-top: 6px;
+}

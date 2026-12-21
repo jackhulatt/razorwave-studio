@@ -18,7 +18,7 @@ from analytics.classify import FORMAT_LABELS
 from analytics.config import get_settings
 from analytics.db import connect
 from analytics.opportunities import analyse
-from dashboard.studio.formats import read_formats, save_format, studio_database
+from dashboard.studio.formats import read_formats, save_format, studio_database, suggest
 from dashboard.studio.health import health
 from dashboard.studio.import_notion import load_snapshot
 from dashboard.studio.reports import reports
@@ -46,6 +46,7 @@ def snapshot(settings, demo):
         data = briefing(con, demo, read_formats(settings, demo))
         data["reports"] = reports(con, data["end"], settings.display_tz)
     data["formats"] = FORMAT_LABELS
+    data["suggestions"] = suggest(data["videos"])
     try:
         planner = load_snapshot(settings.data_dir) or {}
     except (OSError, ValueError):
