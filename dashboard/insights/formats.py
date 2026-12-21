@@ -9,11 +9,11 @@ import streamlit as st
 from analytics.classify import FORMAT_LABELS, FORMATS
 from dashboard.insights.common import (
     FORMAT_COLOURS,
+    LAUNCH_COLUMNS,
     SERIES,
     View,
     describe,
     launch_days,
-    launch_totals,
     style,
 )
 
@@ -22,12 +22,6 @@ KINDS = {"long": "Long video", "live": "Stream", "short": "Short"}
 LENGTHS = ["Under 10 min", "10–20 min", "20–30 min", "30–60 min", "Over an hour"]
 BREAKDOWNS = ["Format", "Game", "Video type", "Length", "Year published", "Game and format"]
 LAUNCH_DAYS = 28
-# The daily column behind each 28-day measure.
-LAUNCH_COLUMNS = {
-    "engaged_views_28d": "engaged_views",
-    "views_28d": "views",
-    "watch_hours_28d": "hours",
-}
 
 SUMMARY_COLUMNS = {
     "group": "Group",
@@ -134,9 +128,6 @@ def render(view: View) -> None:
         st.info("No videos over 28 days old match the filters.")
         return
     daily = launch_days(mature["video_id"])
-    totals = launch_totals(daily).set_index("video_id")
-    for metric, column in LAUNCH_COLUMNS.items():
-        mature[metric] = mature["video_id"].map(totals[column])
     mature = mature.dropna(subset=[view.m28])
     m28, label = view.m28, view.m_label
     palette = colours(by, order)

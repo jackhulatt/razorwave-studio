@@ -1,5 +1,13 @@
 # Monthly CTR refresh
 
+**Existing Studio VPS** · The old helper instructions below assume a different
+deployment. Follow [current operations](DEPLOY.md#existing-studio-server).
+For a lifetime import, select public long uploads excluding manual Shorts, verify
+the export period and units, back up the closed database, import only validated
+figures via the pipeline outside collection, then republish and check Status.
+Daily Reporting files and short experiment windows cannot replace lifetime figures.
+Keep missing values unknown. Do not use the historical upload shortcut on this VPS.
+
 The YouTube Analytics API won't serve thumbnail impressions or CTR for this channel, so they come
 from YouTube Studio through vidIQ's browser extension, about once a month. It costs about
 **5 vidIQ credits per 50 videos**: one call while the channel has 50 or fewer public long-form

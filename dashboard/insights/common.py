@@ -24,6 +24,11 @@ INK = "#222145"
 SEQ_BLUE = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
 # What "how well did it do" means on every page: the first 28 days of one of these.
 METRICS = {"Engaged views": "engaged_views_28d", "Views": "views_28d", "Watch hours": "watch_hours_28d"}
+LAUNCH_COLUMNS = {
+    "engaged_views_28d": "engaged_views",
+    "views_28d": "views",
+    "watch_hours_28d": "hours",
+}
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 settings = get_settings()
@@ -195,6 +200,12 @@ def apply_corrections(videos: pd.DataFrame, fixes: dict) -> pd.DataFrame:
 def load_videos() -> pd.DataFrame:
     videos = apply_corrections(q("SELECT * FROM v_video_summary"), corrections(db_path()[1]))
     videos["published_at"] = pd.to_datetime(videos["published_at"])
+    # Existing databases can have a view that sums partial launches. Use the same
+    # complete measures for All videos, Upload timing and Formats without migrating it.
+    if not videos.empty:
+        totals = launch_totals(launch_days(videos["video_id"])).set_index("video_id")
+        for metric, column in LAUNCH_COLUMNS.items():
+            videos[metric] = videos["video_id"].map(totals[column])
     return videos
 
 

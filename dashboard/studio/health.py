@@ -92,22 +92,44 @@ def _day(group, name, latest, today, limit, what):
     return _check(group, name, "late" if behind > limit else "ok", latest, note)
 
 
-def _coverage(con, table, today, what):
-    """Public uploads old enough to have the data, and how many of those lack it."""
-    total, missing = _one(
-        con,
-        f"""
-        SELECT count(*), count(*) FILTER (WHERE video_id NOT IN (SELECT video_id FROM {table}))
-        FROM videos WHERE privacy='public' AND content_type <> 'short'
-          AND CAST(published_at AS DATE) <= ?
-        """,
-        [today - timedelta(days=SETTLE_DAYS)],
+def _coverage(con, today, short_ids):
+    """The lifetime import targets long uploads. Retention also covers streams."""
+    cutoff = today - timedelta(days=SETTLE_DAYS)
+    counts = con.execute("""
+        SELECT content_type, count(*), count(*) FILTER (WHERE video_id IN
+          (SELECT video_id FROM video_retention WHERE audience_watch_ratio IS NOT NULL))
+        FROM videos WHERE privacy='public' AND content_type IN ('long','live')
+          AND CAST(published_at AS DATE) <= ? GROUP BY content_type ORDER BY content_type DESC
+    """, [cutoff]).fetchall()
+    detail = ", ".join(
+        f"{covered}/{total} {'streams' if kind == 'live' else 'uploads'}"
+        for kind, total, covered in counts
     )
-    detail = f"{total - missing} of {total} public videos older than a week have {what}."
-    return missing, detail
+    retention = _check(
+        "YouTube", "Retention curves", "late" if any(n > c for _, n, c in counts) else "ok",
+        detail=f"Public videos aged 7+ days · {detail or 'none eligible'}.",
+    )
+    stamp = "r.imported_at" if _has(con, "video_reach", "imported_at") else "NULL::TIMESTAMP"
+    total, covered, unknown, oldest = _one(con, f"""
+        SELECT count(*), count(r.video_id), count(r.video_id) - count({stamp}), min({stamp})
+        FROM videos v LEFT JOIN video_reach r ON r.video_id=v.video_id
+          AND r.ctr IS NOT NULL AND r.impressions IS NOT NULL
+        WHERE v.privacy='public' AND v.content_type='long' AND CAST(v.published_at AS DATE) <= ?
+          AND v.video_id NOT IN (SELECT unnest(?::VARCHAR[]))
+    """, [cutoff, list(short_ids)])
+    detail = f"{covered}/{total} public long uploads aged 7+ days. Streams and manual Shorts excluded."
+    if unknown:
+        detail += f" {unknown} import dates unknown."
+    if oldest:
+        detail += " Date shown is the oldest known import."
+    if covered < total or (oldest and today - _utc(oldest).date() > timedelta(days=REACH_DAYS)):
+        state = "late"
+    else:
+        state = "unknown" if unknown or not total else "ok"
+    return retention, _check("YouTube", "Reach (CTR)", state, oldest, detail)
 
 
-def health(con, now, db_path: Path, planner=None, sync=None):
+def health(con, now, db_path: Path, planner=None, sync=None, short_ids=()):
     """Return one row per source with a state from STATES and an explanation."""
     now = _utc(now)
     today = now.date()
@@ -157,8 +179,8 @@ def health(con, now, db_path: Path, planner=None, sync=None):
                  today, ANALYTICS_LAG_DAYS, "playback days")
         )
 
-    missing, detail = _coverage(con, "video_retention", today, "a retention curve")
-    checks.append(_check("YouTube", "Retention curves", "late" if missing else "ok", detail=detail))
+    retention, reach = _coverage(con, today, short_ids)
+    checks.append(retention)
 
     engaged = (
         _one(
@@ -178,19 +200,7 @@ def health(con, now, db_path: Path, planner=None, sync=None):
         )
     )
 
-    missing, detail = _coverage(con, "video_reach", today, "CTR and impressions")
-    imported = (
-        _one(con, "SELECT max(imported_at) FROM video_reach")
-        if _has(con, "video_reach", "imported_at")
-        else (None,)
-    )
-    if imported[0] is None:
-        detail += " The import date was not recorded, so their age is unknown."
-    if missing or (imported[0] and now - _utc(imported[0]) > timedelta(days=REACH_DAYS)):
-        state = "late"
-    else:
-        state = "ok" if imported[0] else "unknown"
-    checks.append(_check("YouTube", "Reach (CTR)", state, imported[0], detail))
+    checks.append(reach)
 
     if "search_windows" in tables:
         last = _one(

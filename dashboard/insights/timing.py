@@ -17,12 +17,13 @@ def render(view: View) -> None:
     )
     kinds = c2.multiselect("Content", ["long", "short", "live"], default=["long"])
     tv = view.compare[(view.compare["age_days"] >= 28) & view.compare["content_type"].isin(kinds)].copy()
+    tv = tv.dropna(subset=[view.m28])
     local = tv["published_at"].dt.tz_localize("UTC").dt.tz_convert(tz)
     tv["weekday"] = pd.Categorical(local.dt.day_name().str[:3], WEEKDAYS, ordered=True)
     tv["slot"] = (local.dt.hour // 4 * 4).map(lambda h: f"{h:02d}:00–{h + 4:02d}:00")
 
     if tv.empty:
-        st.info("No videos older than 28 days match these filters.")
+        st.info("No complete 28-day launches match these filters and measure.")
         return
     m28, label = view.m28, view.m_label
     st.caption(

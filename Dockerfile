@@ -19,3 +19,5 @@ RUN mkdir -p /app/studio/copy && chown 10001:10001 /app/studio
 
 # data/ and secrets/ are mounted as volumes (see docker-compose.yml)
 ENV RW_DATA_DIR=/app/data RW_SECRETS_DIR=/app/secrets
+ARG STUDIO_REVISION
+ENV RW_STUDIO_REVISION=${STUDIO_REVISION}

@@ -17,6 +17,59 @@ the loopback listener. Strip credentials at the proxy. Check for 401 on signed-o
 API requests, 403 on cross-origin writes and a fresh authenticated planner sync.
 Keep caching disabled. Never expose either Python listener directly.
 
+### Updating a Studio web release
+
+1. From a clean review commit, record the short Git SHA and run `uv run pytest`,
+   `uv run ruff check .`, `node --test tests/studio_catalogue.test.cjs` and
+   `uv run --with playwright python -m scripts.studio_browser` with Chrome installed.
+   The browser run uses synthetic data, temporary loopback ports and a new profile.
+2. Check the server's `REVISION`, container images, free space and published copy.
+   Compare `git diff --name-status OLD NEW` with the **deployed source**. For a web-only
+   release, explicitly select changed dashboard files and any necessary build files.
+   Check each deployed file against `git show OLD:path` with line endings normalised.
+   Resolve unexpected differences before proceeding. Handle removals and renames
+   individually. Never overwrite private overrides, state, databases or secrets.
+3. Create a private, dated backup directory outside the Docker build inputs. Save
+   `REVISION` and the selected server files with `cp --parents`. Tag each running image
+   by immutable ID before rebuilding, especially when the services differ. Record
+   newly added files. Export only committed files using
+   `git archive --format=tar --output=release.tar NEW -- PATHS` in a temporary folder
+   on the workstation. Transfer the archive over SSH, inspect its paths, extract at
+   the existing deployment root and verify the new file hashes. Preserve the server's
+   allowlist in `.dockerignore`.
+4. From the deployment root run the following with the actual commit in `NEW`.
+   The pipeline service defines the shared build. Only the two web containers restart.
+
+   ```bash
+   sudo docker compose config -q
+   sudo docker compose build --build-arg STUDIO_REVISION="$NEW" pipeline
+   sudo docker compose up -d --no-deps --no-build studio dashboard
+   sudo docker compose ps
+   curl -fsS http://127.0.0.1:8501/analytics/_stcore/health
+   ```
+
+5. Check the Studio build in Status or `/api/health`. This identifies the Studio
+   **image**. Verify dashboard and pipeline image IDs separately. Check that both web
+   services use the published copy, that Formats and Reach render, and that Catalogue,
+   Notion and data freshness still load. Record source SHA and service scope in
+   `REVISION` and the handover. A normal web release leaves the scheduler running.
+6. **Rollback** by restoring the saved code, build files and revision marker. Move
+   additions aside. Retag the saved image for the affected service as
+   `razorwave-studio:latest`, then run `sudo docker compose up -d --no-deps --no-build`
+   with only that service. Repeat for a different prior image if needed. Recheck
+   the same endpoints and record the outcome. Leave channel and planner history intact.
+
+### Database recovery drill
+
+Use a previously closed backup with no outstanding WAL. If a WAL exists, preserve
+the pair and handle recovery separately. Bind only the backup read-only into a
+disposable container running the deployed DuckDB version as the backup owner. Disable
+networking, use a read-only root and allocate temporary storage in memory. Copy to
+the temporary directory, compare SHA256, open the restored path read-only and
+scan every base table. Check key counts and date ranges against the backup date.
+Destroy only the disposable container. Keep the source backup unchanged. A readable
+older backup proves recoverability up to its snapshot date, never later coverage.
+
 ### Analytics inside Studio
 
 Studio's Analytics item shows the Streamlit pages (`dashboard/app.py`) in a frame, so the

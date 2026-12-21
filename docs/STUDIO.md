@@ -32,6 +32,21 @@ and omit `--demo`. **Connected Planner edits can change real Notion records even
 
 ### Pages
 
+Status shows the Studio image revision when supplied at build time. See the
+[release checks](DEPLOY.md#updating-a-studio-web-release) for per-service verification.
+Opportunities flags source checks needing attention before you act on a suggestion.
+Catalogue counts known production hours and marks differences between the saved
+Short format and the source type. This keeps deliberate overrides visible.
+
+Lifetime CTR coverage includes public long uploads at least seven days old, excluding
+manual Shorts. Status flags missing figures, unknown dates and stale imports even
+when a newer import covers other videos. Streams remain in the retention check.
+Daily Reporting impressions use Pacific dates and curves stop at the first missing
+day. For video daily metrics, Formats, Timing, All videos, Search launch cohorts,
+Engagement, Peers and Reach long tail use the stored UTC publication date. The
+display timezone changes the weekday and slot in Timing. Long tail requires two
+complete, non-overlapping 28-day windows. Its intervening history can have gaps.
+
 - **Home** marks uploads (▲) and streams (◆) on the Channel pulse chart. **Early pace** lists uploads under 28 days old with watch hours so far against the median of at least three comparable uploads (same game, format and type) over the same number of days: Ahead at 1.5× or more, Behind at 0.6× or less. It needs every day reported, so it appears from the third day.
 - **Planner** reads the Notion snapshot. Open a project to read notes or update its title and status after connecting. Published uses the checkbox even for archived projects. Calendar lists dated records.
 - **Analytics** opens Formats by default. The page bar also offers Peers, Retention, Reach,

@@ -75,6 +75,25 @@ def test_stale_failed_and_unknown_sources_are_flagged(tmp_path):
     assert result["overall"] == "failed"
 
 
+def test_reach_checks_each_eligible_upload_and_retention_includes_streams(tmp_path):
+    with connect(":memory:") as con:
+        seed(con)
+        con.execute("""INSERT INTO videos(video_id, published_at, privacy, content_type)
+            VALUES ('vod','2026-09-01','public','live'), ('prior','2026-09-01','public','long')""")
+        con.execute("INSERT INTO video_reach VALUES ('prior', 500, 3.0, '2026-10-01')")
+        checks = rows(health(con, NOW, tmp_path / "db", None, {}))
+        assert checks["Reach (CTR)"]["state"] == "late"
+        assert "2/2" in checks["Reach (CTR)"]["detail"]
+        assert "0/1 streams" in checks["Retention curves"]["detail"]
+        corrected = rows(health(con, NOW, tmp_path / "db", short_ids=["prior"]))
+        assert corrected["Reach (CTR)"]["state"] == "ok"
+        assert "1/1" in corrected["Reach (CTR)"]["detail"]
+        con.execute("UPDATE video_reach SET imported_at = NULL WHERE video_id='prior'")
+        assert rows(health(con, NOW, tmp_path / "db"))["Reach (CTR)"]["state"] == "unknown"
+        con.execute("UPDATE video_reach SET ctr = NULL WHERE video_id='prior'")
+        assert rows(health(con, NOW, tmp_path / "db"))["Reach (CTR)"]["state"] == "late"
+
+
 def test_absent_optional_tables_are_not_errors(tmp_path):
     with connect(":memory:") as con:
         result = health(con, NOW, tmp_path / "x.duckdb", None, {})

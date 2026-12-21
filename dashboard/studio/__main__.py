@@ -5,6 +5,7 @@ import html
 import json
 import logging
 import os
+import re
 import threading
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -98,8 +99,13 @@ def status(settings, demo, sync):
     # Without the file, check an empty schema so every source reads as missing.
     source = db if db.is_file() else ":memory:"
     with connect(source, read_only=source != ":memory:", lock_timeout_s=4) as con:
-        result = health(con, datetime.now(UTC), db, planner, sync.status())
+        short_ids = [
+            vid for vid, edit in read_formats(settings, demo).items() if edit.get("format") == "short"
+        ]
+        result = health(con, datetime.now(UTC), db, planner, sync.status(), short_ids)
     result["refresh"] = refresh_state(settings, demo)
+    revision = os.getenv("RW_STUDIO_REVISION", "")
+    result["revision"] = revision if re.fullmatch("[0-9a-f]{7,40}", revision) else None
     result["notion"] = sync.status()["configured"]
     return result
 
@@ -232,7 +238,11 @@ def handler(settings, demo, sync=None):
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Security-Policy", policy)
             self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                # The browser can cancel a background GET when navigating or reloading.
+                self.close_connection = True
 
     return Handler
 

@@ -1,0 +1,109 @@
+"""Run with uv run --with playwright python -m scripts.studio_browser (installed Chrome)."""
+
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from http.server import ThreadingHTTPServer
+from urllib.error import URLError
+from urllib.request import urlopen
+
+from playwright.sync_api import expect, sync_playwright
+
+from analytics.config import get_settings
+from analytics.demo import build_demo
+from dashboard.studio.__main__ import handler
+
+
+def check(url, reports):
+    with sync_playwright() as engine:
+        browser = engine.chromium.launch(channel="chrome", headless=True)
+        page = browser.new_page()
+        page.set_default_timeout(20000)
+        page.goto(url)
+        page.locator('nav a[href="#analytics"]').click()
+        frame = page.locator("iframe.analytics")
+        expect(frame).to_have_attribute("src", reports + "?embed=true")
+        report = page.frame_locator("iframe.analytics")
+        expect(report.get_by_role("heading", name="Formats", exact=True)).to_be_visible(timeout=30000)
+        page.goto(url + "#analytics/reach")
+        expect(frame).to_have_attribute("src", reports + "reach?embed=true")
+        expect(report.get_by_role("heading", name="Long tail")).to_be_visible(timeout=30000)
+        page.locator('nav a[href="#catalogue"]').click()
+        page.get_by_role("button", name="All", exact=True).click()
+        row = page.locator(".catalogue tbody tr").first
+        hours = row.locator("input")
+        status = row.get_by_role("status")
+        page.route("**/api/format", lambda route: route.fulfill(status=503), times=1)
+        hours.fill("1")
+        hours.press("Tab")
+        expect(status).to_contain_text("Save unconfirmed")
+        with page.expect_response("**/api/channel") as refresh:
+            hours.fill("2")
+            hours.press("Tab")
+            expect(status).to_have_text("Saved")
+        assert refresh.value.json()["demo"] is True
+        page.reload()
+        expect(hours).to_have_value("2")
+        with page.expect_response("**/api/channel") as refresh:
+            hours.fill("")
+            hours.press("Tab")
+            expect(status).to_have_text("Saved")
+        assert refresh.value.json()["demo"] is True
+        page.reload()
+        expect(hours).to_have_value("")
+        page.locator('nav a[href="#opportunities"]').click()
+        expect(page.locator("#evidenceHealth")).to_be_attached()
+        page.locator('nav a[href="#status"]').click()
+        expect(page.get_by_text("Studio build abc1234", exact=False)).to_be_visible()
+        browser.close()
+
+
+def main():
+    # No existing browser profile, Studio sync worker or configured production URL.
+    with tempfile.TemporaryDirectory() as folder:
+        os.environ.update(RW_DATA_DIR=folder, RW_STUDIO_REVISION="abc1234")
+        os.environ.pop("RW_STUDIO_USE_COPY", None)
+        settings = get_settings()
+        build_demo(settings)
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        reports = f"http://127.0.0.1:{port}/analytics/"
+        os.environ["RW_ANALYTICS_URL"] = reports
+        process = subprocess.Popen([
+            sys.executable, "-m", "streamlit", "run", "dashboard/app.py",
+            "--server.address=127.0.0.1", f"--server.port={port}", "--server.baseUrlPath=analytics",
+            "--server.headless=true", "--browser.gatherUsageStats=false",
+        ])
+        try:
+            for _ in range(80):
+                if process.poll() is not None:
+                    raise RuntimeError("Streamlit exited")
+                try:
+                    with urlopen(reports + "_stcore/health", timeout=1) as response:
+                        if response.status == 200:
+                            break
+                except URLError:
+                    time.sleep(0.25)
+            else:
+                raise TimeoutError("Streamlit did not start")
+            with ThreadingHTTPServer(("127.0.0.1", 0), handler(settings, True)) as server:
+                worker = threading.Thread(target=server.serve_forever, daemon=True)
+                worker.start()
+                try:
+                    check(f"http://127.0.0.1:{server.server_port}/", reports)
+                finally:
+                    server.shutdown()
+                    worker.join()
+        finally:
+            process.terminate()
+            process.wait(timeout=10)
+    print("Chrome passed Formats, Reach, Catalogue failure/retry/reset and Status")
+
+
+if __name__ == "__main__":
+    main()

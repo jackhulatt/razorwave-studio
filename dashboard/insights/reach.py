@@ -10,6 +10,7 @@ import streamlit as st
 from analytics.classify import FORMAT_LABELS, FORMATS
 from dashboard.insights.common import (
     FORMAT_COLOURS,
+    LAUNCH_COLUMNS,
     NEUTRAL,
     SERIES,
     View,
@@ -18,7 +19,7 @@ from dashboard.insights.common import (
     style,
     tables,
 )
-from dashboard.insights.formats import LAUNCH_COLUMNS
+from dashboard.studio.health import REACH_DAYS
 
 REACH = "channel_reach_combined_a1"
 MIN_IMPRESSIONS = 1000
@@ -101,7 +102,7 @@ def render(view: View) -> None:
 
 def click_through(view: View, reach: pd.DataFrame) -> None:
     st.markdown("#### Click-through against retention")
-    long = view.compare[view.compare["content_type"] == "long"]
+    long = view.compare[(view.compare["content_type"] == "long") & (view.compare["format"] != "short")]
     options = ["Studio export (lifetime)"]
     if not reach.empty:
         options.append(f"Daily reports (since {reach['day'].min():%d %b %Y})")
@@ -112,6 +113,14 @@ def click_through(view: View, reach: pd.DataFrame) -> None:
         rows = long.drop(columns=["impressions", "ctr"]).merge(per, left_on="video_id", right_index=True)
     else:
         rows = long.dropna(subset=["ctr"])
+        dates = pd.to_datetime(rows["reach_imported_at"], utc=True)
+        old = dates.isna() | (dates < pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=REACH_DAYS))
+        if old.any() or len(rows) < len(long):
+            st.warning(
+                f"Lifetime CTR covers {len(rows)} of {len(long)} long uploads. "
+                f"{old.sum()} import dates are unknown or older than {REACH_DAYS} days. "
+                "Check daily reports before changing a thumbnail."
+            )
     rows = rows.assign(hook=rows["video_id"].map(hooks()))
     rows = rows.dropna(subset=["ctr", "hook"])
     rows = rows[rows["impressions"] >= MIN_IMPRESSIONS]
@@ -188,8 +197,7 @@ def click_through(view: View, reach: pd.DataFrame) -> None:
 
 
 def launch_impressions(reach: pd.DataFrame, videos: pd.DataFrame) -> pd.DataFrame:
-    """Running impressions by day since publication, for videos whose whole launch falls inside
-    the daily reports. Days follow YouTube's Pacific time."""
+    """Running impressions from day one while the daily Reporting series is continuous."""
     if reach.empty or videos.empty:
         return pd.DataFrame(columns=["video_id", "age", "impressions", "total"])
     first = reach["day"].min()
@@ -201,6 +209,8 @@ def launch_impressions(reach: pd.DataFrame, videos: pd.DataFrame) -> pd.DataFram
     d = reach[reach["video_id"].isin(starts.index)].copy()
     d["age"] = (d["day"] - d["video_id"].map(starts)).dt.days
     d = d[(d["age"] >= 0) & (d["age"] < LAUNCH_DAYS)].sort_values(["video_id", "age"])
+    d = d.dropna(subset=["impressions"])
+    d = d[d.groupby("video_id").cumcount() == d["age"]].copy()
     d["total"] = d.groupby("video_id")["impressions"].cumsum()
     return d[["video_id", "age", "impressions", "total"]]
 
@@ -214,6 +224,9 @@ def first_weeks(view: View, reach: pd.DataFrame) -> None:
     channel = (
         reach[reach["video_id"].isin(ids)].groupby("day", as_index=False)[["impressions", "clicks"]].sum()
     )
+    if channel.empty:
+        st.info("No daily reach reports match the current filters.")
+        return
     channel["ctr"] = channel["clicks"] / channel["impressions"].where(channel["impressions"] > 0)
     fig = go.Figure()
     fig.add_bar(
@@ -247,9 +260,10 @@ def first_weeks(view: View, reach: pd.DataFrame) -> None:
 
     launches = launch_impressions(reach, view.compare)
     if launches.empty:
-        st.caption("No upload in the filters was published after the daily reports began.")
+        st.caption("No matching uploads have impressions reported on publication day.")
         return
     named = launches.merge(view.compare[["video_id", "title", "format_label"]], on="video_id")
+    st.caption("Daily Reporting uses Pacific dates. Each curve stops at the first missing day.")
     named["day"] = named["age"] + 1
     fig = px.line(
         named,
@@ -265,8 +279,7 @@ def first_weeks(view: View, reach: pd.DataFrame) -> None:
     fig.update_layout(legend=dict(y=-0.3))
     st.plotly_chart(style(fig, 400), width="stretch")
     st.caption(
-        "Each upload published since the daily reports began. A line that flattens early means "
-        "YouTube stopped showing it; compare that with its click-through above."
+        "A flat line means no additional reported impressions. Compare with click-through above."
     )
 
 
@@ -346,11 +359,11 @@ def tail_scores(daily: pd.DataFrame, column: str, end) -> pd.DataFrame:
     recent = d["day"] > pd.Timestamp(end) - pd.Timedelta(days=28)
     out = pd.DataFrame(
         {
-            "launch": d[d["age"] < LAUNCH_DAYS].groupby("video_id")[column].sum(),
+            "launch": d[d["age"] < LAUNCH_DAYS].groupby("video_id")[column].sum(min_count=28),
             "after": d[d["age"] >= LAUNCH_DAYS].groupby("video_id")[column].sum(),
-            "recent": d[recent].groupby("video_id")[column].sum(),
+            "recent": d[recent].groupby("video_id")[column].sum(min_count=28),
         }
-    ).fillna(0)
+    )
     out["recent_share"] = out["recent"] / out["launch"].where(out["launch"] > 0)
     return out.reset_index(names="video_id")
 
@@ -364,19 +377,23 @@ def long_tail(view: View) -> None:
     column = LAUNCH_COLUMNS[view.m28]
     source = "d.minutes_watched / 60" if column == "hours" else f"d.{column}"
     daily = q(
-        f"""SELECT d.video_id, d.day, d.day - timezone('America/Los_Angeles', v.published_at
-                   AT TIME ZONE 'UTC')::DATE AS age, {source} AS {column}
+        f"""SELECT d.video_id, d.day, d.day - CAST(v.published_at AS DATE) AS age, {source} AS {column}
             FROM video_daily d JOIN videos v USING (video_id)
-            WHERE d.video_id IN (SELECT unnest(?)) AND {source} IS NOT NULL""",
+            WHERE d.video_id IN (SELECT unnest(?)) AND d.day < current_date""",
         (list(old["video_id"]),),
     )
     if daily.empty:
         return
     daily["day"] = pd.to_datetime(daily["day"])
-    scores = tail_scores(daily, column, daily["day"].max()).merge(
+    end = daily["day"].max()
+    daily = daily[daily["day"] - pd.to_timedelta(daily["age"], unit="D") <= end - pd.Timedelta(days=55)]
+    scores = tail_scores(daily, column, end).merge(
         old[["video_id", "title", "format_label", "published_at"]], on="video_id"
     )
     scores = scores.dropna(subset=["recent_share"])
+    if scores.empty:
+        st.info("No videos have two complete, non-overlapping 28-day windows for this measure.")
+        return
     fig = px.strip(
         scores,
         x="format_label",
@@ -419,5 +436,6 @@ def long_tail(view: View) -> None:
     )
     st.caption(
         f"The 15 videos with the most pull left, measured in {view.m_label}. Videos at least "
-        f"{TAIL_MIN_AGE} days old, so the two windows never overlap.{note}"
+        f"{TAIL_MIN_AGE} days old with two complete, non-overlapping windows. "
+        f"Since day 28 sums available days.{note}"
     )

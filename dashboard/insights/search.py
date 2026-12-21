@@ -217,8 +217,8 @@ def render(view: View) -> None:
         age = st.selectbox("First days after publication · all traffic", [7, 28, 90, 365])
         cohort = q(f"""SELECT video_id,count(distinct day) AS days,sum(views) AS views,
             sum(minutes_watched) AS minutes FROM video_daily JOIN videos USING(video_id)
-            WHERE day - timezone('America/Los_Angeles',published_at AT TIME ZONE 'UTC')::DATE
-            BETWEEN 0 AND {age - 1} GROUP BY 1 HAVING count(distinct day)={age}""")
+            WHERE day - CAST(published_at AS DATE) BETWEEN 0 AND {age - 1} AND day < current_date
+            GROUP BY 1 HAVING count(views)={age} AND count(minutes_watched)={age}""")
         st.caption(
             "Only videos with every day reported. Reach and percentage viewed below are lifetime context."
         )

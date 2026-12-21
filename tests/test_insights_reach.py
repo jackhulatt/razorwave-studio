@@ -45,6 +45,11 @@ def test_tail_scores_compare_recent_with_launch():
     assert s["recent"] == 280
     assert s["after"] == 720
     assert s["recent_share"] == pytest.approx(0.5)
+    for gap in (0, 99):
+        missing = tail_scores(daily.drop(index=gap), "views", end).iloc[0]
+        assert pd.isna(missing["recent_share"])
+    daily.loc[daily["age"] >= 72, "views"] = 0
+    assert tail_scores(daily, "views", end).iloc[0]["recent_share"] == 0
 
 
 def test_launch_impressions_only_counts_launches_inside_the_reports():
@@ -67,6 +72,7 @@ def test_launch_impressions_only_counts_launches_inside_the_reports():
     assert out["video_id"].unique().tolist() == ["new"]
     assert out["age"].tolist() == [0, 1, 2]
     assert out["total"].tolist() == [100, 150, 175]
+    assert launch_impressions(reach.drop(index=1), videos)["total"].tolist() == [100]
 
 
 def test_per_thousand_rates_skip_videos_without_views():

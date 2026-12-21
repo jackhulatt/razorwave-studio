@@ -71,7 +71,8 @@ function opportunities() {
       .sort((a, b) => (follow ? b.ratio - a.ratio : a.ratio - b.ratio));
     content = `<section><h2>${follow ? "Above the format median" : "Uploads to review"}</h2><p>${follow ? "At least 1.5×" : "At most 0.6×"} typical 28-day watch hours · select an upload for evidence.</p>${videos(rows)}</section>${method}`;
   }
-  return `<div class="toolbar">${controls(opportunityTabs, opportunityTab, "opTab")}</div>
+  return `<div id="evidenceHealth" class="note">${evidenceHealth()}</div>
+ <div class="toolbar">${controls(opportunityTabs, opportunityTab, "opTab")}</div>
  ${data.demo ? '<p class="demoNotice">Demo analytics · The planner is real. Scores and suggestions illustrate how the rules work.</p>' : ""}${content}`;
 }
 function formatEditor(v) {
@@ -181,6 +182,7 @@ function addPitch(pitch) {
 const catalogueTabs = ["To review", "All", "Set by hand"];
 let catalogueTab = catalogueTabs[0];
 const KINDS = { long: "Upload", live: "Stream", short: "Short" };
+const typeMismatch = (v) => v.override && (v.kind === "short") !== (v.code === "short");
 const toReview = (v) => !v.override && v.kind !== "short" && (v.auto === "other" || data.suggestions?.[v.id]);
 function suggestionCell(v) {
   const s = !v.override && data.suggestions?.[v.id];
@@ -198,7 +200,7 @@ function catalogueRows(q = "") {
   return `<div class="tablebox"><table class="catalogue"><thead><tr><th>Video</th><th>Type</th><th>Format</th><th>Production hours</th><th>Suggested</th></tr></thead><tbody>${rows
     .map(
       (v) => `<tr data-video="${esc(v.id)}"><td><button class="title" data-action="detail" data-id="${esc(v.id)}">${esc(v.title)}</button><small>${date(v.date)}</small></td>
- <td>${KINDS[v.kind] || "—"}</td>
+ <td>${KINDS[v.kind] || "—"}<small class="typeNote">${typeMismatch(v) ? "Short format and source type differ" : ""}</small></td>
  <td><select aria-label="Format for ${esc(v.title)}">${[["", "Automatic · " + (data.formats[v.auto] || "Other")], ...Object.entries(data.formats)]
    .map(([k, label]) => `<option value="${esc(k)}" ${k === (v.override || "") ? "selected" : ""}>${esc(label)}</option>`)
    .join("")}</select><small role="status"></small></td>
@@ -209,7 +211,9 @@ function catalogueRows(q = "") {
 }
 function catalogueCounts() {
   const manual = data.videos.filter((v) => v.override || v.effort != null).length;
-  return data.videos.filter(toReview).length + " to review · " + manual + " set by hand";
+  const effort = data.videos.filter((v) => v.effort != null).length;
+  return data.videos.filter(toReview).length + " to review · " + manual + " set by hand · " +
+    effort + "/" + data.videos.length + " with hours · " + data.videos.filter(typeMismatch).length + " type differences";
 }
 function catalogue() {
   return `<div class="toolbar"><input type="search" placeholder="Find a video or format" aria-label="Find a video or format">${controls(catalogueTabs, catalogueTab, "catTab")}${button("Use all", "acceptAll")}<span id="batchStatus" role="status"></span></div>
@@ -294,6 +298,7 @@ async function saveCatalogue(row, suggestion = false) {
     });
     if (data.suggestions) delete data.suggestions[id];
     select.value = code;
+    row.querySelector(".typeNote").textContent = typeMismatch(v) ? "Short format and source type differ" : "";
     row.querySelector(".suggested").innerHTML = "";
     status.textContent = "Saved";
     return true;

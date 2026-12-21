@@ -67,7 +67,7 @@ function statusView() {
             )
             .join("")}</tbody></table></div></section>`,
       )
-      .join("") + `<p class="note">Checked ${esc(when(health.checked))}. YouTube usually reports a day within two to three days.</p>`
+      .join("") + `<p class="note">Studio build ${esc(health.revision || "unversioned")} · Checked ${esc(when(health.checked))}. YouTube usually reports a day within two to three days.</p>`
   );
 }
 let healthTimer;
@@ -82,6 +82,15 @@ async function loadHealth() {
     healthTimer = setTimeout(loadHealth, 20000);
   if (route() === "Status" && !$("dialog").open) render();
   else $("#sources").innerHTML = sources();
+  if ($("#evidenceHealth")) $("#evidenceHealth").innerHTML = evidenceHealth();
+}
+function evidenceHealth() {
+  if (!health) return 'Source freshness unverified. <a href="#status">Check Status</a>';
+  const issues = health.checks.filter((c) =>
+    ["YouTube", "Collection", "Notion"].includes(c.group) && !["ok", "off"].includes(c.state)
+  );
+  if (!issues.length) return "";
+  return `Check coverage before acting · ${issues.map((c) => esc(c.name)).join(", ")}. <a href="#status">View Status</a>`;
 }
 const sources = () =>
   "<b>Channel data</b>" + channel() + "<b>Editorial</b>" + stamp() + "<b>Sources</b>" + healthSummary();
