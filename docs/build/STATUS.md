@@ -2,18 +2,18 @@
 
 ## Studio M0 handover · 22 December 2026 Taipei
 
-**Current branch** `codex/studio-m0`. Jack tested and approved the previous release
-on Windows. Local and remote main fast-forwarded to `7a6c8e4`. The subsequent web
-changes in `cc6994a` are deployed for Windows review only. Studio and dashboard use
-that build. The running scheduler was left intact. No Live or private configuration
-changes. See the [remaining M0 checks](../STUDIO-ROADMAP.md#m0--production-readiness).
+**Windows acceptance** · Jack accepted the deployed `cc6994a` web build on
+22 December (Taipei). The release from `codex/studio-m0` follows `7a6c8e4` on
+`main`. Only documentation changed after `cc6994a`. Studio and dashboard already run
+the accepted build. No redeployment or scheduler restart is needed.
+See the [remaining M0 check](../STUDIO-ROADMAP.md#m0--production-readiness).
 
 **Next action** · Verify the first unattended 03:00 UTC collection on 22 December.
 A one-off Codex check is scheduled on this device at 03:30 UTC (11:30 Taipei).
 Check daily, search, bulk, Wargaming and publication times together. Do not trigger
 another refresh to substitute for scheduled evidence. Record the result here and in
-the roadmap. Jack's separate Windows sign-off on the new build is still needed before
-merging the remaining changes. Keep the older handovers below as historical evidence.
+the roadmap. This is the only outstanding M0 check. Keep the older handovers
+below as historical evidence.
 
 ### M0 operations and recovery · 21 December UTC
 

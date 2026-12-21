@@ -50,7 +50,7 @@ M9 combines M3, M5–M8. Keep the existing Streamlit reports accessible througho
 - [x] Show the running revision in Studio. Document repeatable export, verification,
   rollback and a recovery drill. Preserve server-only overrides and credentials.
 - [x] Record Jack's Windows acceptance and merge the reviewed release through `7a6c8e4`.
-- [ ] Record Windows acceptance of the subsequent `cc6994a` web changes before merging them.
+- [x] Jack accepted the deployed `cc6994a` web changes on Windows on 22 December (Taipei).
 
 ### M0.2 · Operations
 
