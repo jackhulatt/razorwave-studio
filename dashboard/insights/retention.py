@@ -98,6 +98,8 @@ def render(view: View) -> None:
         st.info("No retention data yet.")
         return
     ret["published_at"] = pd.to_datetime(ret["published_at"])
+    # Use Studio's format corrections, like every other page.
+    ret["format"] = ret["video_id"].map(view.videos.set_index("video_id")["format"]).fillna(ret["format"])
     ret["format_label"] = ret["format"].map(FORMAT_LABELS).fillna("Other")
     options = ret.drop_duplicates("video_id")
     options = options[options["video_id"].isin(view.compare["video_id"])]
