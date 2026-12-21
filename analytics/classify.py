@@ -60,7 +60,7 @@ def content_type(duration_s: int, was_live: bool, yt_type: str | None = None) ->
 def video_format(title: str, ctype: str) -> str:
     if ctype == "short":
         return "short"
-    t = title.lower()
+    t = title.lower().replace("’", "'")
     rules = FORMAT_RULES
     if ctype == "live":
         # Streams are "stream" unless they are an interactive gimmick worth comparing.

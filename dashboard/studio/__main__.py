@@ -1,0 +1,173 @@
+"""Run the channel hub on loopback. Keep private snapshots out of static assets."""
+
+import argparse
+import json
+import logging
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.error import HTTPError
+
+from analytics.brief import briefing
+from analytics.classify import FORMAT_LABELS
+from analytics.config import get_settings
+from analytics.db import connect
+from analytics.opportunities import analyse
+from dashboard.studio.formats import read_formats, save_format
+from dashboard.studio.import_notion import load_snapshot
+from dashboard.studio.reports import reports
+from dashboard.studio.sync import Conflict, DuplicateIdea, Sync, create_idea, update
+
+HERE = Path(__file__).parent
+BRIEF = HERE.parent / "brief"
+FONTS = HERE.parents[1] / "streamui/web/fonts"
+ASSETS = {
+    "/": (HERE / "index.html", "text/html; charset=utf-8"),
+    "/base.css": (BRIEF / "style.css", "text/css"),
+    "/studio.css": (HERE / "studio.css", "text/css"),
+    "/common.js": (BRIEF / "common.js", "text/javascript"),
+    "/strategy.js": (HERE / "strategy.js", "text/javascript"),
+    "/studio.js": (HERE / "studio.js", "text/javascript"),
+    **{f"/{f}.ttf": (FONTS / f"{f}Variable.ttf", "font/ttf") for f in ("Inter", "Montserrat")},
+}
+
+
+def snapshot(settings, demo):
+    db = settings.demo_db_path if demo else settings.db_path
+    if not db.is_file():
+        raise FileNotFoundError(db)
+    with connect(db, read_only=True, lock_timeout_s=4) as con:
+        data = briefing(con, demo, read_formats(settings, demo))
+        data["reports"] = reports(con, data["end"], settings.display_tz)
+    data["formats"] = FORMAT_LABELS
+    try:
+        planner = load_snapshot(settings.data_dir) or {}
+    except (OSError, ValueError):
+        planner = {}
+    data["strategy"] = analyse(data, planner.get("items", []))
+    data["strategy"]["synced"] = planner.get("synced")
+    return data
+
+
+def handler(settings, demo, sync=None):
+    sync = sync or Sync(settings.data_dir)
+
+    def get_json(route):
+        if route == "/api/sync":
+            return sync.status()
+        if route == "/api/channel":
+            return snapshot(settings, demo)
+        path = settings.data_dir / "studio-notion.json"
+        return json.loads(path.read_text(encoding="utf8")) if path.exists() else None
+
+    class Handler(BaseHTTPRequestHandler):
+        def valid_host(self):
+            port = self.server.server_port
+            return self.headers.get("Host") in (f"localhost:{port}", f"127.0.0.1:{port}")
+
+        def idea_result(self, status, url):
+            body = json.dumps({"url": url}).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            if (
+                not self.valid_host()
+                or self.headers.get("Origin") != "http://" + self.headers["Host"]
+                or self.headers.get("Content-Type") != "application/json"
+                or self.headers.get("X-Studio") != "planner"
+            ):
+                return self.send_error(403)
+            if self.path not in ("/api/project", "/api/sync", "/api/format", "/api/idea"):
+                return self.send_error(404)
+            if self.path != "/api/format" and not sync.status()["configured"]:
+                return self.send_error(503)
+            if self.path == "/api/sync":
+                sync.wake.set()
+                self.send_response(202)
+                self.end_headers()
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 16384:
+                    return self.send_error(400)
+                edit = json.loads(self.rfile.read(length))
+                if self.path == "/api/format":
+                    save_format(settings, demo, edit)
+                    self.send_response(204)
+                    self.end_headers()
+                    return
+                with sync.lock:
+                    if not sync.ready:
+                        return self.send_error(503)
+                    if self.path == "/api/idea":
+                        url = create_idea(settings.data_dir, edit)
+                    else:
+                        update(settings.data_dir, edit)
+                if self.path == "/api/idea":
+                    return self.idea_result(201, url)
+                self.send_response(204)
+                self.end_headers()
+            except DuplicateIdea as exc:
+                return self.idea_result(409, str(exc))
+            except Conflict:
+                sync.wake.set()
+                self.send_error(409)
+            except HTTPError as exc:
+                self.send_error(403 if exc.code == 403 else 502)
+            except ValueError:
+                self.send_error(400)
+            except Exception:
+                self.send_error(502)
+
+        def do_GET(self):
+            if not self.valid_host():
+                return self.send_error(403)
+            route = self.path.split("?")[0]
+            try:
+                if route in ASSETS:
+                    asset, mime = ASSETS[route]
+                    body = asset.read_bytes()
+                elif route in ("/api/channel", "/api/notion", "/api/sync"):
+                    mime = "application/json"
+                    body = json.dumps(get_json(route), default=str, allow_nan=False).encode()
+                else:
+                    return self.send_error(404)
+            except Exception:
+                logging.exception("Could not load %s", route)
+                return self.send_error(503)
+            self.send_response(200)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+            )
+            self.end_headers()
+            self.wfile.write(body)
+
+    return Handler
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--demo", action="store_true", help="Use synthetic analytics, keep Notion separate")
+    parser.add_argument("--port", type=int, default=8510)
+    args = parser.parse_args()
+    settings = get_settings()
+    sync = Sync(settings.data_dir)
+    with ThreadingHTTPServer(("127.0.0.1", args.port), handler(settings, args.demo, sync)) as server:
+        threading.Thread(target=sync.run, daemon=True).start()
+        print(f"Razorwave Studio at http://127.0.0.1:{server.server_port}", flush=True)
+        server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

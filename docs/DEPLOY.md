@@ -1,5 +1,10 @@
 # Deploying to the VPS
 
+> **Existing staged VPS** — follow the [Windows handover](WINDOWS-HANDOFF.md) first.
+> The fresh-install instructions below assume a Git checkout. The staged server uses a
+> source export and a private Compose override. Preserve those files and transfer only
+> analytics credentials. This guide covers Streamlit, not the new Studio web application.
+
 This moves the daily pipeline from your PC to the VPS. It runs in two containers of its own
 (`razorwave-studio-pipeline-1` and `razorwave-studio-dashboard-1`), in its own folder, and doesn't
 touch the EVE market analyser's containers. Allow about 30 minutes, most of it waiting for the

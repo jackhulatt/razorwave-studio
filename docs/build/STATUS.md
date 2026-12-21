@@ -1,5 +1,16 @@
 # Status
 
+## Studio website · 21 December 2026
+
+**Next on Windows** — [Windows handover](../WINDOWS-HANDOFF.md). Fetch
+`codex/strategy-dashboard`, verify the preview and inventory the main and playback trial
+databases before migrating a verified copy. Windows testing and merge are pending.
+
+Mac checks covered the standalone briefing, private Studio preview, Notion reads, simulated
+Notion writes, idea scoring, format overrides and narrow layouts. [Studio setup](../STUDIO.md)
+describes the private configuration. Live stays on Windows. The VPS analytics build was
+staged from 2730a70, tested with synthetic data and stopped. The new web app is local only.
+
 ## Playback location · 16 December 2026
 
 Branch `codex/playback-location` extends `codex/analytics-search`. Daily and backfill now

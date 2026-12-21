@@ -4,9 +4,9 @@ For ranking videos, run `start_tierlist.bat`. See the [tier list desk and OBS gu
 
 Creator tooling for the [Razorwave](https://www.youtube.com/@RazorwaveTV) YouTube channel.
 
-The first module is an **analytics pipeline**: it pulls channel and per-video data from the
-YouTube Data and Analytics APIs into DuckDB every day, and a Streamlit dashboard answers the
-questions that drive what gets made next:
+Razorwave Studio combines a Windows streaming assistant with a Python analytics pipeline
+and a [content strategy briefing](#content-strategy-briefing). The live app coordinates OBS,
+ship selection and replay results. The analytics tools help decide what to make next.
 
 - **Monetisation**: subscribers, rolling 365-day long-form watch hours and 90-day Shorts views
   against the YouTube Partner Programme thresholds, with the current pace.
@@ -17,16 +17,60 @@ questions that drive what gets made next:
 - **Retention**: each video's audience curve against its format's median, the share still
   watching at 0:30, and the biggest drop-off timestamps to check in the edit.
 
-Editing helpers (silence cutting, stream highlight detection, Shorts cutting) are next.
+## Studio website preview
+
+**Continuing on Windows?** Start with the [Windows handover](docs/WINDOWS-HANDOFF.md).
+It covers branch verification, preserving local databases and the staged analytics deployment.
+
+Run `uv run python -m dashboard.studio --demo` and open [Studio](http://127.0.0.1:8510).
+On a fresh checkout first run `uv run python -m analytics demo` to generate synthetic data.
+Omit `--demo` to read the configured channel database. The flag only switches analytics.
+The planner and handbook use a separate private Notion snapshot. With a connected token,
+**planner saves edit real Notion records even with demo analytics**.
+
+The preview is a loopback-only development server without a login. Keep it on a trusted
+machine. The existing VPS deployment is described in [DEPLOY.md](docs/DEPLOY.md).
+Streamlit remains available for detailed reports, bulk data and experiment history.
+See [Studio setup](docs/STUDIO.md) for private imports and coverage.
+
+## Where each application runs
+
+**Razorwave Studio** is the private channel website planned for the VPS. It brings together YouTube
+analytics, strategy, the Notion planner, editorial standards and operating procedures. It can show
+how a published livestream performed using YouTube data.
+
+**Razorwave Live** runs on demand on the Windows streaming PC. OBS control, microphones, audio
+presets, overlays, hotkeys, ship selection, chaos and replay processing stay local. Live must work
+when the VPS is offline. A future Setup page in Live will bring streaming settings together.
+
+The website has no streaming controls or device settings. It requires no connection to Live.
+Wargaming account snapshots come directly from the API.
+
+## How the tools connect
+
+Solid arrows show implemented data flows. Dotted arrows show the proposed web platform.
+The diagram describes software capabilities, independent of which jobs are running on a server.
 
 ```mermaid
 flowchart LR
-    A[YouTube Data API] --> P[analytics pipeline<br/>daily, Docker on VPS]
-    B[YouTube Analytics API] --> P
+    Y[YouTube Data and Analytics APIs] --> P[Python collection jobs]
+    R[YouTube Reporting API] -->|Optional bulk reports| P
+    W[Wargaming API] --> S[Account snapshots]
     P --> D[(DuckDB)]
-    D --> S[Streamlit dashboard]
-    D --> E[Parquet exports]
+    S --> D
+    D --> A[Streamlit analytics]
+    D --> B[Strategy rules]
+    B --> H[Offline HTML briefing]
+    D --> E[Weekly reports and Parquet exports]
+    B --> L[Local Studio website]
+    N[Notion planner and handbook] --> L
+    L -->|Explicit planner saves| N
+    L -.-> U[Authenticated VPS website]
+    U -.-> C[Mac, Windows and mobile browsers]
 ```
+
+See [Project information and résumé notes](docs/PROJECT-INFO.md) for the architecture,
+implementation evidence, deployment status and example résumé bullets.
 
 ## Layout
 
@@ -313,3 +357,29 @@ once in `wg_ship_images` (`python -m selector sync-images`, also done on first r
 the chaos engine's format (`ts`, `t`, `type`, plus `"tool": "selector"`; types start with `ship_`) for the editing
 helpers (brief 07).
 
+
+## Content strategy briefing
+
+From the repository root, generate an offline, interactive snapshot.
+
+```bash
+uv run python -m analytics demo
+uv run python -m dashboard.brief --demo
+```
+
+Open `data/strategy-demo.html` in your browser. The first command recreates the synthetic
+database. For your own channel use `uv run python -m dashboard.brief` after an analytics
+refresh. This reads the configured database and writes `strategy.html` alongside it.
+Re-run to update the figures. Keep the file private as it embeds channel analytics.
+The seven Streamlit tabs remain available separately.
+
+The briefing compares adjacent complete 7, 28 or 90 day periods. The period selector
+affects the channel chart. Opportunities use the most recent year of public uploads,
+benchmarking each against the other public videos of its game, format and content type
+with all 28 launch days reported. Sparse reporting can therefore exclude some videos.
+The opening review prompt requires lifetime retention within five seconds of 0:30
+at least eight percentage points below the median of three or more comparable uploads.
+
+Planner entries and dismissals use browser storage, separate for demo and real data.
+Storage for local files varies by browser and path. Export your plan before moving
+devices, renaming the file or clearing browser data. The text export is for reference.

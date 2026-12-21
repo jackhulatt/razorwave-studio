@@ -1,0 +1,48 @@
+"""Studio corrections survive analytics refreshes and never change the source catalogue."""
+
+import json
+import math
+import tempfile
+from pathlib import Path
+from threading import Lock
+
+from analytics.classify import FORMAT_LABELS
+from analytics.db import connect
+
+LOCK = Lock()
+
+
+def path_for(settings, demo):
+    return settings.data_dir / ("formats-demo.json" if demo else "formats.json")
+
+
+def read_formats(settings, demo):
+    path = path_for(settings, demo)
+    return json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
+
+
+def save_format(settings, demo, payload):
+    if not isinstance(payload, dict) or set(payload) != {"id", "format", "effort", "demo"}:
+        raise ValueError
+    vid, code, hours = payload["id"], payload["format"], payload["effort"]
+    if payload["demo"] is not demo or not isinstance(vid, str):
+        raise ValueError
+    if code is not None and (not isinstance(code, str) or code not in FORMAT_LABELS):
+        raise ValueError
+    if hours is not None and (
+        type(hours) not in (int, float) or not 0 < hours <= 10000 or not math.isfinite(hours)
+    ):
+        raise ValueError
+    db = settings.demo_db_path if demo else settings.db_path
+    with connect(db, read_only=True, lock_timeout_s=4) as con:
+        if not con.execute("SELECT 1 FROM videos WHERE privacy='public' AND video_id=?", [vid]).fetchone():
+            raise ValueError
+    with LOCK:
+        entries = read_formats(settings, demo)
+        if code is None and hours is None:
+            entries.pop(vid, None)
+        else:
+            entries[vid] = dict(format=code, effort=hours)
+        with tempfile.NamedTemporaryFile(dir=settings.data_dir, mode="w", delete=False) as tmp:
+            json.dump(entries, tmp)
+        Path(tmp.name).replace(path_for(settings, demo))
