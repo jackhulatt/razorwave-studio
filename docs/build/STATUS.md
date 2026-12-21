@@ -1,5 +1,73 @@
 # Status
 
+## Studio M0 handover · 22 December 2026 Taipei
+
+**Current branch** `codex/studio-m0`. Jack tested and approved the previous release
+on Windows. Local and remote main fast-forwarded to `7a6c8e4`. The subsequent web
+changes in `cc6994a` are deployed for Windows review only. Studio and dashboard use
+that build. The running scheduler was left intact. No Live or private configuration
+changes. See the [remaining M0 checks](../STUDIO-ROADMAP.md#m0--production-readiness).
+
+**Next action** · Verify the first unattended 03:00 UTC collection on 22 December.
+A one-off Codex check is scheduled on this device at 03:30 UTC (11:30 Taipei).
+Check daily, search, bulk, Wargaming and publication times together. Do not trigger
+another refresh to substitute for scheduled evidence. Record the result here and in
+the roadmap. Jack's separate Windows sign-off on the new build is still needed before
+merging the remaining changes. Keep the older handovers below as historical evidence.
+
+### M0 operations and recovery · 21 December UTC
+
+- The Studio request returned 202, started at 16:32:06 and finished at 16:37:11.
+  Daily, search and bulk logged success. The published copy advanced to 16:37:11.
+  An immediate repeat returned 409 with cooldown until 17:37:11. Wargaming stayed
+  at 12:27:05 as expected for an early run.
+- Restored the closed pre-log-time-fix backup to disposable memory with networking
+  disabled. SHA256 matched and all 24 base tables scanned. The restored snapshot
+  held 87 videos, 1,794 channel days (20 January 2022 to 18 December 2026),
+  85,667 video days and 7,189 retention rows. No primary files were replaced.
+- The approved Catalogue test changed one long upload from unknown hours to one,
+  read it back, cleared the hours and verified the original format and effort.
+  In signed-in Chrome, Formats loaded at the root, Reach displayed Long tail and
+  Catalogue and Status opened. After deployment, Chrome confirmed the new build,
+  coverage warnings, Catalogue counts and the Opportunities notice.
+- Windows passed 367 pytest tests, two Node checks, Ruff and
+  `uv run --with playwright python -m scripts.studio_browser` with installed Chrome.
+  The isolated browser run includes a failed save, retry, persistence and reset.
+  On the VPS all eleven renderers and all three Reach measures passed against the
+  same published file Studio reads. Notion sync was current. Rollback source is in
+  `backups-15bd6da-before-cc6994a` and images are tagged
+  `razorwave-studio:studio-before-cc6994a` and `razorwave-studio:dashboard-before-cc6994a`.
+  Follow [release and recovery steps](../DEPLOY.md#updating-a-studio-web-release).
+
+### Coverage decisions
+
+- The 53 eligible source long uploads include 14 manually labelled Shorts, all
+  three minutes or shorter. These account for 14 of the 17 missing long-upload
+  imports. Keep the source types and deliberate format choices. Excluding those
+  Shorts and streams leaves **36/39** long uploads with lifetime CTR. The remaining
+  gaps are two automatic Idiot's Guides and one automatic crate opening. The 36
+  import dates are unknown. A verified lifetime export is needed to refresh them.
+  Reporting's daily files cannot supply equivalent lifetime figures.
+- Retention still covers 53/53 source long uploads and 16/18 streams after the deep
+  refresh. The two uncovered streams have recorded durations of zero and 12,816
+  seconds. The reason for absent curves is unresolved. Treat them as unknown.
+  Catalogue has 16 manual formats and no production hours for 73 public records.
+  Do not infer effort, CTR or audience retention from missing values.
+- Status checks individual import ages. Opportunities displays input warnings.
+  Video daily comparisons use the recorded UTC publication date. Daily Reporting
+  impressions stay on Pacific dates. See [metric definitions](../STUDIO.md#pages).
+
+### Separate work reviewed
+
+- Three research tests passed on an isolated export of `1585591`. The collector
+  replaces each ship's sample in a transaction. M3 needs dated history for trends,
+  a quota check and a port of the old tab into current navigation.
+- Eleven tier and chapter tests passed on an isolated export of `9dd5fc0`.
+  Recording clock, Resolve XML and editorial work stay in the separate Windows
+  worktree pending OBS and edit-timeline checks. Keep the untracked launchers with
+  their respective mic and tier work, ship notes for research, and local audio and
+  replay materials out of this release. Nothing was removed.
+
 ## Studio handover · 21 December 2026
 
 **Current branch** `codex/studio-m0` from `codex/analytics-reach` at `ad227f0`.
