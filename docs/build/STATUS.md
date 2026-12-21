@@ -2,7 +2,7 @@
 
 ## Studio: full-page analytics and Catalogue · 21 December 2026
 
-Deployed as a source export of `8cfbb46` on `codex/analytics-reach`, unmerged. The Analytics page drops Studio's heading and fills the page
+Deployed as a source export of `8cc3a40` on `codex/analytics-reach`, unmerged. The Analytics page drops Studio's heading and fills the page
 with the Streamlit frame. New **Catalogue** page: every public video with its type, format (Automatic or
 set by hand) and production hours, saved per change through `/api/format`; tabs To review, All and Set by
 hand. Title-likeness suggestions (`dashboard/studio/formats.py` `suggest`) propose the format of the
@@ -22,6 +22,14 @@ and checks for newer manual formats and hours under the server's write lock.
 Windows passed 354 pytest tests, Ruff and both Node checks
 (`node --test tests/studio_catalogue.test.cjs`). Streamlit AppTest rendered Formats and
 Engagement with synthetic data. Jack's Windows sign-off is still pending.
+
+Deployed `8cc3a40` on 21 December. Recreated only Studio and dashboard. The scheduler
+kept running. The previous files and revision are in `backups-8cfbb46-before-8cc3a40`
+on the VPS and the previous image is tagged `razorwave-studio:before-8cc3a40`.
+Studio passed its health check. The served script selects the root for Formats.
+Both web containers read the same published file. Streamlit AppTest rendered three
+Formats charts and one Engagement chart on the VPS with real data and no errors.
+The signed-in browser flow and live Catalogue writes remain untested.
 
 ## Analytics: reach, engagement, ships and early pace · 21 December 2026
 
