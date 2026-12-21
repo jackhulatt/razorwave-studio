@@ -1,5 +1,13 @@
 # Status
 
+## Studio website · 21 December 2026
+
+Windows migration and Studio review completed. The live VPS runs the scheduler,
+Streamlit and Studio. Real analytics and Notion refreshes were verified behind Caddy.
+The deployed source changes include font packaging, read-only copy selection and
+the Streamlit run caption fix. See [operations](../DEPLOY.md#existing-studio-server)
+for the Wargaming credential transfer and verification. Live stays on Windows.
+
 ## Playback location · 16 December 2026
 
 Branch `codex/playback-location` extends `codex/analytics-search`. Daily and backfill now

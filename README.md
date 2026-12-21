@@ -4,9 +4,9 @@ For ranking videos, run `start_tierlist.bat`. See the [tier list desk and OBS gu
 
 Creator tooling for the [Razorwave](https://www.youtube.com/@RazorwaveTV) YouTube channel.
 
-The first module is an **analytics pipeline**: it pulls channel and per-video data from the
-YouTube Data and Analytics APIs into DuckDB every day, and a Streamlit dashboard answers the
-questions that drive what gets made next:
+Razorwave Studio combines a Windows streaming assistant with a Python analytics pipeline
+and a [content strategy briefing](#content-strategy-briefing). The live app coordinates OBS,
+ship selection and replay results. The analytics tools help decide what to make next.
 
 - **Monetisation**: subscribers, rolling 365-day long-form watch hours and 90-day Shorts views
   against the YouTube Partner Programme thresholds, with the current pace.
@@ -17,16 +17,60 @@ questions that drive what gets made next:
 - **Retention**: each video's audience curve against its format's median, the share still
   watching at 0:30, and the biggest drop-off timestamps to check in the edit.
 
-Editing helpers (silence cutting, stream highlight detection, Shorts cutting) are next.
+## Studio website
+
+**Continuing on Windows?** Start with the [Windows handover](docs/WINDOWS-HANDOFF.md).
+The migration is complete. See [production operations](docs/DEPLOY.md#existing-studio-server) before updating the server.
+
+Run `uv run python -m dashboard.studio --demo` and open [Studio](http://127.0.0.1:8510).
+On a fresh checkout first run `uv run python -m analytics demo` to generate synthetic data.
+Omit `--demo` to read the configured channel database. The flag only switches analytics.
+The planner and handbook use a separate private Notion snapshot. With a connected token,
+**planner saves edit real Notion records even with demo analytics**.
+
+The preview is a loopback-only development server without a login. Keep it on a trusted
+machine. The existing VPS deployment is described in [DEPLOY.md](docs/DEPLOY.md).
+Streamlit remains available for detailed reports, bulk data and experiment history.
+See [Studio setup](docs/STUDIO.md) for private imports and coverage.
+
+## Where each application runs
+
+**Razorwave Studio** is the private channel website running on the VPS. It brings together YouTube
+analytics, strategy, the Notion planner, editorial standards and operating procedures. It can show
+how a published livestream performed using YouTube data.
+
+**Razorwave Live** runs on demand on the Windows streaming PC. OBS control, microphones, audio
+presets, overlays, hotkeys, ship selection, chaos and replay processing stay local. Live must work
+when the VPS is offline. A future Setup page in Live will bring streaming settings together.
+
+The website has no streaming controls or device settings. It requires no connection to Live.
+Wargaming account snapshots come directly from the API.
+
+## How the tools connect
+
+Studio reads a published database copy so the scheduler can update the primary database.
+The diagram describes software capabilities, independent of which jobs are running on a server.
 
 ```mermaid
 flowchart LR
-    A[YouTube Data API] --> P[analytics pipeline<br/>daily, Docker on VPS]
-    B[YouTube Analytics API] --> P
+    Y[YouTube Data and Analytics APIs] --> P[Python collection jobs]
+    R[YouTube Reporting API] -->|Optional bulk reports| P
+    W[Wargaming API] --> S[Account snapshots]
     P --> D[(DuckDB)]
-    D --> S[Streamlit dashboard]
-    D --> E[Parquet exports]
+    S --> D
+    D --> A[Streamlit analytics]
+    D --> B[Strategy rules]
+    B --> H[Offline HTML briefing]
+    D --> E[Weekly reports and Parquet exports]
+    B --> L[Studio website]
+    N[Notion planner and handbook] --> L
+    L -->|Explicit planner saves| N
+    L --> U[Caddy authentication and HTTPS]
+    U --> C[Mac, Windows and mobile browsers]
 ```
+
+See [Project information and résumé notes](docs/PROJECT-INFO.md) for the architecture,
+implementation evidence, deployment status and example résumé bullets.
 
 ## Layout
 
@@ -36,13 +80,16 @@ flowchart LR
 | `analytics/reports.py` | Analytics API queries (daily metrics, retention, traffic, CTR) |
 | `analytics/classify.py` | Title rules that tag each video's format and game |
 | `analytics/db.py` | DuckDB schema, upserts and the analysis views |
-| `analytics/pipeline.py` | `backfill` and `daily` jobs, reclassify, Parquet export |
+| `analytics/pipeline.py` | `backfill` and `daily` jobs, reclassify, Parquet export, `copy-db`, `import-reach` |
+| `analytics/periods.py` | The comeback date and the view-count change date, for dashboard filters |
 | `analytics/demo.py` | Synthetic data so the dashboard runs without API access |
 | `wows/` | World of Warships data from the Wargaming API: ships, stat cards, account snapshots, stream-session diffs |
 | `chaos/` | Chaos engine (prototype): restriction effects for streams, solo triggers, OBS overlay, event log |
 | `selector/` | Ship selector: spins one of Jack's ships from filters and pools, OBS spin / ship card / banner |
 | `streamui/` | Shared stream UI: theme (colours, Anton font, card styles), sounds, live-update hub for the tools |
 | `dashboard/app.py` | Streamlit dashboard |
+| `scripts/vps.ps1` | Run things on the VPS from Windows: sessions, dashboard tunnel, pull-data |
+| `docs/` | [Deploying to the VPS](docs/DEPLOY.md), [the monthly CTR refresh](docs/CTR-REFRESH.md) |
 | `tests/` | Unit tests plus an end-to-end run against fake Google clients |
 
 ## Setup
@@ -70,30 +117,24 @@ uv run streamlit run dashboard/app.py
 No credentials yet? `uv run python -m analytics demo` builds a synthetic database, and the
 dashboard shows it with a "demo data" banner.
 
-Other commands: `daily`, `status`, `export`, `reclassify` (`python -m analytics --help`).
+Other commands: `daily`, `status`, `export`, `copy-db`, `reclassify`, `reach-ids`,
+`import-reach FILE` (`python -m analytics --help`).
 
 ### 3. Deploy to the VPS
 
-```bash
-# on the VPS
-git clone https://github.com/<you>/razorwave-studio.git && cd razorwave-studio
-mkdir -p secrets data && cp .env.example .env
-# from your PC: copy the token created by `auth`
-scp secrets/client_secret.json secrets/token.json you@vps:~/razorwave-studio/secrets/
-# then, on the VPS
-docker compose run --rm pipeline python -m analytics backfill
-docker compose up -d --build
-```
+Step-by-step instructions, including copying the database up and back: **[docs/DEPLOY.md](docs/DEPLOY.md)**.
+On the existing server, preserve private configuration and the Compose overrides. Never upload the entire Windows environment.
 
-The `pipeline` service refreshes daily at `RW_SCHEDULE_UTC_HOUR` (default 03:00 UTC, 11:00
-Taipei). The dashboard is bound to the VPS's localhost only; open it through an SSH tunnel:
-
-```bash
-ssh -L 8501:localhost:8501 you@vps   # then browse to http://localhost:8501
-```
-
-To analyse the data elsewhere (or share it with Claude), run
-`docker compose run --rm pipeline python -m analytics export` and copy `data/exports/*.parquet`.
+- The `pipeline` container runs `daily` at `RW_SCHEDULE_UTC_HOUR` (default 03:00 UTC, 11:00
+  Taipei), then the Wargaming snapshot, then `copy-db`.
+- The dashboard is bound to the VPS's localhost. Open it with `.\scripts\vps.ps1 dashboard` (an
+  SSH tunnel).
+- `scripts/vps.ps1` runs stream sessions, ship cards, `pull-data` (the latest database to
+  `data\vps\`), `import-reach`, `status`, `logs` and `update` from your PC.
+- The images install the exact versions in `uv.lock`, so the VPS and your PC can read each other's
+  DuckDB files.
+- The scheduler, the dashboard and one-off commands share one DuckDB file. Each one opens it
+  briefly and waits if another process is writing.
 
 ## World of Warships data (`wows/`)
 
@@ -134,9 +175,21 @@ Things to know:
   deleted. Studio's Earn tab is the official figure.
 - **Formats come from title rules** in `analytics/classify.py`. When a new series starts, add a
   rule there and run `python -m analytics reclassify`.
-- **CTR and impressions** aren't available from the Analytics API for this channel. Export them
-  from YouTube Studio (for example through vidIQ) as JSON and load them with
-  `python -m analytics import-reach data/reach.json`.
+- **Engaged views vs views.** Since 27 Aug 2026 YouTube counts long-form views from the first
+  frame (about 1.7-1.9x more than before). `video_daily.engaged_views` (views past the first few
+  seconds) isn't affected, so the dashboard compares formats and upload slots on **engaged views
+  in the first 28 days** by default; views stay one click away in the sidebar. Databases from
+  before this change are backfilled automatically: the next `daily` run fetches each video's full
+  engaged-view history once. If YouTube ever rejects the metric, the run logs a warning, carries
+  on without it, and the dashboard falls back to views.
+- **CTR and impressions** aren't available from the Analytics API for this channel. They come
+  from YouTube Studio through vidIQ about once a month and are loaded with `import-reach`: see
+  [docs/CTR-REFRESH.md](docs/CTR-REFRESH.md).
+- **Dashboard filters** (sidebar): the period (all time, since the comeback, since the
+  view-count change, or a custom date) and whether unlisted and private videos count in the
+  Formats and Upload timing comparisons (off by default). "The comeback" is the first WoWS upload
+  after the longest break between WoWS uploads; set `RW_COMEBACK_DATE=YYYY-MM-DD` in `.env` to
+  pin it.
 - YouTube revises the last few days of numbers, so the daily job re-fetches the last
   `RW_REFRESH_DAYS` (default 7). Retention and traffic are refreshed daily for videos under
   60 days old and for everything on Mondays.
@@ -313,3 +366,29 @@ once in `wg_ship_images` (`python -m selector sync-images`, also done on first r
 the chaos engine's format (`ts`, `t`, `type`, plus `"tool": "selector"`; types start with `ship_`) for the editing
 helpers (brief 07).
 
+
+## Content strategy briefing
+
+From the repository root, generate an offline, interactive snapshot.
+
+```bash
+uv run python -m analytics demo
+uv run python -m dashboard.brief --demo
+```
+
+Open `data/strategy-demo.html` in your browser. The first command recreates the synthetic
+database. For your own channel use `uv run python -m dashboard.brief` after an analytics
+refresh. This reads the configured database and writes `strategy.html` alongside it.
+Re-run to update the figures. Keep the file private as it embeds channel analytics.
+The seven Streamlit tabs remain available separately.
+
+The briefing compares adjacent complete 7, 28 or 90 day periods. The period selector
+affects the channel chart. Opportunities use the most recent year of public uploads,
+benchmarking each against the other public videos of its game, format and content type
+with all 28 launch days reported. Sparse reporting can therefore exclude some videos.
+The opening review prompt requires lifetime retention within five seconds of 0:30
+at least eight percentage points below the median of three or more comparable uploads.
+
+Planner entries and dismissals use browser storage, separate for demo and real data.
+Storage for local files varies by browser and path. Export your plan before moving
+devices, renaming the file or clearing browser data. The text export is for reference.

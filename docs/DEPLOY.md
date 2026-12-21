@@ -1,5 +1,44 @@
 # Deploying to the VPS
 
+## Existing Studio server
+
+The Windows migration is complete. The current VPS uses an exported source tree.
+Do not use the fresh-install or Git pull instructions below on it. Keep the private
+Compose override and Notion layer, the Compose file list in `.env`, Studio state,
+credentials, databases and backups. Read the server's private `STUDIO-ACCESS.md`
+before changing Caddy. Run `sudo docker compose ps` in the deployment directory.
+The tracked `docker-compose.studio.yml` layers onto the base and private override.
+Studio runs as UID 10001 with read-only access to the scheduler's published copy.
+Preserve the group permissions on `data/copy`. Keep the streaming program on Windows.
+
+Caddy authenticates the whole site behind Cloudflare. Its private socket forwards to
+loopback. Validate the public Origin for POST before rewriting Host and Origin for
+the loopback listener. Strip credentials at the proxy. Check for 401 on signed-out
+API requests, 403 on cross-origin writes and a fresh authenticated planner sync.
+Keep caching disabled. Never expose either Python listener directly.
+
+### Enable Wargaming on the existing server
+
+From the Windows checkout with the verified `rw-vps` SSH alias, run outside the
+03:00 UTC collection window, while no database writer is active.
+
+```powershell
+uv run python scripts/configure_wg.py
+```
+
+The helper reads only `WG_APPLICATION_ID` or `WG_API_KEY` from the local `.env` for
+transfer. It sends the value via SSH stdin, validates account lookup from the VPS,
+preserves the other server settings and recreates only the pipeline. It refuses to
+replace a configured ID. It runs a daily snapshot and checks for fresh ship rows in
+the published copy. If the snapshot fails after installation, inspect the job
+before retrying. The key stays configured for the next scheduled run.
+
+The scheduler collects cumulative stats. Missing daily snapshots cannot be recreated
+from current totals. Stream sessions require separate start and end actions.
+Studio's editorial recommendations currently use YouTube and Notion data.
+
+## Fresh installation of the analytics services
+
 This moves the daily pipeline from your PC to the VPS. It runs in two containers of its own
 (`razorwave-studio-pipeline-1` and `razorwave-studio-dashboard-1`), in its own folder, and doesn't
 touch the EVE market analyser's containers. Allow about 30 minutes, most of it waiting for the
@@ -71,7 +110,7 @@ selector, and a local dashboard.
 **PC:**
 
 ```powershell
-scp .env rw-vps:razorwave-studio/.env
+ssh rw-vps "cd razorwave-studio && umask 077 && test ! -e .env && cp .env.example .env"
 scp secrets\client_secret.json secrets\token.json rw-vps:razorwave-studio/secrets/
 scp data\razorwave.duckdb rw-vps:razorwave-studio/data/
 scp data\reach_2026-12-05.json rw-vps:razorwave-studio/data/
