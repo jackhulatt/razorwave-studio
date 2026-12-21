@@ -1,0 +1,12 @@
+*
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!README.md
+!analytics/
+!wows/
+!dashboard/
+!streamui/web/fonts/InterVariable.ttf
+!streamui/web/fonts/MontserratVariable.ttf
+!streamui/web/fonts/OFL-Inter.txt
+!streamui/web/fonts/OFL-Montserrat.txt

@@ -9,7 +9,7 @@ work on the channel.
 
 ## Where each application runs
 
-**Razorwave Studio** is the private channel website planned for the VPS. It brings together YouTube
+**Razorwave Studio** is the private channel website running on the VPS. It brings together YouTube
 analytics, strategy, the Notion planner, editorial standards and operating procedures. It can show
 how a published livestream performed using YouTube data.
 
@@ -22,8 +22,8 @@ Wargaming account snapshots come directly from the API.
 
 ## System connections
 
-Solid arrows show implemented data flows. Dotted arrows show the proposed web platform.
-Streamlit and the local website currently read the same underlying analytics schema independently.
+Studio reads a published database copy so the scheduler can update the primary database.
+Streamlit and Studio currently read the same underlying analytics schema independently.
 
 ```mermaid
 flowchart LR
@@ -36,11 +36,11 @@ flowchart LR
     D --> B[Strategy rules]
     B --> H[Offline HTML briefing]
     D --> E[Weekly reports and Parquet exports]
-    B --> L[Local Studio website]
+    B --> L[Studio website]
     N[Notion planner and handbook] --> L
     L -->|Explicit planner saves| N
-    L -.-> U[Authenticated VPS website]
-    U -.-> C[Mac, Windows and mobile browsers]
+    L --> U[Caddy authentication and HTTPS]
+    U --> C[Mac, Windows and mobile browsers]
 ```
 
 ### What runs today
@@ -68,16 +68,13 @@ cannot establish why it performed well. These thresholds are design choices.
 
 ### Deployment and planned connections
 
-The Docker image was built on a Linux VPS. A private dashboard health check passed
-and all seven tabs rendered with synthetic data. The services were then stopped.
-Historical data transfer, credential setup and verification of scheduled collection
-are still pending. The offline strategy briefing was developed separately on the Mac.
+The Linux VPS runs the analytics scheduler, Streamlit and Studio in Docker. Studio reads
+a consistent copy of the channel database and refreshes its private Notion snapshot every
+five minutes. Caddy authenticates browser requests over HTTPS behind Cloudflare.
+Signed-out API requests were denied and a signed-in Notion refresh succeeded.
 
-The local Studio website reads the analytics database and a private Notion snapshot.
-It ranks existing ideas and proposes new topics. The planner supports explicit title and
-status changes and saving selected pitches. Live Notion reads were verified. Writes were
-tested with simulated responses. The hosted website and durable links from planner records
-to published YouTube video IDs remain planned. See the [Windows handover](WINDOWS-HANDOFF.md).
+The planner supports title and status changes and saving selected pitches. Tests use
+simulated writes. Linking published videos to planner records by video ID remains planned.
 
 ## Résumé material
 
@@ -86,7 +83,7 @@ Choose the examples that fit the role and your own contribution.
 - Built a Python and DuckDB analytics pipeline integrating YouTube Data, Analytics and Reporting APIs, with seven Streamlit views and automated weekly Markdown reports.
 - Developed a content strategy tool that benchmarks 28-day watch time against comparable uploads and exposes the evidence behind each recommendation.
 - Integrated World of Warships replay parsing with OBS scene changes and browser overlays to support live battle summaries on Windows.
-- Containerised the analytics pipeline and dashboard with Docker Compose and validated all seven dashboard tabs on a Linux VPS using synthetic data.
+- Deployed a private channel dashboard on Linux with Docker Compose, Caddy authentication, scheduled YouTube analytics and automatic Notion sync.
 
 ### Evidence to keep current
 
@@ -95,6 +92,6 @@ test was skipped. Chrome checks covered planner persistence, dismissal and resto
 library search and narrow layouts. These are verification results for the development
 branch. Re-run the suite before quoting a current count.
 
-After migration, record the date range and number of videos processed, successful daily
+Record the date range and number of videos processed, successful daily
 refreshes, and measured planning or editing time saved. Keep channel data private and
 use measured outcomes for any growth or productivity claims.

@@ -134,7 +134,7 @@ if is_demo:
 runs = q("SELECT * FROM pipeline_runs ORDER BY run_at DESC LIMIT 1")
 if not runs.empty:
     r = runs.iloc[0]
-    st.caption(f"Last pipeline run: {r.run_at:%Y-%m-%d %H:%M} UTC ({r.mode}, {r.status})")
+    st.caption(f"Last pipeline run: {r.run_at:%Y-%m-%d %H:%M} UTC ({r['mode']}, {r.status})")
 
 tab_money, tab_formats, tab_timing, tab_retention, tab_playback, tab_table, tab_search = st.tabs(
     ["Monetisation", "Formats", "Upload timing", "Retention", "Playback", "All videos", "Search"])

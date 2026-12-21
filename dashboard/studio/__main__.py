@@ -13,7 +13,7 @@ from analytics.classify import FORMAT_LABELS
 from analytics.config import get_settings
 from analytics.db import connect
 from analytics.opportunities import analyse
-from dashboard.studio.formats import read_formats, save_format
+from dashboard.studio.formats import read_formats, save_format, studio_database
 from dashboard.studio.import_notion import load_snapshot
 from dashboard.studio.reports import reports
 from dashboard.studio.sync import Conflict, DuplicateIdea, Sync, create_idea, update
@@ -33,7 +33,7 @@ ASSETS = {
 
 
 def snapshot(settings, demo):
-    db = settings.demo_db_path if demo else settings.db_path
+    db = studio_database(settings, demo)
     if not db.is_file():
         raise FileNotFoundError(db)
     with connect(db, read_only=True, lock_timeout_s=4) as con:

@@ -17,10 +17,10 @@ ship selection and replay results. The analytics tools help decide what to make 
 - **Retention**: each video's audience curve against its format's median, the share still
   watching at 0:30, and the biggest drop-off timestamps to check in the edit.
 
-## Studio website preview
+## Studio website
 
 **Continuing on Windows?** Start with the [Windows handover](docs/WINDOWS-HANDOFF.md).
-It covers branch verification, preserving local databases and the staged analytics deployment.
+The migration is complete. See [production operations](docs/DEPLOY.md#existing-studio-server) before updating the server.
 
 Run `uv run python -m dashboard.studio --demo` and open [Studio](http://127.0.0.1:8510).
 On a fresh checkout first run `uv run python -m analytics demo` to generate synthetic data.
@@ -35,7 +35,7 @@ See [Studio setup](docs/STUDIO.md) for private imports and coverage.
 
 ## Where each application runs
 
-**Razorwave Studio** is the private channel website planned for the VPS. It brings together YouTube
+**Razorwave Studio** is the private channel website running on the VPS. It brings together YouTube
 analytics, strategy, the Notion planner, editorial standards and operating procedures. It can show
 how a published livestream performed using YouTube data.
 
@@ -48,7 +48,7 @@ Wargaming account snapshots come directly from the API.
 
 ## How the tools connect
 
-Solid arrows show implemented data flows. Dotted arrows show the proposed web platform.
+Studio reads a published database copy so the scheduler can update the primary database.
 The diagram describes software capabilities, independent of which jobs are running on a server.
 
 ```mermaid
@@ -62,11 +62,11 @@ flowchart LR
     D --> B[Strategy rules]
     B --> H[Offline HTML briefing]
     D --> E[Weekly reports and Parquet exports]
-    B --> L[Local Studio website]
+    B --> L[Studio website]
     N[Notion planner and handbook] --> L
     L -->|Explicit planner saves| N
-    L -.-> U[Authenticated VPS website]
-    U -.-> C[Mac, Windows and mobile browsers]
+    L --> U[Caddy authentication and HTTPS]
+    U --> C[Mac, Windows and mobile browsers]
 ```
 
 See [Project information and résumé notes](docs/PROJECT-INFO.md) for the architecture,
@@ -123,8 +123,7 @@ Other commands: `daily`, `status`, `export`, `copy-db`, `reclassify`, `reach-ids
 ### 3. Deploy to the VPS
 
 Step-by-step instructions, including copying the database up and back: **[docs/DEPLOY.md](docs/DEPLOY.md)**.
-In short: clone on the VPS, copy `.env`, `secrets/` and `data/razorwave.duckdb` up, then
-`docker compose up -d --build`.
+On the existing server, preserve private configuration and the Compose overrides. Never upload the entire Windows environment.
 
 - The `pipeline` container runs `daily` at `RW_SCHEDULE_UTC_HOUR` (default 03:00 UTC, 11:00
   Taipei), then the Wargaming snapshot, then `copy-db`.

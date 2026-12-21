@@ -2,6 +2,7 @@
 
 import json
 import math
+import os
 import tempfile
 from pathlib import Path
 from threading import Lock
@@ -10,6 +11,13 @@ from analytics.classify import FORMAT_LABELS
 from analytics.db import connect
 
 LOCK = Lock()
+
+
+def studio_database(settings, demo):
+    """The VPS reads the scheduler's published copy, including for format validation."""
+    if demo:
+        return settings.demo_db_path
+    return settings.copy_db_path if os.getenv("RW_STUDIO_USE_COPY") == "1" else settings.db_path
 
 
 def path_for(settings, demo):
@@ -33,7 +41,7 @@ def save_format(settings, demo, payload):
         type(hours) not in (int, float) or not 0 < hours <= 10000 or not math.isfinite(hours)
     ):
         raise ValueError
-    db = settings.demo_db_path if demo else settings.db_path
+    db = studio_database(settings, demo)
     with connect(db, read_only=True, lock_timeout_s=4) as con:
         if not con.execute("SELECT 1 FROM videos WHERE privacy='public' AND video_id=?", [vid]).fetchone():
             raise ValueError

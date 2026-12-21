@@ -48,7 +48,7 @@ remain separate. Use Notion for freeform records, editing article bodies, dates,
 ### Configuration and manual imports
 
 The optional process variable `RW_NOTION_TOKEN` overrides the local token. Keep it out of shared
-Compose environment files. The existing VPS deployment does not run this preview.
+Compose environment files. The hosted service uses a separate read-only credential mount.
 
 Place `studio-sources.json` under `RW_DATA_DIR` (default `data/`). A local configuration has
 already been prepared on the development Mac. For other installations use the following shape.
@@ -71,8 +71,7 @@ and [page Markdown](https://developers.notion.com/reference/retrieve-page-markdo
 ## Deployment boundary
 
 This preview binds to loopback and serves an explicit list of assets and local JSON endpoints.
-It has no authentication and is intended for local development. Before remote deployment,
-add authenticated access, package the fonts and test data isolation on a staging instance.
+The Python listener has no built-in login. Keep it private. The [hosted deployment](DEPLOY.md#existing-studio-server) packages the fonts and authenticates every route at Caddy.
 Razorwave Live remains a standalone Windows application.
 
 ## Formats and editorial priorities

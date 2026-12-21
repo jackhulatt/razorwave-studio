@@ -2,14 +2,11 @@
 
 ## Studio website · 21 December 2026
 
-**Next on Windows** — [Windows handover](../WINDOWS-HANDOFF.md). Fetch
-`codex/strategy-dashboard`, verify the preview and inventory the main and playback trial
-databases before migrating a verified copy. Windows testing and merge are pending.
-
-Mac checks covered the standalone briefing, private Studio preview, Notion reads, simulated
-Notion writes, idea scoring, format overrides and narrow layouts. [Studio setup](../STUDIO.md)
-describes the private configuration. Live stays on Windows. The VPS analytics build was
-staged from 2730a70, tested with synthetic data and stopped. The new web app is local only.
+Windows migration and Studio review completed. The live VPS runs the scheduler,
+Streamlit and Studio. Real analytics and Notion refreshes were verified behind Caddy.
+The deployed source changes include font packaging, read-only copy selection and
+the Streamlit run caption fix. See [operations](../DEPLOY.md#existing-studio-server)
+for the Wargaming credential transfer and verification. Live stays on Windows.
 
 ## Playback location · 16 December 2026
 

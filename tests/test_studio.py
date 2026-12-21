@@ -205,3 +205,15 @@ def test_pitch_creates_one_unpublished_planner_video(tmp_path):
     for bad in ({"topic": "Unexpected"}, {"title": " "}, {"parent": "other"}, {"notes": "x" * 2001}):
         with pytest.raises(ValueError):
             create_idea(tmp_path, payload | bad, fake)
+
+
+def test_studio_copy_is_opt_in_and_never_replaces_demo(monkeypatch, tmp_path):
+    from dashboard.studio.formats import studio_database
+
+    monkeypatch.setenv("RW_DATA_DIR", str(tmp_path))
+    settings = get_settings()
+    monkeypatch.delenv("RW_STUDIO_USE_COPY", raising=False)
+    assert studio_database(settings, False) == settings.db_path
+    monkeypatch.setenv("RW_STUDIO_USE_COPY", "1")
+    assert studio_database(settings, False) == settings.copy_db_path
+    assert studio_database(settings, True) == settings.demo_db_path

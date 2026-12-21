@@ -1,5 +1,9 @@
 # Razorwave Studio | Windows handover
 
+**Migration completed.** Use [current operations](DEPLOY.md#existing-studio-server)
+for the Wargaming transfer. Preserve local Windows changes before updating from main.
+The original migration checklist below is historical. Do not repeat the database upload.
+
 **21 December 2026 · branch `codex/strategy-dashboard` · base `2730a70`**
 
 Start with Windows verification and a read-only inventory of the channel databases.

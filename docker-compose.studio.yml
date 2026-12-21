@@ -1,0 +1,44 @@
+# Linux VPS only. Layer after the base file and the existing private override.
+services:
+  pipeline:
+    environment:
+      RW_DATA_DIR: /app/data
+      RW_SECRETS_DIR: /app/secrets
+      RW_SCHEDULE_UTC_HOUR: "3"
+      RW_REFRESH_DAYS: "14"
+      RW_BULK: "1"
+  studio:
+    image: razorwave-studio:latest
+    command: python -m dashboard.studio
+    # Use the server's loopback directly. No published port or public listener.
+    network_mode: host
+    restart: unless-stopped
+    user: "10001:10001"
+    environment:
+      HOME: /tmp
+      RW_DATA_DIR: /app/studio
+      RW_DISPLAY_TZ: Europe/London
+      RW_STUDIO_USE_COPY: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    volumes:
+      - studio-state:/app/studio
+      - ./data/copy:/app/studio/copy:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: 0.5
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json,urllib.request as u; d=json.load(u.urlopen('http://127.0.0.1:8510/api/channel', timeout=20)); assert not d['demo'] and d['videos']"]
+      interval: 5m
+      timeout: 25s
+      retries: 3
+      start_period: 30s
+volumes:
+  studio-state:

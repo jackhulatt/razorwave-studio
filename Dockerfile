@@ -13,6 +13,8 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY analytics ./analytics
 COPY wows ./wows
 COPY dashboard ./dashboard
+COPY streamui/web/fonts/InterVariable.ttf streamui/web/fonts/MontserratVariable.ttf streamui/web/fonts/OFL-Inter.txt streamui/web/fonts/OFL-Montserrat.txt ./streamui/web/fonts/
+RUN mkdir -p /app/studio/copy && chown 10001:10001 /app/studio
 
 # data/ and secrets/ are mounted as volumes (see docker-compose.yml)
 ENV RW_DATA_DIR=/app/data RW_SECRETS_DIR=/app/secrets
