@@ -3,17 +3,67 @@
 import re
 
 import pandas as pd
+import plotly.express as px
 import streamlit as st
 
 from analytics import bulk
 from analytics.search import INTENTS, PACKAGING, ship_matcher
-from dashboard.insights.common import View, q
+from dashboard.insights.common import SERIES, View, q, style
 
 
 def summarise(rows, group):
     result = rows.groupby(group, dropna=False)[["views", "minutes"]].sum(min_count=1)
     result["seconds per view"] = 60 * result.minutes / result.views.replace(0, float("nan"))
     return result.sort_values("views", ascending=False).round(2).reset_index()
+
+
+def top_queries(terms: pd.DataFrame, n: int = 15) -> pd.DataFrame:
+    """The most-viewed normalised queries, with watch time per view."""
+    top = summarise(terms, "normalised").head(n)
+    return top.iloc[::-1].reset_index(drop=True)  # largest at the top of a horizontal bar chart
+
+
+def query_trend(terms: pd.DataFrame, names) -> pd.DataFrame:
+    """Views per reporting period for the given queries. Periods with no row stay missing:
+    YouTube hides small counts, so a gap is unknown rather than zero."""
+    rows = terms[terms.normalised.isin(names)]
+    return rows.groupby(["first_day", "normalised"], as_index=False)[["views", "minutes"]].sum()
+
+
+def charts(terms: pd.DataFrame) -> None:
+    top = top_queries(terms)
+    if top.empty:
+        return
+    fig = px.bar(
+        top,
+        x="views",
+        y="normalised",
+        orientation="h",
+        custom_data=["seconds per view"],
+        color_discrete_sequence=[SERIES[0]],
+        labels={"views": "Views from search", "normalised": ""},
+        title="Top queries",
+    )
+    fig.update_traces(hovertemplate="%{y}: %{x:,.0f} views, %{customdata[0]:.0f}s per view<extra></extra>")
+    st.plotly_chart(style(fig, 120 + 24 * len(top)), width="stretch")
+    if terms.first_day.nunique() < 3:
+        return
+    names = list(top.normalised[::-1][:6])
+    trend = query_trend(terms, names)
+    fig = px.line(
+        trend,
+        x="first_day",
+        y="views",
+        color="normalised",
+        markers=True,
+        category_orders={"normalised": names},
+        color_discrete_sequence=SERIES,
+        labels={"first_day": "Period starting", "views": "Views from search", "normalised": "Query"},
+        title="Top six queries by period",
+    )
+    fig.update_traces(hovertemplate="%{x|%d %b %Y}: %{y:,.0f}<extra>%{fullData.name}</extra>")
+    st.plotly_chart(style(fig, 340), width="stretch")
+    st.caption("A missing point means the query wasn't disclosed that period, not zero.")
 
 
 def render(view: View) -> None:
@@ -203,6 +253,7 @@ def render(view: View) -> None:
     st.caption(
         "First ship and first matching intent only. Guide matches use catalogue titles and may miss aliases."
     )
+    charts(terms)
     for group in ["normalised", ["ship", "guide found"], "wording", "intent"]:
         st.dataframe(summarise(terms, group), hide_index=True)
     with st.expander("Original terms and video attribution"):
