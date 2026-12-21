@@ -361,7 +361,8 @@ def long_tail(view: View) -> None:
     if old.empty:
         st.info(f"No videos over {TAIL_MIN_AGE} days old match the filters.")
         return
-    column, source = LAUNCH_COLUMNS[view.m28]
+    column = LAUNCH_COLUMNS[view.m28]
+    source = "d.minutes_watched / 60" if column == "hours" else f"d.{column}"
     daily = q(
         f"""SELECT d.video_id, d.day, d.day - timezone('America/Los_Angeles', v.published_at
                    AT TIME ZONE 'UTC')::DATE AS age, {source} AS {column}
