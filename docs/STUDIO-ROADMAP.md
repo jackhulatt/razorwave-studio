@@ -43,7 +43,8 @@ M9 combines M3, M5–M8. Keep the existing Streamlit reports accessible througho
 
 ### M0.1 · Releases
 
-- [ ] Map the analytics stack, other worktrees, outstanding files and deployed source.
+- [x] Map the analytics stack, other worktrees, outstanding files and deployed source.
+  See the [21 December M0 handover](build/STATUS.md#studio-handover--21-december-2026).
 - [ ] Review the research collector for integration in M3. Assess tier chapters
   separately. Reconcile ownership of outstanding work without discarding local files.
 - [ ] Show the running revision in Studio. Document repeatable export, verification,
@@ -52,16 +53,18 @@ M9 combines M3, M5–M8. Keep the existing Streamlit reports accessible througho
 
 ### M0.2 · Operations
 
-- [ ] Check scheduler, copy publication, Studio, dashboard, Notion and Wargaming health.
+- [x] Check scheduler, copy publication, Studio, dashboard, Notion and Wargaming health.
 - [ ] Verify an unattended daily cycle and an early refresh, including cooldown and
   publishing. Confirm backup restoration on an isolated copy.
-- [ ] Audit search, reach, retention, playback and research freshness. Surface failed,
-  incomplete and stale inputs before using them for recommendations.
+- [x] Audit search, reach, retention, playback and research freshness.
+- [ ] Resolve or explain coverage gaps and surface failed, incomplete and stale inputs
+  before using them for recommendations.
 
 ### M0.3 · Acceptance and data quality
 
-- [ ] Exercise all eleven reports and Catalogue on isolated data. Cover empty and
-  incomplete data. Add browser regressions for navigation, edits and retry.
+- [x] Exercise all eleven reports and Catalogue on isolated data, including empty
+  Search and Ships states and stale Catalogue writes.
+- [ ] Expand incomplete-data checks and add browser regressions for navigation, edits and retry.
 - [ ] Check signed-in navigation and real report coverage. Verify a deliberate
   Catalogue edit and reset with Jack. Review classifications and missing hours.
 - [ ] Reconcile metric definitions, launch dates and sparse reporting across pages.

@@ -3,10 +3,69 @@
 ## Studio handover · 21 December 2026
 
 **Current branch** `codex/studio-m0` from `codex/analytics-reach` at `ad227f0`.
-**Production** last verified at `8cc3a40`. Jack's Windows acceptance is pending.
-Start with the [shared roadmap](../STUDIO-ROADMAP.md). Next, inventory M0.1 branches,
-check the live revision and data health read-only, then exercise all reports and
-Catalogue on isolated data. Preserve unrelated work. The Windows migration is complete.
+**Production** VPS source and dashboard at `15bd6da`. Only the dashboard was recreated.
+Studio still runs the `8cc3a40` build. The scheduler was left running.
+Jack's Windows acceptance is pending. No merge or push. The Windows migration is complete.
+
+**Next action** · Continue [Studio M0](../STUDIO-ROADMAP.md) on this branch.
+Add browser coverage for signed-in navigation and Catalogue on a disposable copy.
+Confirm the next unattended 03:00 UTC run using run history and copy timestamps.
+Investigate the gaps below before enabling recommendations. Keep live Catalogue
+writes for an intentional edit with Jack. The early refresh and restore drill remain open.
+
+### M0 release inventory
+
+- Local main and the local origin/main reference were at `2fbcc27`. The stacked
+  `codex/analytics-foundation` (`4d95837`), `codex/analytics-formats` (`954b7a3`)
+  and `codex/analytics-parity` (`32439e9`) tips are already ancestors of
+  `codex/analytics-reach`. Review the combined diff once. M0 contains the whole stack.
+- `codex/content-research` (`1585591`) is separate. Its scheduler uses
+  `RW_RESEARCH=1` and defaults to ten due ships per run. Existing samples only
+  prove a previous collection. Check quota and freshness before enabling a schedule.
+  Port the collector, tests and ranking to the current navigation in M3. Its old
+  `dashboard/app.py` tab layout and `dashboard/search_tab.py` predate the refactor.
+- `codex/tier-chapters` (`9dd5fc0`) has a separate worktree and two outstanding
+  commits for the tier desk and editorial planning. Other worktrees cover Combined
+  overlay, mic presets, playback and strategy. Leave them in place.
+  Preserve untracked ship review notes, audio test material, replay spike and
+  mic and chapter launchers. None were included in M0.
+
+### M0 operations and data audit
+
+At 16:25 UTC the VPS reported Studio healthy, dashboard responding, pipeline
+running, refresh idle, the copy published at 13:15 UTC and Notion current.
+Daily collection, search, Reporting and Wargaming showed successful or current
+checks. Latest channel, video and playback day was 18 December, Reporting files
+19 December, ranked channel searches 13 December and ship samples 16 December.
+This snapshot does not establish unattended collection or successful restore.
+
+| Eligible public videos at least a week old | Retention curves | Imported video reach |
+| --- | --- | --- |
+| Long uploads | 53/53 | 36/53 |
+| Streams | 16/18 | 0/18 |
+
+The stored reach import date is unknown. Check the [long-form CTR workflow](../CTR-REFRESH.md)
+against the current exported deployment before using any old shortcut. Verify stream
+eligibility separately. Daily Reporting files do not establish per-video import coverage.
+Of 73 public Catalogue records, none were automatically classified as Other and all
+73 lacked production hours. Verify manual labels and capture actual effort before
+interpreting efficiency. No live edits were made.
+
+### M0 acceptance and Reach fix
+
+The new report checks reproduced a production exception in Reach → Long tail.
+The shared metric mapping had changed from pairs to column names in `8cc3a40`.
+`15bd6da` resolves the SQL source separately. Windows passed 366 pytest tests,
+Ruff and two Node tests. Run `uv run pytest tests/test_studio_acceptance.py -q`
+for the isolated Streamlit and Catalogue HTTP suite. It uses synthetic data,
+checks all three Reach metrics, and saves, rejects a stale suggestion and resets a
+demo row. Browser navigation remains a separate check.
+
+After the approved one-file deployment, Streamlit health passed and all eleven
+report renderers ran against the published VPS copy without exceptions or errors.
+Long tail returned its results table for engaged views, views and watch hours.
+The previous Reach source and revision are in `backups-8cc3a40-before-15bd6da`
+on the VPS. The prior image is tagged `razorwave-studio:before-15bd6da`.
 
 ## Studio: full-page analytics and Catalogue · 21 December 2026
 
