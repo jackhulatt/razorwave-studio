@@ -24,39 +24,77 @@ from datetime import UTC, datetime, timedelta
 from .config import get_settings
 
 
-def _schedule(settings) -> None:
+def _wait(settings, until, last_run, poll=60.0) -> bool:
+    """Sleep until the scheduled time. Return True early when Studio asks for a refresh."""
+    from . import refresh_request
+
+    while (now := datetime.now(UTC)) < until:
+        try:
+            if refresh_request.take(settings.data_dir, now, last_run):
+                return True
+        except OSError:  # a misconfigured folder must never stop the daily schedule
+            logging.getLogger("scheduler").warning("Cannot read refresh requests", exc_info=True)
+            poll = max(poll, 3600.0)
+        time.sleep(min(poll, (until - now).total_seconds()))
+    return False
+
+
+def _refresh(settings, *, wargaming: bool) -> None:
     from .pipeline import run
 
     log = logging.getLogger("scheduler")
-    while True:
-        now = datetime.now(UTC)
-        nxt = now.replace(hour=settings.schedule_utc_hour, minute=0, second=0, microsecond=0)
-        if nxt <= now:
-            nxt += timedelta(days=1)
-        log.info("Next run at %s UTC", nxt.isoformat(timespec="minutes"))
-        time.sleep((nxt - now).total_seconds())
-        try:
-            run(settings, "daily")
-        except Exception:  # keep the container alive; the error is logged in pipeline_runs
-            log.exception("Daily run failed")
-        try:
-            from .strategy import scheduled
+    try:
+        run(settings, "daily")
+    except Exception:  # keep the container alive; the error is logged in pipeline_runs
+        log.exception("Daily run failed")
+    try:
+        from .strategy import scheduled
 
-            scheduled(settings)
-        except (Exception, SystemExit):
-            log.exception("Search refresh failed")
+        scheduled(settings)
+    except (Exception, SystemExit):
+        log.exception("Search refresh failed")
+    if wargaming:  # one daily snapshot, so day-on-day comparisons stay even
         try:
             from wows.jobs import daily_snapshot
 
             daily_snapshot()  # Wargaming per-ship stats; skipped if no WG key is set
         except Exception:
             log.exception("Wargaming snapshot failed")
-        try:
-            from .pipeline import copy_db
+    try:
+        from .pipeline import copy_db
 
-            log.info("Database copy written to %s", copy_db(settings))
-        except Exception:
-            log.exception("Database copy failed")
+        log.info("Database copy written to %s", copy_db(settings))
+    except Exception:
+        log.exception("Database copy failed")
+
+
+def _schedule(settings) -> None:
+    from . import refresh_request
+
+    log = logging.getLogger("scheduler")
+    try:
+        refresh_request.clear_stale(settings.data_dir)
+    except OSError:
+        log.warning("Cannot clear the refresh marker", exc_info=True)
+    last_run = None
+    while True:
+        now = datetime.now(UTC)
+        nxt = now.replace(hour=settings.schedule_utc_hour, minute=0, second=0, microsecond=0)
+        if nxt <= now:
+            nxt += timedelta(days=1)
+        log.info("Next run at %s UTC", nxt.isoformat(timespec="minutes"))
+        manual = _wait(settings, nxt, last_run)
+        if manual:
+            log.info("Studio requested a refresh")
+        last_run = datetime.now(UTC)
+        try:
+            _refresh(settings, wargaming=not manual)
+        finally:
+            # Scheduled runs count too, so Studio shows the cool-down after 03:00.
+            try:
+                refresh_request.finish(settings.data_dir, datetime.now(UTC))
+            except OSError:
+                log.warning("Cannot record the refresh time", exc_info=True)
 
 
 def _status(settings) -> None:

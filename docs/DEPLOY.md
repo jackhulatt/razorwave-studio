@@ -37,6 +37,23 @@ The scheduler collects cumulative stats. Missing daily snapshots cannot be recre
 from current totals. Stream sessions require separate start and end actions.
 Studio's editorial recommendations currently use YouTube and Notion data.
 
+### Refresh requests from Studio
+
+The Status page can ask the scheduler for an early YouTube refresh. Studio only creates
+`data/requests/refresh`. The scheduler checks for it every minute, runs the daily refresh,
+search and Reporting tasks, then publishes the copy. It skips the Wargaming snapshot, so
+there stays one snapshot a day. It refuses requests within an hour of its last run,
+counting the 03:00 run. Like `data/copy`, the folder belongs to the pipeline user (1000 in the
+private override) with Studio's group (10001), and both may write. Create it before recreating:
+
+```bash
+mkdir -p data/requests && sudo chown 1000:10001 data/requests && sudo chmod 2770 data/requests
+sudo docker compose up -d pipeline studio
+```
+
+Without the folder, or without `RW_REFRESH_REQUESTS=1` on Studio, the button stays hidden.
+A refresh cannot fetch days YouTube has not reported yet, usually the last two to three.
+
 ## Fresh installation of the analytics services
 
 This moves the daily pipeline from your PC to the VPS. It runs in two containers of its own

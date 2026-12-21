@@ -19,10 +19,14 @@ services:
       RW_DATA_DIR: /app/studio
       RW_DISPLAY_TZ: Europe/London
       RW_STUDIO_USE_COPY: "1"
+      # The Status page may ask the scheduler for an early refresh (docs/DEPLOY.md).
+      RW_REFRESH_REQUESTS: "1"
       OPENBLAS_NUM_THREADS: "1"
     volumes:
       - studio-state:/app/studio
       - ./data/copy:/app/studio/copy:ro
+      # Create it owned by 10001 before `up`. The pipeline sees it as /app/data/requests.
+      - ./data/requests:/app/studio/requests
     read_only: true
     tmpfs:
       - /tmp:size=64m,mode=1777
