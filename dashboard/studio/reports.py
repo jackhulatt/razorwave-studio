@@ -1,6 +1,5 @@
-"""Small, read-only aggregates for the channel workspace."""
-
-from analytics.config import YPP_SHORTS_VIEWS_90D, YPP_SUBSCRIBERS, YPP_WATCH_HOURS_365D
+"""Small, read-only aggregates for Studio's Library, details and opportunities. The analytics
+pages themselves are the Streamlit app (dashboard/app.py)."""
 
 
 def rows(con, query, params=()):
@@ -10,26 +9,6 @@ def rows(con, query, params=()):
 
 
 def reports(con, end, timezone):
-    progress = []
-    for label, sql, goal in [
-        (
-            "Subscribers",
-            "SELECT subscriber_count FROM channel_snapshots ORDER BY snapshot_date DESC",
-            YPP_SUBSCRIBERS,
-        ),
-        (
-            "Watch hours · 365 days",
-            "SELECT hours_365d FROM v_ypp_watch_hours WHERE day <= ? ORDER BY day DESC",
-            YPP_WATCH_HOURS_365D,
-        ),
-        (
-            "Shorts views · 90 days",
-            "SELECT views_90d FROM v_ypp_shorts_views WHERE day <= ? ORDER BY day DESC",
-            YPP_SHORTS_VIEWS_90D,
-        ),
-    ]:
-        entry = con.execute(sql + " LIMIT 1", [end] if "?" in sql else []).fetchone()
-        progress.append(dict(label=label, value=entry[0] if entry else None, target=goal))
     timing = rows(
         con,
         """
@@ -38,16 +17,6 @@ def reports(con, end, timezone):
         FROM v_video_summary WHERE privacy='public' AND published_at::DATE <= ?
     """,
         [timezone, end],
-    )
-    playback = rows(
-        con,
-        """
-        SELECT location, sum(views) AS views, sum(minutes_watched)/60 AS hours
-        FROM video_playback_daily JOIN videos USING(video_id)
-        WHERE privacy='public' AND day BETWEEN CAST(? AS DATE)-27 AND CAST(? AS DATE)
-        GROUP BY location ORDER BY hours DESC
-    """,
-        [end, end],
     )
     retention = rows(
         con,
@@ -73,10 +42,8 @@ def reports(con, end, timezone):
         [end],
     )
     return dict(
-        goals=progress,
         timing=timing,
         zone=timezone,
-        playback=playback,
         curves={r["video_id"]: r["curve"] for r in retention},
         terms=terms,
     )

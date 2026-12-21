@@ -46,7 +46,7 @@ def render(view: View) -> None:
             xgap=2,
             ygap=2,
             colorbar=dict(title=f"Median {label}"),
-            hovertemplate="%{x} %{y}<br>Median %{z:,.0f} " + label + " in 28 days"
+            hovertemplate="%{x} %{y}<br>Median %{z:" + view.d3 + "} " + label + " in 28 days"
             "<br>%{customdata} videos<extra></extra>",
         )
     )
@@ -66,6 +66,6 @@ def render(view: View) -> None:
         marker_color=SERIES[0],
         texttemplate="n=%{text}",
         textposition="outside",
-        hovertemplate="%{x}: median %{y:,.0f} " + label + ", %{text} videos<extra></extra>",
+        hovertemplate="%{x}: median %{y:" + view.d3 + "} " + label + ", %{text} videos<extra></extra>",
     )
     st.plotly_chart(style(fig, 320), width="stretch")

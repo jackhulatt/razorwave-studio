@@ -263,25 +263,6 @@ function handbook() {
   return `<div class="docs"><section class="doclist">${docs.map((v, i) => `<a href="#handbook/${i}" ${doc === v ? 'aria-current="page"' : ""}>${esc(v.title)}</a>`).join("")}</section>
  <section class="reader"><div class="row"><h2>${esc(doc.title)}</h2>${anchor(doc.url, "Open in Notion")}</div>${reader(doc.body)}</section></div>`;
 }
-function timingView() {
-  const groups = new Map();
-  for (const v of data.videos) {
-    if (v.hours == null) continue;
-    const group = v.weekday;
-    if (!groups.has(group)) groups.set(group, []);
-    groups.get(group).push(v.hours);
-  }
-  const entries = Array.from(groups, ([label, values]) => {
-    values.sort((a, b) => a - b);
-    return [
-      label,
-      values.length,
-      (values[Math.floor(values.length / 2)] + values[Math.ceil(values.length / 2) - 1]) / 2,
-    ];
-  }).sort((a, b) => b[2] - a[2]);
-  return `<p>Median watch hours in the first 28 days · public uploads with complete launch data · ${esc(data.reports.zone)}</p>
- ${entries.map(([name, n, h]) => `<div class="row"><h3>${esc(name)} <small>· ${n} uploads</small></h3><b>${fmt(h)} h</b></div><div class="track"><div style="width:${(100 * h) / (entries[0][2] || 1)}%"></div></div>`).join("") || "<p>No complete launches yet.</p>"}`;
-}
 function curve(v) {
   const points = data.reports.curves[v.id];
   if (!points) return "<p>No retention curve available.</p>";
@@ -313,7 +294,7 @@ function detail(v) {
   wireEditor(v);
 }
 // Analytics pages are the Streamlit app, shown inside Studio so the sidebar stays.
-const analyticsPages = ["formats", "retention", "timing", "playback", "search", "monetisation", "videos"];
+const analyticsPages = ["formats", "peers", "retention", "timing", "playback", "search", "monetisation", "videos"];
 function analytics() {
   const src = document.body.dataset.analytics + report + "?embed=true";
   return `<iframe class="analytics" title="Analytics" data-page="${report}" src="${esc(src)}"></iframe>`;
@@ -489,11 +470,6 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("change", (e) => {
   const { id, value } = e.target;
-  if (id === "formatMetric") {
-    formatMetric = value;
-    render();
-    return;
-  }
   if (id === "video") $("#curve").innerHTML = curve(data.videos.find((v) => v.id === value));
   if (id === "topic") {
     topic = value;

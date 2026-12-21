@@ -18,6 +18,7 @@ from dashboard.insights import (  # noqa: E402
     common,
     formats,
     money,
+    peers,
     playback,
     retention,
     search,
@@ -38,6 +39,7 @@ if not path.exists():
 # Each page has its own address, so Studio can link straight to it (/analytics/retention).
 PAGES = [
     (formats, "Formats", "formats", ":material/category:"),
+    (peers, "Peers", "peers", ":material/compare_arrows:"),
     (retention, "Retention", "retention", ":material/show_chart:"),
     (timing, "Upload timing", "timing", ":material/schedule:"),
     (playback, "Playback", "playback", ":material/smart_display:"),

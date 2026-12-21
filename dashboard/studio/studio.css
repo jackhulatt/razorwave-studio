@@ -299,17 +299,6 @@ td {
 td:first-child {
   min-width: 150px;
 }
-.track {
-  height: 9px;
-  background: var(--soft);
-  border-radius: 8px;
-  margin: 8px 0 20px;
-  overflow: hidden;
-}
-.track div {
-  height: 100%;
-  background: var(--accent);
-}
 .docs {
   display: grid;
   grid-template-columns: minmax(185px, 26%) 1fr;
@@ -503,8 +492,7 @@ footer {
   border-radius: 10px;
   margin: 16px 0;
 }
-.candidate,
-.formatGroup {
+.candidate {
   margin-top: 0;
   border: none;
   border-bottom: 1px solid var(--line);
@@ -514,8 +502,7 @@ footer {
 .ranking > p {
   margin-bottom: 14px;
 }
-.candidate summary,
-.formatGroup summary {
+.candidate summary {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
@@ -524,19 +511,16 @@ footer {
   font-size: 15px;
   overflow-wrap: anywhere;
 }
-.candidate summary:before,
-.formatGroup summary:before {
+.candidate summary:before {
   content: "›";
   font-size: 21px;
   color: var(--accent);
   text-align: center;
 }
-.candidate[open] summary:before,
-.formatGroup[open] summary:before {
+.candidate[open] summary:before {
   transform: rotate(90deg);
 }
-.candidate summary:hover,
-.formatGroup summary:hover {
+.candidate summary:hover {
   background: var(--faint);
 }
 .candidate summary small {
@@ -545,8 +529,7 @@ footer {
 .candidate summary span small {
   display: block;
 }
-.candidate summary b,
-.formatGroup summary b {
+.candidate summary b {
   color: var(--accent);
 }
 .candidate[open] {
@@ -555,16 +538,6 @@ footer {
 .candidate h3,
 .pitch h2 {
   margin-top: 12px;
-}
-.formatGroup .track {
-  grid-column: 2/-1;
-  display: block;
-  margin: 0;
-}
-.formatGroup .track span {
-  display: block;
-  height: 100%;
-  background: var(--accent);
 }
 .override select {
   width: 100%;

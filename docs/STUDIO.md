@@ -4,11 +4,10 @@ Run from the repository root with `uv run python -m dashboard.studio --demo`.
 Open [Home](http://127.0.0.1:8510). Reload the page after refreshing either data source.
 
 - **Planner** reads the Notion snapshot. Open a project to read notes or update its title and status after connecting. Published uses the checkbox even for archived projects. Calendar lists dated records.
-- **Analytics** summarises monetisation estimates, public video performance by format and weekday, retention curves, playback locations and ranked channel searches. Search needs a collected Analytics window. The demo database has no search terms.
+- **Analytics** shows the Streamlit analytics app (`dashboard/app.py`) in a frame, with its own page bar: Formats, Peers, Retention, Upload timing, Playback, Search, Monetisation and All videos. The filters at the top apply to every page. Studio and Streamlit share the same login on the server ([setup](DEPLOY.md#analytics-inside-studio)). Search needs a collected Analytics window. The demo database has no search terms.
 - **Library** includes public videos and first-month comparisons. **Opportunities** uses the same rules as the offline briefing. Suggestions never write to Notion automatically.
 - **Status** shows how current each source is: the database Studio reads, the latest daily, search, Reporting and research runs, the newest reported YouTube day, retention and reach coverage, ranked searches, the Wargaming snapshot and the Notion sync. Optional collectors appear once they have run. The sidebar summarises sources that need attention. Status also offers **Sync now** for Notion and, on the server, **Refresh YouTube data**, which asks the scheduler for an early refresh ([setup](DEPLOY.md#refresh-requests-from-studio)). Thresholds live in `dashboard/studio/health.py`.
 - **Handbook** reads selected pages as text, headings, links, lists and tables. Open Notion for diagrams, embedded media or editing.
-- The original Streamlit dashboard retains the full filter set, bulk reports, detailed timing, search and experiment history. The website adds summary views while migration is in progress.
 
 ## Private Notion snapshot
 
@@ -77,19 +76,26 @@ Razorwave Live remains a standalone Windows application.
 
 ## Formats and editorial priorities
 
-On [Formats](http://127.0.0.1:8510/#analytics/formats), choose a metric and expand a group to
-inspect individual uploads. Open a video and expand **Format and production time** to correct the
-automatic label or enter production hours. Saving recalculates Studio comparisons and ideas.
-Select Automatic to undo the correction. Clear the hours to exclude an upload from effort analysis.
+Open a video in the Library and expand **Format and production time** to correct the automatic
+label or enter production hours. Saving recalculates Studio comparisons and ideas. Select
+Automatic to undo the correction. Clear the hours to exclude an upload from effort analysis.
 The server stores these choices in `formats.json` or `formats-demo.json` inside the private data
-directory. They survive catalogue refreshes. The original database, Streamlit reports and Notion
-records are unchanged.
+directory. They survive catalogue refreshes. The original database and Notion records are
+unchanged.
 
-Each group shows the median of per-video values. Watch hours, views, engaged views, subscribers
-gained, subscribers gained per 1,000 views, percentage viewed and watch hours per production
-hour use the publication date plus the next 27 days. Missing measurements are excluded for the
-affected metric. Daily percentage viewed is weighted by views. CTR uses the latest reach snapshot
-available for each video, which may cover a different period. Sample counts vary by metric.
+The analytics pages read the same file, so a corrected format applies on every page. On the
+server the dashboard mounts Studio's state read-only and finds the file through
+`RW_STUDIO_FORMATS`. Locally both apps read `formats.json` from `RW_DATA_DIR`.
+
+- **Formats** breaks uploads down by format, game, video type, length, year or game and format,
+  on engaged views, views or watch hours in the first 28 days (choose under Filters).
+- **Peers** compares each upload's 28-day watch hours with the median of other uploads of the
+  same game, format and type (at least three with complete launch data). 1.5× or more is ahead,
+  0.6× or less is behind, the same rules as Opportunities. It also shows watch hours per
+  production hour and the share still watching at 30 seconds against the same peers.
+
+A 28-day figure covers the publication date plus the next 27 days. Videos with a missing day are
+left out of launch comparisons.
 
 [Opportunities](http://127.0.0.1:8510/#opportunities) uses the latest planner snapshot and the
 public catalogue. Only unpublished, unarchived records with Idea status enter the ranking.

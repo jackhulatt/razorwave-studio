@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,6 +22,8 @@ FORMAT_COLOURS = {FORMAT_LABELS[f]: SERIES[i] for i, f in enumerate(FORMATS)}
 NEUTRAL = "#9c9c9c"
 INK = "#222145"
 SEQ_BLUE = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
+# What "how well did it do" means on every page: the first 28 days of one of these.
+METRICS = {"Engaged views": "engaged_views_28d", "Views": "views_28d", "Watch hours": "watch_hours_28d"}
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 settings = get_settings()
@@ -108,10 +111,68 @@ class View:
     def m_label(self) -> str:
         return self.metric.lower()
 
+    @property
+    def d3(self) -> str:
+        """Plotly number format for the metric: hours keep a decimal."""
+        return ",.1f" if self.m28 == "watch_hours_28d" else ",.0f"
+
+
+def corrections_path(is_demo: bool) -> Path:
+    """Studio saves format corrections and production hours here. On the VPS the dashboard
+    mounts Studio's state volume read-only and names the file with RW_STUDIO_FORMATS."""
+    if not is_demo and (path := os.getenv("RW_STUDIO_FORMATS")):
+        return Path(path)
+    return settings.data_dir / ("formats-demo.json" if is_demo else "formats.json")
+
+
+def read_corrections(path: Path) -> dict:
+    """Unreadable or malformed corrections are ignored: the catalogue's own formats still work."""
+    try:
+        data = json.loads(path.read_text(encoding="utf8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    out = {}
+    for vid, entry in data.items():
+        if not isinstance(entry, dict):
+            continue
+        code, hours = entry.get("format"), entry.get("effort")
+        out[vid] = dict(
+            format=code if code in FORMAT_LABELS else None,
+            effort=hours if isinstance(hours, int | float) and hours > 0 else None,
+        )
+    return out
+
+
+@st.cache_data(ttl=60)
+def _corrections(path: Path, mtime: float) -> dict:
+    return read_corrections(path)
+
+
+def corrections(is_demo: bool) -> dict:
+    path = corrections_path(is_demo)
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return {}
+    return _corrections(path, mtime)
+
+
+def apply_corrections(videos: pd.DataFrame, fixes: dict) -> pd.DataFrame:
+    videos = videos.copy()
+    manual = videos["video_id"].map(lambda v: (fixes.get(v) or {}).get("format"))
+    videos["auto_format"] = videos["format"]
+    videos["manual_format"] = manual.notna()
+    videos["format"] = manual.fillna(videos["format"])
+    videos["effort_hours"] = videos["video_id"].map(lambda v: (fixes.get(v) or {}).get("effort"))
+    videos["effort_hours"] = pd.to_numeric(videos["effort_hours"], errors="coerce")
+    videos["format_label"] = videos["format"].map(FORMAT_LABELS).fillna("Other")
+    return videos
+
 
 def load_videos() -> pd.DataFrame:
-    videos = q("SELECT * FROM v_video_summary")
-    videos["format_label"] = videos["format"].map(FORMAT_LABELS).fillna("Other")
+    videos = apply_corrections(q("SELECT * FROM v_video_summary"), corrections(db_path()[1]))
     videos["published_at"] = pd.to_datetime(videos["published_at"])
     return videos
 
@@ -131,7 +192,7 @@ def filters(videos: pd.DataFrame, is_demo: bool) -> View:
         c1, c2, c3 = st.columns([2, 3, 2])
         metric = c1.radio(
             "Compare videos on",
-            ["Engaged views", "Views"],
+            list(METRICS),
             index=0 if has_engaged else 1,
             horizontal=True,
             key="metric",
@@ -169,7 +230,7 @@ def filters(videos: pd.DataFrame, is_demo: bool) -> View:
         period=period,
         include_hidden=include_hidden,
         metric=metric,
-        m28="engaged_views_28d" if metric == "Engaged views" else "views_28d",
+        m28=METRICS[metric],
         is_demo=is_demo,
     )
 

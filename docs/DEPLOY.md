@@ -44,6 +44,12 @@ console shows no websocket errors. For local testing, run Streamlit with
 `--server.baseUrlPath analytics` and start Studio with
 `RW_ANALYTICS_URL=http://127.0.0.1:8501/analytics/`.
 
+`docker-compose.studio.yml` also mounts Studio's `studio-state` volume read-only in the
+dashboard at `/app/studio-state`, so the analytics pages use Studio's format corrections and
+production hours. Studio writes `formats.json` readable only by its own user (10001). If a
+private override runs the dashboard as another non-root user, the corrections are skipped and
+the automatic formats are used.
+
 ### Enable Wargaming on the existing server
 
 From the Windows checkout with the verified `rw-vps` SSH alias, run outside the

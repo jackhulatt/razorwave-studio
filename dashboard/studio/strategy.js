@@ -1,17 +1,6 @@
 "use strict";
 const opportunityTabs = ["Your ideas", "New ideas", "Follow-ups", "Video health"];
-let opportunityTab = "Your ideas",
-  formatMetric = "hours";
-const metrics = {
-  hours: ["Watch hours", " h"],
-  views28: ["Views", ""],
-  engaged28: ["Engaged views", ""],
-  gained28: ["Subscribers gained", ""],
-  perK: ["Subscribers per 1,000 views", ""],
-  viewed28: ["Average percentage viewed", "%"],
-  ctr: ["Click-through rate", "%"],
-  efficiency: ["Watch hours per production hour", "×"],
-};
+let opportunityTab = "Your ideas";
 function evidenceRows(rows) {
   return rows
     .map((r) => {
@@ -60,7 +49,7 @@ function ideasView() {
 function pitchView() {
   const rows = data.strategy.pitches;
   if (!rows.length)
-    return '<section>No uncovered search topics or fresh guide pairings yet. Check the <a href="#analytics/search">Search report</a>.</section>';
+    return '<section>No uncovered search topics or fresh guide pairings yet. Check <a href="#analytics/search">Analytics → Search</a>.</section>';
   return rows
     .map(
       (
@@ -85,47 +74,6 @@ function opportunities() {
   return `<div class="toolbar">${controls(opportunityTabs, opportunityTab, "opTab")}</div>
  ${data.demo ? '<p class="demoNotice">Demo analytics · The planner is real. Scores and suggestions illustrate how the rules work.</p>' : ""}${content}`;
 }
-function formatsView() {
-  const groups = new Map();
-  for (const v of data.videos) {
-    if (v[formatMetric] == null) continue;
-    if (!groups.has(v.format)) groups.set(v.format, []);
-    groups.get(v.format).push(v);
-  }
-  const [label, unit] = metrics[formatMetric];
-  const entries = Array.from(groups, ([name, rows]) => {
-    rows.sort((a, b) => b[formatMetric] - a[formatMetric]);
-    const mid = (rows.length - 1) / 2;
-    return {
-      name,
-      rows,
-      value: (rows[Math.floor(mid)][formatMetric] + rows[Math.ceil(mid)][formatMetric]) / 2,
-    };
-  }).sort((a, b) => b.value - a.value);
-  const desc =
-    formatMetric === "ctr"
-      ? "Latest available reach snapshot per public upload. Snapshot dates may vary."
-      : "First 28 days · public uploads with complete data for this metric.";
-  return `<div class="row">${picker(
-    "formatMetric",
-    "Format metric",
-    Object.entries(metrics).map(([id, [text]]) => [id, text]),
-    formatMetric,
-  )} <span class="sub">Median per upload</span></div><p>${desc}</p>
- ${formatMetric === "efficiency" ? "<p>Enter your time in a video’s details under Format and production time. Uploads without hours are excluded.</p>" : ""}
- ${
-   entries
-     .map(
-       (
-         g,
-       ) => `<details class="formatGroup"><summary><span>${esc(g.name)} <small>· ${g.rows.length} upload${g.rows.length === 1 ? "" : "s"}</small></span><b>${fmt(g.value)}${unit}</b>
- <span class="track"><span style="width:${(100 * g.value) / (entries[0].value || 1)}%"></span></span></summary>
- ${g.rows.map((v) => `<div class="entry"><div class="copy"><h3>${esc(v.title)}</h3><p>${date(v.date)}${v.override ? " · Manual format" : ""}</p></div><b>${fmt(v[formatMetric])}${unit}</b>${button("Details →", "detail", v.id, "link")}</div>`).join("")}</details>`,
-     )
-     .join("") || "<p>No qualifying uploads yet.</p>"
- }
- <details><summary>How are formats calculated?</summary><p>Studio starts with the catalogue’s title and content-type rules. Change a format from video details. The chart uses the middle value for ${esc(label.toLowerCase())}, averaging the middle two for even groups. Each bar is relative to the leading median.</p><p>Rates are calculated per video before taking the median. Percentage viewed is weighted by daily views. Production return divides 28-day watch hours by the hours you enter. Check small samples before drawing conclusions.</p></details>`;
-}
 function formatEditor(v) {
   const options = [
     ["", "Automatic · " + (data.formats[v.auto] || "Other")],
@@ -134,7 +82,7 @@ function formatEditor(v) {
   return `<details class="override"><summary>Format and production time${v.override ? " · Manual" : ""}</summary>
  <form id="formatEdit"><label>Format ${picker("overrideFormat", "Video format", options, v.override || "")}</label>
  <label>Production hours<input name="hours" type="number" min="0.01" step="0.01" max="10000" placeholder="Unknown" value="${v.effort ?? ""}"></label>
- <p class="sub">Studio only · ${data.demo ? "demo" : "channel"} catalogue. Choose Automatic and clear hours to reset.</p>
+ <p class="sub">Used by Studio and Analytics · ${data.demo ? "demo" : "channel"} catalogue. Choose Automatic and clear hours to reset.</p>
  <button class="primary">Save changes</button><p role="status"></p></form></details>`;
 }
 function wireEditor(v) {

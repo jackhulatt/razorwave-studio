@@ -14,6 +14,12 @@ KINDS = {"long": "Long video", "live": "Stream", "short": "Short"}
 LENGTHS = ["Under 10 min", "10–20 min", "20–30 min", "30–60 min", "Over an hour"]
 BREAKDOWNS = ["Format", "Game", "Video type", "Length", "Year published", "Game and format"]
 LAUNCH_DAYS = 28
+# The daily column behind each 28-day measure.
+LAUNCH_COLUMNS = {
+    "engaged_views_28d": ("engaged_views", "d.engaged_views"),
+    "views_28d": ("views", "d.views"),
+    "watch_hours_28d": ("hours", "d.minutes_watched / 60"),
+}
 
 SUMMARY_COLUMNS = {
     "group": "Group",
@@ -128,7 +134,11 @@ def render(view: View) -> None:
     if mature.empty:
         st.info("No videos over 28 days old match the filters.")
         return
-    med_col = "median_engaged_28d" if m28 == "engaged_views_28d" else "median_views_28d"
+    med_col = {
+        "engaged_views_28d": "median_engaged_28d",
+        "views_28d": "median_views_28d",
+        "watch_hours_28d": "median_hours_28d",
+    }[m28]
     fig = px.strip(
         mature,
         x="group",
@@ -143,7 +153,7 @@ def render(view: View) -> None:
     )
     fig.update_traces(
         marker=dict(size=9, line=dict(width=1, color="white")),
-        hovertemplate="%{hovertext}<br>%{y:,.0f} " + label + " in 28 days<extra></extra>",
+        hovertemplate="%{hovertext}<br>%{y:" + view.d3 + "} " + label + " in 28 days<extra></extra>",
     )
     medians = summary.dropna(subset=[med_col])
     fig.add_scatter(
@@ -152,28 +162,28 @@ def render(view: View) -> None:
         mode="markers",
         marker=dict(symbol="line-ew", size=36, line=dict(width=3, color="#191919")),
         name="Median",
-        hovertemplate="Median %{y:,.0f}<extra></extra>",
+        hovertemplate="Median %{y:" + view.d3 + "}<extra></extra>",
     )
     fig.update_layout(showlegend=False)
     st.plotly_chart(style(fig, 420), width="stretch")
     st.dataframe(summary, hide_index=True, width="stretch", column_config=SUMMARY_COLUMNS)
 
     launch(view, mature, order, palette, by)
-    trend(mature, order, palette, m28, label, by)
+    trend(mature, order, palette, m28, label, by, view.d3)
     reach(v, order, palette)
     sources(v, order)
 
 
 def launch(view: View, mature: pd.DataFrame, order, palette, by) -> None:
-    column = "engaged_views" if view.m28 == "engaged_views_28d" else "views"
+    column, source = LAUNCH_COLUMNS[view.m28]
     ids = tuple(mature["video_id"])
     if not ids:
         return
     daily = q(
         f"""SELECT d.video_id, d.day - timezone('America/Los_Angeles', v.published_at
-                   AT TIME ZONE 'UTC')::DATE AS age, d.{column}
+                   AT TIME ZONE 'UTC')::DATE AS age, {source} AS {column}
             FROM video_daily d JOIN videos v USING (video_id)
-            WHERE d.video_id IN (SELECT unnest(?)) AND d.{column} IS NOT NULL""",
+            WHERE d.video_id IN (SELECT unnest(?)) AND {source} IS NOT NULL""",
         (list(ids),),
     )
     daily = daily[(daily["age"] >= 0) & (daily["age"] < LAUNCH_DAYS)]
@@ -192,13 +202,15 @@ def launch(view: View, mature: pd.DataFrame, order, palette, by) -> None:
         title="How the first four weeks build up (median running total)",
     )
     fig.update_traces(
-        hovertemplate="Day %{x}: %{y:,.0f} (%{customdata[0]} videos)<extra>%{fullData.name}</extra>"
+        hovertemplate="Day %{x}: %{y:"
+        + view.d3
+        + "} (%{customdata[0]} videos)<extra>%{fullData.name}</extra>"
     )
     st.plotly_chart(style(fig, 380), width="stretch")
     st.caption("Only videos with all 28 launch days reported. Days follow YouTube's Pacific time.")
 
 
-def trend(mature: pd.DataFrame, order, palette, m28, label, by) -> None:
+def trend(mature: pd.DataFrame, order, palette, m28, label, by, d3: str) -> None:
     if by == "Year published":
         return
     yearly = (
@@ -223,7 +235,7 @@ def trend(mature: pd.DataFrame, order, palette, m28, label, by) -> None:
     fig.update_traces(
         marker_line_width=1,
         marker_line_color="white",
-        hovertemplate="%{x}: %{y:,.0f} (%{customdata[0]} videos)<extra>%{fullData.name}</extra>",
+        hovertemplate="%{x}: %{y:" + d3 + "} (%{customdata[0]} videos)<extra>%{fullData.name}</extra>",
     )
     fig.update_xaxes(type="category")
     st.plotly_chart(style(fig, 360), width="stretch")

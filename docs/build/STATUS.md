@@ -1,5 +1,17 @@
 # Status
 
+## Analytics inside Studio · 21 December 2026
+
+Three stacked branches from main, none deployed or merged. `codex/analytics-foundation` moves the
+Streamlit pages into `dashboard/insights/` under one `st.navigation` app, themes it like Studio, serves
+it at `/analytics/` and shows it in Studio's Analytics frame; it also adds the multi-video retention
+comparison (% or time, format median, checkpoints). `codex/analytics-formats` adds format breakdowns
+(game, type, length, year), 28-day launch curves, channel-wide playback over time and query trends.
+`codex/analytics-parity` adds Peers (peer ratio, production return, 30-second hold), watch hours as a
+measure, Studio's format corrections in every page, and removes Studio's own Formats and Timing views.
+Checked locally against a copy of the VPS database. Caddy still needs the `/analytics/*` route
+([setup](../DEPLOY.md#analytics-inside-studio)) after reading the server's access notes.
+
 ## Studio health · 21 December 2026
 
 Branch `codex/studio-health` from main. Adds a read-only `/api/health` route and a Status page with a sidebar

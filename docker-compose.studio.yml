@@ -11,6 +11,11 @@ services:
     # Studio shows these pages in its Analytics frame. Caddy serves them at /analytics/ behind
     # the same login (docs/DEPLOY.md); the port stays on loopback.
     command: streamlit run dashboard/app.py --server.address=0.0.0.0 --server.port=8501 --server.headless=true --server.baseUrlPath=analytics
+    environment:
+      # Studio's format corrections and production hours, read-only.
+      RW_STUDIO_FORMATS: /app/studio-state/formats.json
+    volumes:
+      - studio-state:/app/studio-state:ro
   studio:
     image: razorwave-studio:latest
     command: python -m dashboard.studio

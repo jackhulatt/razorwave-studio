@@ -29,7 +29,7 @@ def test_channel_search_keeps_scope_and_dates_separate():
             )
         result = reports(con, "2026-12-14", "Europe/London")
         assert [t["term"] for t in result["terms"]] == ["Thor"]
-        assert result["playback"] == []
+        assert set(result) == {"timing", "zone", "curves", "terms"}
 
 
 def test_notion_snapshot_paginates_and_keeps_published_items():
