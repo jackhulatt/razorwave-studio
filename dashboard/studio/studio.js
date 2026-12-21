@@ -309,7 +309,9 @@ const analyticsPages = [
   "videos",
 ];
 function analytics() {
-  const src = document.body.dataset.analytics + report + "?embed=true";
+  // Streamlit serves its default page (the first, Formats) only at the app's root.
+  const path = report === analyticsPages[0] ? "" : report;
+  const src = document.body.dataset.analytics + path + "?embed=true";
   return `<iframe class="analytics" title="Analytics" data-page="${report}" src="${esc(src)}"></iframe>`;
 }
 const PACE = { Ahead: "done", Behind: "late" };
@@ -378,6 +380,7 @@ function render() {
   }
   $("main").innerHTML =
     `<div class="row"><div><h1>${page === "Home" ? "Channel overview" : page}</h1><p>${sub}</p></div>${page === "Home" && data ? controls(Object.keys(data.periods).map(Number), days, "days") : ""}</div>${body}`;
+  if (page === "Catalogue" && data) updateCatalogueActions();
 }
 async function post(path, body) {
   return fetch("/api/" + path, {
@@ -389,7 +392,7 @@ async function post(path, body) {
 async function reloadNotion(force = false) {
   const [fresh, state] = await Promise.all([read("notion"), read("sync")]);
   const changed = fresh?.synced !== notion?.synced || JSON.stringify(state) !== JSON.stringify(sync);
-  if (!force && (!changed || $("dialog").open || $("input[type=search]")?.value)) return;
+  if (!force && (catalogueBatch || cataloguePending.size || !changed || $("dialog").open || $("input[type=search]")?.value)) return;
   notion = fresh;
   sync = state;
   if (data && (fresh?.synced !== data.strategy.synced || force)) {
@@ -487,7 +490,7 @@ document.addEventListener("click", (e) => {
     location.hash = "catalogue/" + id.toLowerCase().replaceAll(" ", "-");
     return;
   }
-  if (action === "acceptFormat") return saveCatalogue(e.target.closest("tr"), data.suggestions[id].format);
+  if (action === "acceptFormat") return saveCatalogue(e.target.closest("tr"), true);
   if (action === "acceptAll") return acceptAll(e.target);
   if (action === "days") days = Number(id);
   if (action === "opTab") {
@@ -523,13 +526,15 @@ document.addEventListener("change", (e) => {
   }
 });
 document.addEventListener("input", (e) => {
-  if (e.target.type === "search")
+  if (e.target.type === "search") {
     $("#results").innerHTML =
       route() === "Library"
         ? library(e.target.value)
         : route() === "Catalogue"
           ? catalogueRows(e.target.value)
           : projects(e.target.value);
+    if (route() === "Catalogue") updateCatalogueActions();
+  }
 });
 function navigate() {
   $("dialog").close();

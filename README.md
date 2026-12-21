@@ -30,8 +30,9 @@ The planner and handbook use a separate private Notion snapshot. With a connecte
 
 The preview is a loopback-only development server without a login. Keep it on a trusted
 machine. The existing VPS deployment is described in [DEPLOY.md](docs/DEPLOY.md).
-Streamlit remains available for detailed reports, bulk data and experiment history.
-See [Studio setup](docs/STUDIO.md) for private imports and coverage.
+**Analytics** embeds eleven Streamlit reports. **Catalogue** lets you correct formats and
+record production hours. See [Studio setup](docs/STUDIO.md) to run both local services,
+connect private imports and check report coverage.
 
 ## Where each application runs
 
@@ -178,7 +179,7 @@ Things to know:
 - **Engaged views vs views.** Since 27 Aug 2026 YouTube counts long-form views from the first
   frame (about 1.7-1.9x more than before). `video_daily.engaged_views` (views past the first few
   seconds) isn't affected, so the dashboard compares formats and upload slots on **engaged views
-  in the first 28 days** by default; views stay one click away in the sidebar. Databases from
+  in the first 28 days** by default. Choose views under **Filters**. Databases from
   before this change are backfilled automatically: the next `daily` run fetches each video's full
   engaged-view history once. If YouTube ever rejects the metric, the run logs a warning, carries
   on without it, and the dashboard falls back to views.
@@ -380,7 +381,7 @@ Open `data/strategy-demo.html` in your browser. The first command recreates the 
 database. For your own channel use `uv run python -m dashboard.brief` after an analytics
 refresh. This reads the configured database and writes `strategy.html` alongside it.
 Re-run to update the figures. Keep the file private as it embeds channel analytics.
-The seven Streamlit tabs remain available separately.
+The offline export is independent of Studio's embedded Analytics reports.
 
 The briefing compares adjacent complete 7, 28 or 90 day periods. The period selector
 affects the channel chart. Opportunities use the most recent year of public uploads,

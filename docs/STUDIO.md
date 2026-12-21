@@ -1,11 +1,47 @@
 # Razorwave Studio preview
 
-Run from the repository root with `uv run python -m dashboard.studio --demo`.
-Open [Home](http://127.0.0.1:8510). Reload the page after refreshing either data source.
+Open [Home](http://127.0.0.1:8510) for a local preview. Studio serves the website on
+8510 and loads Analytics from a separate Streamlit process on 8501. The hosted site
+already runs both services.
+
+### Local preview with Analytics
+
+From the repository root, use two PowerShell windows. For an isolated demo, choose a
+fresh directory and set the same `RW_DATA_DIR` in both windows. Streamlit picks a
+populated channel database first even when Studio has `--demo`. Only generate demo
+data in a directory where it is safe to replace the synthetic database.
+
+Start Streamlit in the first window.
+
+```powershell
+$env:RW_DATA_DIR = Join-Path $PWD "data\studio-preview"
+uv run python -m analytics demo
+uv run streamlit run dashboard/app.py --server.address=127.0.0.1 --server.port=8501 --server.baseUrlPath=analytics
+```
+
+Start Studio in the second window.
+
+```powershell
+$env:RW_DATA_DIR = Join-Path $PWD "data\studio-preview"
+$env:RW_ANALYTICS_URL = "http://127.0.0.1:8501/analytics/"
+uv run python -m dashboard.studio --demo
+```
+
+For channel data, point both processes at the same channel directory, skip demo generation
+and omit `--demo`. **Connected Planner edits can change real Notion records even in demo mode.**
+
+### Pages
 
 - **Home** marks uploads (▲) and streams (◆) on the Channel pulse chart. **Early pace** lists uploads under 28 days old with watch hours so far against the median of at least three comparable uploads (same game, format and type) over the same number of days: Ahead at 1.5× or more, Behind at 0.6× or less. It needs every day reported, so it appears from the third day.
 - **Planner** reads the Notion snapshot. Open a project to read notes or update its title and status after connecting. Published uses the checkbox even for archived projects. Calendar lists dated records.
-- **Analytics** shows the Streamlit analytics app (`dashboard/app.py`) in a frame that fills the page, with its own page bar: Formats, Peers, Retention, Reach, Engagement, Upload timing, Playback, Search, Ships, Monetisation and All videos. Ships compares Jack's ship videos with other creators' from the content research and needs that collector to have run. The filters at the top apply to every page. Studio and Streamlit share the same login on the server ([setup](DEPLOY.md#analytics-inside-studio)). Search needs a collected Analytics window. The demo database has no search terms.
+- **Analytics** opens Formats by default. The page bar also offers Peers, Retention, Reach,
+  Engagement, Upload timing, Playback, Search, Ships, Monetisation and All videos.
+  Shared filters persist between reports. Search has its own windows and scope, and
+  Monetisation uses channel totals. Search needs collected queries, which the demo lacks.
+  Ships compares Jack's videos with other creators' videos and requires the research collector.
+  Studio and Streamlit [share the hosted login](DEPLOY.md#analytics-inside-studio).
+- **Catalogue** lists public videos. [Review formats and hours](#formats-and-editorial-priorities)
+  here to update Studio comparisons and Analytics.
 - **Library** includes public videos and first-month comparisons. **Opportunities** uses the same rules as the offline briefing. Suggestions never write to Notion automatically.
 - **Status** shows how current each source is: the database Studio reads, the latest daily, search, Reporting and research runs, the newest reported YouTube day, retention and reach coverage, ranked searches, the Wargaming snapshot and the Notion sync. Optional collectors appear once they have run. The sidebar summarises sources that need attention. Status also offers **Sync now** for Notion and, on the server, **Refresh YouTube data**, which asks the scheduler for an early refresh ([setup](DEPLOY.md#refresh-requests-from-studio)). Thresholds live in `dashboard/studio/health.py`.
 - **Handbook** reads selected pages as text, headings, links, lists and tables. Open Notion for diagrams, embedded media or editing.
@@ -77,23 +113,34 @@ Razorwave Live remains a standalone Windows application.
 
 ## Formats and editorial priorities
 
-Use **Catalogue** to set formats and production hours for every public video in one table, or
-open a video in the Library and expand **Format and production time**. Catalogue saves each change
-as you make it. Its tabs are To review (uploads still labelled Other, or with a suggestion), All and
-Set by hand. When you set a format by hand, Studio suggests the same format for unreviewed videos of
-the same type whose titles share at least a third of their words with it (Shorts excluded). It shows
-which title the suggestion came from; select **Use** or **Use all** to accept. Suggestions are never
-applied on their own. For a lasting rule across future uploads, add a pattern to
-`analytics/classify.py` and run `python -m analytics reclassify`. To correct the automatic
-label or enter production hours from the Library, open the video. Saving recalculates Studio comparisons and ideas. Select
-Automatic to undo the correction. Clear the hours to exclude an upload from effort analysis.
+Search **Catalogue** by title, format or type. **All** includes every public video.
+**To review** shows uploads and streams with no manual format that are labelled Other
+or have a suggestion. **Set by hand** includes hours-only edits.
+
+Each change saves separately. Wait for **Saved**. Select **Automatic** to remove a
+format override and clear the hours to remove the production estimate. You can also
+open **Format and production time** in Library. Reopen Catalogue to refresh the counts.
+
+Suggestions use the closest manually labelled title of the same type, excluding Shorts.
+After removing common words, the titles must share at least 34% of their combined
+distinct words. Studio only proposes a change when the match differs from the automatic
+format. Check the example title and select **Use** to accept one suggestion.
+
+**Use all** counts and applies the suggestions visible in the current tab and search.
+It saves one row at a time. On failure it stops and reports how many were saved.
+Earlier saves stand. Check the affected row and retry the remaining suggestions.
+If another edit changed the format or hours, reload to see the latest values first.
+
+For a lasting rule across future uploads, add a pattern to `analytics/classify.py` and
+run `python -m analytics reclassify`.
 The server stores these choices in `formats.json` or `formats-demo.json` inside the private data
 directory. They survive catalogue refreshes. The original database and Notion records are
 unchanged.
 
 The analytics pages read the same file, so a corrected format applies on every page. On the
 server the dashboard mounts Studio's state read-only and finds the file through
-`RW_STUDIO_FORMATS`. Locally both apps read `formats.json` from `RW_DATA_DIR`.
+`RW_STUDIO_FORMATS`. Locally both apps use `formats.json` for channel data and
+`formats-demo.json` for demo data. Reopen Analytics to load changes.
 
 - **Formats** breaks uploads down by format, game, video type, length, year or game and format,
   on engaged views, views or watch hours in the first 28 days (choose under Filters).
@@ -102,8 +149,10 @@ server the dashboard mounts Studio's state read-only and finds the file through
   0.6× or less is behind, the same rules as Opportunities. It also shows watch hours per
   production hour and the share still watching at 30 seconds against the same peers.
 
-A 28-day figure covers the publication date plus the next 27 days. Videos with a missing day are
-left out of launch comparisons.
+A 28-day window covers publication day and the next 27 days. Peers, Formats and Engagement require
+all 28 days for each launch measure. A missing value excludes that measure even if
+the other figures are complete. Engagement requires at least 200 views or engaged views
+in the selected denominator. Choosing watch hours uses views for these rates.
 
 [Opportunities](http://127.0.0.1:8510/#opportunities) uses the latest planner snapshot and the
 public catalogue. Only unpublished, unarchived records with Idea status enter the ranking.

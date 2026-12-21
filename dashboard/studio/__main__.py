@@ -18,7 +18,7 @@ from analytics.classify import FORMAT_LABELS
 from analytics.config import get_settings
 from analytics.db import connect
 from analytics.opportunities import analyse
-from dashboard.studio.formats import read_formats, save_format, studio_database, suggest
+from dashboard.studio.formats import StaleSuggestion, read_formats, save_format, studio_database, suggest
 from dashboard.studio.health import health
 from dashboard.studio.import_notion import load_snapshot
 from dashboard.studio.reports import reports
@@ -190,6 +190,8 @@ def handler(settings, demo, sync=None):
                     return self.idea_result(201, url)
                 self.send_response(204)
                 self.end_headers()
+            except StaleSuggestion:
+                self.send_error(409)
             except DuplicateIdea as exc:
                 return self.idea_result(409, str(exc))
             except Conflict:

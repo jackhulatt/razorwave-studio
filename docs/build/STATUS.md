@@ -2,12 +2,26 @@
 
 ## Studio: full-page analytics and Catalogue · 21 December 2026
 
-On `codex/analytics-reach`, not deployed. The Analytics page drops Studio's heading and fills the page
+Deployed as a source export of `8cfbb46` on `codex/analytics-reach`, unmerged. The Analytics page drops Studio's heading and fills the page
 with the Streamlit frame. New **Catalogue** page: every public video with its type, format (Automatic or
 set by hand) and production hours, saved per change through `/api/format`; tabs To review, All and Set by
 hand. Title-likeness suggestions (`dashboard/studio/formats.py` `suggest`) propose the format of the
 closest hand-set title of the same type, with Use and Use all. Checked locally against a copy of the VPS
 database.
+
+### Windows and VPS review · 21 December 2026
+
+The first review of `8cfbb46` found a broken default page, a dashboard reading the
+primary database, partial launch totals and misleading Catalogue batch results.
+
+The follow-up uses the Streamlit root for Formats, switches the dashboard to the
+published copy and requires 28 daily values per launch measure in Formats and
+Engagement. Catalogue counts visible suggestions, stops with a saved count on failure
+and checks for newer manual formats and hours under the server's write lock.
+
+Windows passed 354 pytest tests, Ruff and both Node checks
+(`node --test tests/studio_catalogue.test.cjs`). Streamlit AppTest rendered Formats and
+Engagement with synthetic data. Jack's Windows sign-off is still pending.
 
 ## Analytics: reach, engagement, ships and early pace · 21 December 2026
 
@@ -24,21 +38,20 @@ copy of the VPS database.
 
 ## Analytics inside Studio · 21 December 2026
 
-Three stacked branches from main, none deployed or merged. `codex/analytics-foundation` moves the
+Three stacked branches from main, deployed with `codex/analytics-reach` and still unmerged. `codex/analytics-foundation` moves the
 Streamlit pages into `dashboard/insights/` under one `st.navigation` app, themes it like Studio, serves
 it at `/analytics/` and shows it in Studio's Analytics frame; it also adds the multi-video retention
 comparison (% or time, format median, checkpoints). `codex/analytics-formats` adds format breakdowns
 (game, type, length, year), 28-day launch curves, channel-wide playback over time and query trends.
 `codex/analytics-parity` adds Peers (peer ratio, production return, 30-second hold), watch hours as a
 measure, Studio's format corrections in every page, and removes Studio's own Formats and Timing views.
-Checked locally against a copy of the VPS database. Caddy still needs the `/analytics/*` route
-([setup](../DEPLOY.md#analytics-inside-studio)) after reading the server's access notes.
+Checked locally against a copy of the VPS database. The [Caddy route](../DEPLOY.md#analytics-inside-studio) is in place.
 
 ## Studio health · 21 December 2026
 
 Branch `codex/studio-health` from main. Adds a read-only `/api/health` route and a Status page with a sidebar
 summary. Each source reads Current, Behind, Age unknown, Missing, Failed or Not set up, with thresholds in
-`dashboard/studio/health.py`. Checked against the 9 December local database. Not deployed. On the VPS,
+`dashboard/studio/health.py`. Checked against the 9 December local database. On the VPS,
 expect reach to read Age unknown until the next CTR import, because the stored rows predate `imported_at`.
 Status also has Notion **Sync now** and **Refresh YouTube data**. The button writes `data/requests/refresh`;
 the scheduler polls each minute, runs the refresh without the Wargaming snapshot and enforces a one-hour

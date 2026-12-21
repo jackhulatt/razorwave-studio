@@ -23,7 +23,8 @@ Studio's Analytics item shows the Streamlit pages (`dashboard/app.py`) in a fram
 sidebar stays. The Studio overlay starts Streamlit with `--server.baseUrlPath=analytics`, and
 Caddy must serve `/analytics/*` from it behind the same login as the rest of the site. The
 pages load Studio's fonts from `/Inter.ttf` and `/Montserrat.ttf`, which Caddy already sends to
-Studio. Add a route like this inside the authenticated site block, before the Studio
+Studio. The existing VPS already has the route and a dedicated analytics socket.
+For a new installation, place a route like this inside the authenticated site block, before the Studio
 `reverse_proxy`, adapting it to the private configuration in `STUDIO-ACCESS.md`:
 
 ```caddy
@@ -48,7 +49,18 @@ console shows no websocket errors. For local testing, run Streamlit with
 dashboard at `/app/studio-state`, so the analytics pages use Studio's format corrections and
 production hours. Studio writes `formats.json` readable by its own group (10001). If a
 private override runs the dashboard as another non-root user, add `group_add: ["10001"]` to the
-dashboard there; without it the corrections are skipped and the automatic formats are used.
+dashboard there. Without it the dashboard can silently fall back to automatic formats.
+
+**Database selection.** The Studio overlay sets `RW_STUDIO_USE_COPY=1` for both web
+services. The dashboard reads `/app/data/copy/razorwave.duckdb` through its read-only
+data mount. Studio reads the same file as `/app/studio/copy/razorwave.duckdb`. Check
+both against the host's `data/copy/razorwave.duckdb` after changing mounts or permissions.
+If the copy is missing, Analytics stays unavailable until publication. Keep the pipeline
+on the primary database. Cached queries can take up to ten minutes to refresh.
+
+For a smoke test, open Studio's Analytics page. Formats must load at
+`/analytics/?embed=true`. Streamlit reserves the root for the default page.
+Check a named page such as `/analytics/engagement?embed=true` separately.
 
 ### Enable Wargaming on the existing server
 

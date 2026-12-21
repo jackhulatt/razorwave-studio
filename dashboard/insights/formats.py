@@ -7,7 +7,15 @@ import plotly.express as px
 import streamlit as st
 
 from analytics.classify import FORMAT_LABELS, FORMATS
-from dashboard.insights.common import FORMAT_COLOURS, SERIES, View, describe, q, style
+from dashboard.insights.common import (
+    FORMAT_COLOURS,
+    SERIES,
+    View,
+    describe,
+    launch_days,
+    launch_totals,
+    style,
+)
 
 GAMES = {"wows": "World of Warships", "war_thunder": "War Thunder", "tarkov": "Tarkov", "other": "Other"}
 KINDS = {"long": "Long video", "live": "Stream", "short": "Short"}
@@ -16,9 +24,9 @@ BREAKDOWNS = ["Format", "Game", "Video type", "Length", "Year published", "Game 
 LAUNCH_DAYS = 28
 # The daily column behind each 28-day measure.
 LAUNCH_COLUMNS = {
-    "engaged_views_28d": ("engaged_views", "d.engaged_views"),
-    "views_28d": ("views", "d.views"),
-    "watch_hours_28d": ("hours", "d.minutes_watched / 60"),
+    "engaged_views_28d": "engaged_views",
+    "views_28d": "views",
+    "watch_hours_28d": "hours",
 }
 
 SUMMARY_COLUMNS = {
@@ -121,19 +129,27 @@ def render(view: View) -> None:
     )
     v = view.compare[view.compare["game"].isin(games)].copy()
     v["group"], order = grouping(v, by)
-    mature = v[v["age_days"] >= 28]
-    summary = summarise(mature, order)
+    mature = v[v["age_days"] >= LAUNCH_DAYS].copy()
+    if mature.empty:
+        st.info("No videos over 28 days old match the filters.")
+        return
+    daily = launch_days(mature["video_id"])
+    totals = launch_totals(daily).set_index("video_id")
+    for metric, column in LAUNCH_COLUMNS.items():
+        mature[metric] = mature["video_id"].map(totals[column])
+    mature = mature.dropna(subset=[view.m28])
     m28, label = view.m28, view.m_label
     palette = colours(by, order)
 
     st.markdown(
         f"Compared on **{label} in the first 28 days**, so old and new videos are on equal terms. "
-        "Videos under 28 days old are left out of this page."
+        "Each measure requires all 28 days of data."
     )
     st.caption(describe(view, len(mature)))
     if mature.empty:
-        st.info("No videos over 28 days old match the filters.")
+        st.info("No complete launches for this measure. Try another measure or date range.")
         return
+    summary = summarise(mature, order)
     med_col = {
         "engaged_views_28d": "median_engaged_28d",
         "views_28d": "median_views_28d",
@@ -168,26 +184,15 @@ def render(view: View) -> None:
     st.plotly_chart(style(fig, 420), width="stretch")
     st.dataframe(summary, hide_index=True, width="stretch", column_config=SUMMARY_COLUMNS)
 
-    launch(view, mature, order, palette, by)
+    launch(view, mature, order, palette, by, daily)
     trend(mature, order, palette, m28, label, by, view.d3)
     st.caption(
         "Click-through, impressions and traffic sources are on Reach; subscribers and likes on Engagement."
     )
 
 
-def launch(view: View, mature: pd.DataFrame, order, palette, by) -> None:
-    column, source = LAUNCH_COLUMNS[view.m28]
-    ids = tuple(mature["video_id"])
-    if not ids:
-        return
-    daily = q(
-        f"""SELECT d.video_id, d.day - timezone('America/Los_Angeles', v.published_at
-                   AT TIME ZONE 'UTC')::DATE AS age, {source} AS {column}
-            FROM video_daily d JOIN videos v USING (video_id)
-            WHERE d.video_id IN (SELECT unnest(?)) AND {source} IS NOT NULL""",
-        (list(ids),),
-    )
-    daily = daily[(daily["age"] >= 0) & (daily["age"] < LAUNCH_DAYS)]
+def launch(view: View, mature: pd.DataFrame, order, palette, by, daily: pd.DataFrame) -> None:
+    column = LAUNCH_COLUMNS[view.m28]
     curves = launch_curves(daily, mature.set_index("video_id")["group"], column)
     if curves.empty:
         return
@@ -208,7 +213,7 @@ def launch(view: View, mature: pd.DataFrame, order, palette, by) -> None:
         + "} (%{customdata[0]} videos)<extra>%{fullData.name}</extra>"
     )
     st.plotly_chart(style(fig, 380), width="stretch")
-    st.caption("Only videos with all 28 launch days reported. Days follow YouTube's Pacific time.")
+    st.caption("Only videos with all 28 launch days reported. Day one is the publication date used by Peers.")
 
 
 def trend(mature: pd.DataFrame, order, palette, m28, label, by, d3: str) -> None:

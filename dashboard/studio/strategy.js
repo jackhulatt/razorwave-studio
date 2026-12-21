@@ -207,24 +207,84 @@ function catalogueRows(q = "") {
     )
     .join("")}</tbody></table></div>`;
 }
+function catalogueCounts() {
+  const manual = data.videos.filter((v) => v.override || v.effort != null).length;
+  return data.videos.filter(toReview).length + " to review · " + manual + " set by hand";
+}
 function catalogue() {
-  const review = data.videos.filter(toReview).length,
-    manual = data.videos.filter((v) => v.override).length,
-    open = Object.keys(data.suggestions || {}).length;
-  return `<div class="toolbar"><input type="search" placeholder="Find a video or format" aria-label="Find a video or format">${controls(catalogueTabs, catalogueTab, "catTab")}${open ? button("Use all " + open + " suggestions", "acceptAll") : ""}</div>
- <p class="note">${review} to review · ${manual} set by hand. Automatic formats come from title rules. Set one video in a series by hand and Studio suggests the same format for uploads with similar titles. Changes save as you go and apply to Studio and Analytics.</p>
+  return `<div class="toolbar"><input type="search" placeholder="Find a video or format" aria-label="Find a video or format">${controls(catalogueTabs, catalogueTab, "catTab")}${button("Use all", "acceptAll")}<span id="batchStatus" role="status"></span></div>
+ <p class="note"><span id="catalogueCounts">${catalogueCounts()}</span>. Automatic formats come from title rules. Set one video in a series by hand and Studio suggests the same format for uploads with similar titles. Changes save as you go and apply to Studio and Analytics.</p>
  <section id="results">${catalogueRows()}</section>`;
 }
-let catalogueRefresh;
-async function saveCatalogue(row, format) {
-  const v = data.videos.find((x) => x.id === row.dataset.video),
+let catalogueRefresh, catalogueBatch = false, catalogueVersion = 0;
+const cataloguePending = new Set();
+
+function visibleSuggestions() {
+  return Array.from(document.querySelectorAll(".catalogue tr[data-video]")).filter((row) => {
+    const id = row.dataset.video;
+    return data.suggestions?.[id] && !cataloguePending.has(id) && !row.querySelector("select").value &&
+      row.querySelector('[data-action="acceptFormat"]');
+  });
+}
+function updateCatalogueActions() {
+  const all = $('[data-action="acceptAll"]');
+  if (!all) return;
+  const count = visibleSuggestions().length;
+  all.hidden = !count;
+  all.disabled = catalogueBatch || cataloguePending.size > 0;
+  all.textContent = "Use all " + count + " visible";
+  $("#catalogueCounts").textContent = catalogueCounts();
+}
+function refreshSuggestions() {
+  const version = catalogueVersion;
+  clearTimeout(catalogueRefresh);
+  catalogueRefresh = setTimeout(async () => {
+    try {
+      const fresh = await read("channel");
+      if (version !== catalogueVersion || cataloguePending.size || catalogueBatch) return;
+      installChannel(fresh);
+      if (route() !== "Catalogue") return;
+      const videos = new Map(data.videos.map((v) => [v.id, v]));
+      document.querySelectorAll(".catalogue tr[data-video]").forEach((tr) => {
+        const v = videos.get(tr.dataset.video);
+        tr.querySelector(".suggested").innerHTML = v ? suggestionCell(v) : "";
+      });
+      updateCatalogueActions();
+    } catch {
+      /* Keep the current suggestions. */
+    }
+  }, 1500);
+}
+async function saveCatalogue(row, suggestion = false) {
+  const id = row.dataset.video,
+    v = data.videos.find((x) => x.id === id),
     select = row.querySelector("select"),
-    hours = row.querySelector("input").valueAsNumber || null,
+    input = row.querySelector("input"),
+    hours = input.value === "" ? null : input.valueAsNumber,
     status = row.querySelector("[role=status]"),
-    code = format ?? select.value;
+    code = suggestion ? data.suggestions?.[id]?.format : select.value;
+  if (!v || cataloguePending.has(id)) return false;
+  if (suggestion && (!code || v.override || select.value)) {
+    status.textContent = "Format changed · reload to check";
+    return false;
+  }
+  if (input.validity.badInput || (hours !== null && !(hours > 0 && hours <= 10000))) {
+    status.textContent = "Not saved · check the hours";
+    return false;
+  }
+  cataloguePending.add(id);
+  catalogueVersion++;
+  select.disabled = input.disabled = true;
   status.textContent = "Saving…";
+  updateCatalogueActions();
   try {
-    const r = await post("format", { id: v.id, format: code || null, effort: hours, demo: data.demo });
+    const edit = { id, format: code || null, effort: hours, demo: data.demo };
+    if (suggestion) edit.suggestion = true;
+    const r = await post("format", edit);
+    if (r.status === 409) {
+      status.textContent = "Changed elsewhere · reload to check";
+      return false;
+    }
     if (!r.ok) throw Error();
     Object.assign(v, {
       override: code || null,
@@ -232,36 +292,38 @@ async function saveCatalogue(row, format) {
       format: data.formats[code || v.auto] || "Other",
       effort: hours,
     });
+    if (data.suggestions) delete data.suggestions[id];
     select.value = code;
     row.querySelector(".suggested").innerHTML = "";
     status.textContent = "Saved";
-    // Suggestions learn from each change: fetch them again once the edits settle.
-    clearTimeout(catalogueRefresh);
-    catalogueRefresh = setTimeout(async () => {
-      try {
-        installChannel(await read("channel"));
-        if (route() !== "Catalogue") return;
-        const all = $("[data-action=acceptAll]"),
-          open = Object.keys(data.suggestions || {}).length;
-        if (all && !all.disabled) all.textContent = open ? "Use all " + open + " suggestions" : "No suggestions";
-        document.querySelectorAll(".catalogue tr[data-video]").forEach((tr) => {
-          tr.querySelector(".suggested").innerHTML = suggestionCell(data.videos.find((x) => x.id === tr.dataset.video));
-        });
-      } catch {
-        /* Keep the current suggestions. */
-      }
-    }, 1500);
     return true;
   } catch {
-    status.textContent = "Not saved · check the hours";
+    status.textContent = "Save unconfirmed · reload to check";
     return false;
+  } finally {
+    select.disabled = input.disabled = false;
+    cataloguePending.delete(id);
+    updateCatalogueActions();
+    if (!catalogueBatch && !cataloguePending.size) refreshSuggestions();
   }
 }
 async function acceptAll(target) {
-  target.disabled = true;
-  for (const tr of document.querySelectorAll(".catalogue tr[data-video]")) {
-    const s = data.suggestions?.[tr.dataset.video];
-    if (s && !(await saveCatalogue(tr, s.format))) break;
+  if (catalogueBatch || cataloguePending.size) return;
+  const rows = visibleSuggestions(), status = $("#batchStatus");
+  catalogueBatch = target.disabled = true;
+  let saved = 0;
+  try {
+    for (const row of rows) {
+      status.textContent = "Saving " + (saved + 1) + " of " + rows.length;
+      if (!row.isConnected || !(await saveCatalogue(row, true))) break;
+      saved++;
+    }
+    status.textContent = saved === rows.length
+      ? "Applied " + saved + " suggestions"
+      : "Stopped · " + saved + " of " + rows.length + " saved. Check the remaining rows.";
+  } finally {
+    catalogueBatch = false;
+    updateCatalogueActions();
+    refreshSuggestions();
   }
-  target.textContent = "Suggestions applied";
 }

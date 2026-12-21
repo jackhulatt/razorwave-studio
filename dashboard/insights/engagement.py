@@ -7,7 +7,7 @@ import plotly.express as px
 import streamlit as st
 
 from analytics.classify import FORMAT_LABELS, FORMATS
-from dashboard.insights.common import FORMAT_COLOURS, View, describe, q, style
+from dashboard.insights.common import FORMAT_COLOURS, View, describe, launch_days, launch_totals, style
 
 MIN_BASE = 200  # fewer views than this and a single subscriber swings the rate wildly
 FORMAT_ORDER = [FORMAT_LABELS[f] for f in FORMATS]
@@ -35,17 +35,8 @@ def render(view: View) -> None:
     if mature.empty:
         st.info("No videos over 28 days old match the filters.")
         return
-    counts = q(
-        """SELECT d.video_id, sum(d.views) AS views, sum(d.engaged_views) AS engaged_views,
-                  sum(d.subs_gained) AS subs_gained, sum(d.subs_lost) AS subs_lost,
-                  sum(d.likes) AS likes, sum(d.comments) AS comments, sum(d.shares) AS shares
-           FROM video_daily d JOIN videos v USING (video_id)
-           WHERE d.video_id IN (SELECT unnest(?))
-             AND d.day BETWEEN CAST(v.published_at AS DATE) AND CAST(v.published_at AS DATE) + 27
-           GROUP BY d.video_id""",
-        (list(mature["video_id"]),),
-    )
-    engaged = view.metric == "Engaged views" and counts["engaged_views"].fillna(0).gt(0).any()
+    counts = launch_totals(launch_days(mature["video_id"]))
+    engaged = view.metric == "Engaged views"
     base, base_label = ("engaged_views", "engaged views") if engaged else ("views", "views")
     rates = per_thousand(counts[counts[base] >= MIN_BASE], base).merge(
         mature[["video_id", "title", "format_label", "published_at"]], on="video_id"
@@ -54,13 +45,16 @@ def render(view: View) -> None:
         f"Per **1,000 {base_label} in the first 28 days**, so big and small videos compare on equal "
         "terms. A format with modest views can still be the one that grows the channel."
     )
-    st.caption(describe(view, len(rates)))
 
     label = st.segmented_control(
         "Measure", list(MEASURES), default="Net subscribers", key="engagement_measure"
     )
     column = f"{MEASURES[label or 'Net subscribers']}_per_1k"
     shown = rates.dropna(subset=[column])
+    st.caption(describe(view, len(shown)))
+    if shown.empty:
+        st.info(f"No complete 28-day reports for this measure with at least {MIN_BASE} {base_label}.")
+        return
     fig = px.strip(
         shown,
         x="format_label",
@@ -89,7 +83,7 @@ def render(view: View) -> None:
     st.plotly_chart(style(fig, 400), width="stretch")
 
     summary = (
-        rates.groupby("format_label")
+        shown.groupby("format_label")
         .agg(
             videos=("video_id", "count"),
             **{name: (f"{col}_per_1k", "median") for name, col in MEASURES.items()},

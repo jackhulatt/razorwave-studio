@@ -1,9 +1,39 @@
 import pandas as pd
 import pytest
 
+from analytics.db import connect
+from dashboard.insights import common
 from dashboard.insights.formats import LAUNCH_DAYS, grouping, launch_curves, length_band
 from dashboard.insights.playback import label, mix, totals
 from dashboard.insights.search import query_trend, top_queries
+
+
+def test_published_copy_never_falls_back_to_demo(tmp_path, monkeypatch):
+    monkeypatch.setenv("RW_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("RW_STUDIO_USE_COPY", "1")
+    monkeypatch.setattr(common, "settings", common.get_settings())
+    common.db_path.clear()
+    try:
+        assert common.db_path() == (tmp_path / "copy" / "razorwave.duckdb", False)
+    finally:
+        common.db_path.clear()
+
+
+def test_launch_reports_exclude_gaps_and_partial_measures(monkeypatch):
+    with connect(":memory:") as con:
+        con.execute("""INSERT INTO videos(video_id, published_at)
+            SELECT id, '2026-01-02 01:00:00' FROM (VALUES ('full'), ('gap')) t(id)""")
+        con.execute("""INSERT INTO video_daily(video_id, day, views, minutes_watched, likes)
+            SELECT video_id, DATE '2026-01-02' + i::INT, 10, 60, if(i=3,NULL,1)
+            FROM videos CROSS JOIN range(-1,29) t(i) WHERE video_id='full' OR i<>7""")
+        monkeypatch.setattr(common, "q", lambda sql, params: con.execute(sql, params).df())
+        daily = common.launch_days(["full", "gap"])
+        assert (daily.age.min(), daily.age.max()) == (0, 27)
+        totals = common.launch_totals(daily).set_index("video_id")
+        assert totals.loc["full", "views"] == 280
+        assert totals.loc["full", "hours"] == 28
+        assert pd.isna(totals.loc["full", "likes"])
+        assert totals.loc["gap"].isna().all()
 
 
 def test_length_bands():

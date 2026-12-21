@@ -8,7 +8,7 @@ from analytics.classify import video_format
 from analytics.config import get_settings
 from analytics.db import connect
 from analytics.opportunities import pitches, rank_ideas
-from dashboard.studio.formats import path_for, read_formats, save_format
+from dashboard.studio.formats import StaleSuggestion, path_for, read_formats, save_format
 
 
 def idea(title, **changes):
@@ -96,6 +96,14 @@ def test_corrections_and_complete_metrics(tmp_path, monkeypatch):
             save_format(settings, True, edit | bad)
     save_format(settings, True, dict(edit, format=None, effort=None))
     assert not read_formats(settings, True)
+    suggested = dict(edit, suggestion=True)
+    save_format(settings, True, dict(edit, format=None, effort=6))
+    with pytest.raises(StaleSuggestion):
+        save_format(settings, True, suggested)
+    save_format(settings, True, dict(suggested, effort=6))
+    with pytest.raises(StaleSuggestion):
+        save_format(settings, True, dict(suggested, effort=6, format="other"))
+    assert read_formats(settings, True)["abc"] == {"format": "idiots_guide", "effort": 6}
 
 
 def test_suggest_learns_from_manual_formats():

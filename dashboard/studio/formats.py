@@ -14,6 +14,10 @@ from analytics.db import connect
 LOCK = Lock()
 
 
+class StaleSuggestion(Exception):
+    """Another edit changed the row since the suggestion was shown."""
+
+
 def studio_database(settings, demo):
     """The VPS reads the scheduler's published copy, including for format validation."""
     if demo:
@@ -31,6 +35,10 @@ def read_formats(settings, demo):
 
 
 def save_format(settings, demo, payload):
+    suggestion = isinstance(payload, dict) and payload.get("suggestion") is True
+    if suggestion:
+        payload = payload.copy()
+        del payload["suggestion"]
     if not isinstance(payload, dict) or set(payload) != {"id", "format", "effort", "demo"}:
         raise ValueError
     vid, code, hours = payload["id"], payload["format"], payload["effort"]
@@ -48,6 +56,10 @@ def save_format(settings, demo, payload):
             raise ValueError
     with LOCK:
         entries = read_formats(settings, demo)
+        if suggestion:
+            current = entries.get(vid, {})
+            if code is None or current.get("format") or current.get("effort") != hours:
+                raise StaleSuggestion
         if code is None and hours is None:
             entries.pop(vid, None)
         else:

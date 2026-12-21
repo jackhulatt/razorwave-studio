@@ -12,6 +12,7 @@ services:
     # the same login (docs/DEPLOY.md); the port stays on loopback.
     command: streamlit run dashboard/app.py --server.address=0.0.0.0 --server.port=8501 --server.headless=true --server.baseUrlPath=analytics
     environment:
+      RW_STUDIO_USE_COPY: "1"
       # Studio's format corrections and production hours, read-only.
       RW_STUDIO_FORMATS: /app/studio-state/formats.json
     volumes:

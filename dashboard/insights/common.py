@@ -55,6 +55,8 @@ def database() -> Path:
 @st.cache_data(ttl=600)
 def db_path() -> tuple[Path, bool]:
     real = database()
+    if os.getenv("RW_STUDIO_USE_COPY") == "1":
+        return real, False
     if real.exists() and read(real, "SELECT COUNT(*) AS n FROM videos")["n"][0]:
         return real, False
     return settings.demo_db_path, True
@@ -67,6 +69,25 @@ def _q(path: Path, sql: str, params=()) -> pd.DataFrame:
 
 def q(sql: str, params=()) -> pd.DataFrame:
     return _q(db_path()[0], sql, tuple(params))
+
+
+def launch_days(ids) -> pd.DataFrame:
+    """Use the same publication date as Studio's catalogue. One row per video and day."""
+    return q(
+        """SELECT d.video_id, d.day - CAST(v.published_at AS DATE) AS age,
+                  d.views, d.engaged_views, d.minutes_watched / 60 AS hours,
+                  d.subs_gained, d.subs_lost, d.likes, d.comments, d.shares
+           FROM video_daily d JOIN videos v USING (video_id)
+           WHERE d.video_id IN (SELECT unnest(?))
+             AND d.day BETWEEN CAST(v.published_at AS DATE) AND CAST(v.published_at AS DATE) + 27
+             AND d.day < current_date""",
+        (list(ids),),
+    )
+
+
+def launch_totals(daily: pd.DataFrame) -> pd.DataFrame:
+    """A missing row or null measure leaves that measure unknown, never a partial sum."""
+    return daily.drop(columns="age").groupby("video_id", as_index=False).sum(min_count=28)
 
 
 def tables() -> set[str]:
