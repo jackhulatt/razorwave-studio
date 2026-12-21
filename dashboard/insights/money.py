@@ -5,7 +5,7 @@ import plotly.express as px
 import streamlit as st
 
 from analytics.config import YPP_SHORTS_VIEWS_90D, YPP_SUBSCRIBERS, YPP_WATCH_HOURS_365D
-from dashboard.insights.common import NEUTRAL, SERIES, View, q, style
+from dashboard.insights.common import NEUTRAL, SERIES, View, mark_releases, q, style
 
 
 def render(view: View) -> None:
@@ -59,4 +59,6 @@ def render(view: View) -> None:
             annotation_text=f"{YPP_WATCH_HOURS_365D:,} hours",
             annotation_position="top left",
         )
+        mark_releases(fig, view.videos, h["day"].min(), h["day"].max())
         st.plotly_chart(style(fig), width="stretch")
+        st.caption("Markers along the bottom are uploads and streams; hover for the title.")

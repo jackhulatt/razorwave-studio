@@ -238,3 +238,42 @@ def filters(videos: pd.DataFrame, is_demo: bool) -> View:
 def describe(view: View, n: int) -> str:
     hidden = "" if view.include_hidden else ", public only"
     return f"{n} videos ({view.period}{hidden}). Change this under Filters."
+
+
+MARK_KINDS = {
+    "long": ("Upload", "#5644c8", "triangle-up"),
+    "short": ("Short", "#5644c8", "triangle-up"),
+    "live": ("Stream", "#f47230", "diamond"),
+}
+
+
+def releases(videos: pd.DataFrame, start, end) -> pd.DataFrame:
+    """Public uploads and streams published between two dates, for marking on channel charts."""
+    v = videos[(videos["privacy"].fillna("public") == "public") & videos["content_type"].isin(MARK_KINDS)]
+    day = v["published_at"].dt.tz_localize(None) if v["published_at"].dt.tz else v["published_at"]
+    keep = (day >= pd.Timestamp(start)) & (day <= pd.Timestamp(end) + pd.Timedelta(days=1))
+    out = v[keep].assign(day=day[keep].dt.normalize())
+    out["kind"] = out["content_type"].map(lambda k: MARK_KINDS[k][0])
+    return out.sort_values("day")
+
+
+def mark_releases(fig: go.Figure, videos: pd.DataFrame, start, end) -> go.Figure:
+    """Small markers along the bottom of a dated chart, one per upload or stream, with the title
+    on hover. They sit on their own hidden axis so they never change the chart's scale."""
+    marks = releases(videos, start, end)
+    for kind, colour, symbol in dict.fromkeys(MARK_KINDS.values()):
+        rows = marks[marks["kind"] == kind]
+        if rows.empty:
+            continue
+        fig.add_scatter(
+            x=rows["day"],
+            y=[0.03] * len(rows),
+            yaxis="y9",
+            mode="markers",
+            name=kind + "s",
+            marker=dict(symbol=symbol, size=10, color=colour, line=dict(width=1, color="white")),
+            customdata=rows[["title"]],
+            hovertemplate="%{x|%d %b %Y}: %{customdata[0]}<extra>" + kind + "</extra>",
+        )
+    fig.update_layout(yaxis9=dict(overlaying="y", range=[0, 1], visible=False, fixedrange=True))
+    return fig

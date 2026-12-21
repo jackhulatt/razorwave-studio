@@ -1,7 +1,7 @@
 """Evidence for a creator's review. All reads share a single database snapshot."""
 
 from collections import defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
 from statistics import median
 
 from analytics.classify import FORMAT_LABELS
@@ -93,6 +93,57 @@ def catalogue(con, end, overrides=None):
     return videos
 
 
+PACE_MIN_DAYS = 3
+FIRST_DAYS = """
+SELECT v.video_id, count(d.minutes_watched), sum(d.minutes_watched) / 60
+FROM videos v JOIN video_daily d USING (video_id)
+WHERE v.video_id IN (SELECT unnest(?))
+  AND d.day BETWEEN CAST(v.published_at AS DATE) AND CAST(v.published_at AS DATE) + ? - 1
+GROUP BY v.video_id
+"""
+
+
+def pace(con, videos, end):
+    """Uploads still in their first 28 days, against comparable uploads at the same age.
+
+    Watch hours over the same first N days, with every day reported. Peers share the game,
+    format and kind, have a complete launch, and need at least three of them."""
+    groups = defaultdict(list)
+    for v in videos:
+        if v["hours"] is not None and v["game"] and v["code"] and v["code"] != "other" and v["kind"]:
+            groups[v["game"], v["code"], v["kind"]].append(v["id"])
+    out = []
+    for v in videos:
+        age = (end - date.fromisoformat(v["date"])).days + 1
+        if v["hours"] is not None or not PACE_MIN_DAYS <= age < 28:
+            continue
+        peers = groups.get((v["game"], v["code"], v["kind"]), [])
+        row = dict(id=v["id"], title=v["title"], date=v["date"], format=v["format"], kind=v["kind"], days=age)
+        if len(peers) < 3:
+            out.append(dict(row, status="Too few peers", peers=len(peers)))
+            continue
+        first = {
+            vid: (days, hours)
+            for vid, days, hours in con.execute(FIRST_DAYS, [[v["id"], *peers], age]).fetchall()
+        }
+        days, hours = first.get(v["id"], (0, None))
+        if days != age:
+            continue
+        others = [h for vid, (d, h) in first.items() if vid != v["id"] and d == age]
+        if len(others) < 3:
+            out.append(dict(row, status="Too few peers", peers=len(others)))
+            continue
+        base = median(others)
+        ratio = hours / base if base > 0 else None
+        status = "On pace"
+        if ratio is not None and ratio >= 1.5:
+            status = "Ahead"
+        elif ratio is not None and ratio <= 0.6:
+            status = "Behind"
+        out.append(dict(row, status=status, hours=hours, baseline=base, ratio=ratio, peers=len(others)))
+    return out
+
+
 def briefing(con, demo=False, overrides=None):
     # Anchor at the last reported channel day, even if the pipeline is behind.
     daily = con.execute("""
@@ -125,4 +176,11 @@ def briefing(con, demo=False, overrides=None):
         ideas.append(dict(**v, action=action))
 
     # Surface recent decisions first, without assigning fake confidence scores.
-    return dict(demo=demo, end=end.isoformat(), periods=periods, videos=videos, ideas=ideas)
+    return dict(
+        demo=demo,
+        end=end.isoformat(),
+        periods=periods,
+        videos=videos,
+        ideas=ideas,
+        pace=pace(con, videos, end),
+    )

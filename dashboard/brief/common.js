@@ -54,6 +54,20 @@ function chart() {
   const x = (i) => (i * 490) / (days - 1),
     y = (v) => 145 - (136 * (v - low)) / (high - low);
   const points = (a) => a.map((v, i) => x(i) + "," + y(v)).join(" ");
+  // Uploads and streams in the current period, as small marks along the bottom.
+  const start = series[days].day;
+  const offset = (d) => Math.round((new Date(d + "T12:00:00") - new Date(start + "T12:00:00")) / 864e5);
+  const marks = (data.videos || [])
+    .filter((v) => v.date >= start && v.date <= data.end)
+    .map((v) => {
+      const cx = x(offset(v.date)),
+        live = v.kind === "live";
+      const shape = live
+        ? `<path d="M${cx} 141l5 5-5 5-5-5z" fill="#f47230"/>`
+        : `<path d="M${cx} 141l5 9h-10z" fill="#5644c8"/>`;
+      return `<g class="mark">${shape}<title>${date(v.date)} · ${live ? "Stream" : "Upload"}: ${esc(v.title)}</title></g>`;
+    })
+    .join("");
   return `<section class="chart"><div class="row"><h2>Channel pulse</h2>${picker}</div>
     <p><span class="value" style="color:var(--ink)">${fmt(sum(now))}</span>
     <b class="${diff < 0 ? "negative" : "positive"}">${diff > 0 ? "+" : ""}${delta}</b> vs previous ${days} days</p>
@@ -64,8 +78,9 @@ function chart() {
       <polyline points="${points(prev)}" fill="none" stroke="#bbb5de" stroke-width="2.5" stroke-dasharray="5 4"/>
       <polyline points="${points(now)}" fill="none" stroke="#5644c8" stroke-linejoin="round" stroke-width="3"/>
       ${now.map((v, i) => `<rect x="${x(i) - 245 / (days - 1)}" width="${490 / (days - 1)}" height="150" fill="transparent"><title>${date(series[i + days].day)} · ${fmt(v)}&#10;${date(series[i].day)} · ${fmt(prev[i])}</title></rect>`).join("")}
+      ${marks}
     </svg>
-    <div class="legend"><span><i></i>${date(series[days].day)} – ${date(data.end)}</span><span><i></i>Previous · ${fmt(sum(prev))}</span></div>
+    <div class="legend"><span><i></i>${date(series[days].day)} – ${date(data.end)}</span><span><i></i>Previous · ${fmt(sum(prev))}</span>${marks ? '<span class="marks">▲ Upload ◆ Stream</span>' : ""}</div>
     ${metric === "views" && series[0].day < "2026-08-27" && data.end >= "2026-08-27" ? "<small>View counting changed on 27 Aug 2026. Compare hours instead.</small>" : ""}
   </section>`;
 }

@@ -16,12 +16,15 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from dashboard.insights import (  # noqa: E402
     common,
+    engagement,
     formats,
     money,
     peers,
     playback,
+    reach,
     retention,
     search,
+    ships,
     timing,
     videos,
 )
@@ -41,9 +44,12 @@ PAGES = [
     (formats, "Formats", "formats", ":material/category:"),
     (peers, "Peers", "peers", ":material/compare_arrows:"),
     (retention, "Retention", "retention", ":material/show_chart:"),
+    (reach, "Reach", "reach", ":material/travel_explore:"),
+    (engagement, "Engagement", "engagement", ":material/thumb_up:"),
     (timing, "Upload timing", "timing", ":material/schedule:"),
     (playback, "Playback", "playback", ":material/smart_display:"),
     (search, "Search", "search", ":material/search:"),
+    (ships, "Ships", "ships", ":material/sailing:"),
     (money, "Monetisation", "monetisation", ":material/payments:"),
     (videos, "All videos", "videos", ":material/table_rows:"),
 ]

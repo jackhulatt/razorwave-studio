@@ -168,6 +168,19 @@ td {
 .chart select {
   max-width: 100%;
 }
+.pace {
+  margin-bottom: 24px;
+}
+.pace .entry b {
+  min-width: 3.5em;
+  text-align: right;
+}
+.chart .mark {
+  cursor: default;
+}
+.legend .marks {
+  color: var(--muted, #6b6a85);
+}
 .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;

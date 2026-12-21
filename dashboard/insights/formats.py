@@ -170,8 +170,9 @@ def render(view: View) -> None:
 
     launch(view, mature, order, palette, by)
     trend(mature, order, palette, m28, label, by, view.d3)
-    reach(v, order, palette)
-    sources(v, order)
+    st.caption(
+        "Click-through, impressions and traffic sources are on Reach; subscribers and likes on Engagement."
+    )
 
 
 def launch(view: View, mature: pd.DataFrame, order, palette, by) -> None:
@@ -240,68 +241,3 @@ def trend(mature: pd.DataFrame, order, palette, m28, label, by, d3: str) -> None
     fig.update_xaxes(type="category")
     st.plotly_chart(style(fig, 360), width="stretch")
     st.caption("Medians from a handful of videos move a lot. Hover for the count.")
-
-
-def reach(v: pd.DataFrame, order, palette) -> None:
-    rows = v.dropna(subset=["ctr"])
-    if rows.empty:
-        st.info(
-            "No CTR data yet. Load a Studio export with `python -m analytics import-reach FILE` "
-            "(see docs/CTR-REFRESH.md)."
-        )
-        return
-    imported = pd.to_datetime(rows["reach_imported_at"]).max()
-    st.caption(
-        f"CTR and impressions are lifetime figures from the export loaded {imported:%d %b %Y}"
-        if pd.notna(imported)
-        else "CTR and impressions are lifetime figures from the last Studio export"
-    )
-    fig = px.scatter(
-        rows,
-        x="impressions",
-        y="ctr",
-        color="group",
-        hover_name="title",
-        color_discrete_map=palette,
-        log_x=True,
-        category_orders={"group": order},
-        labels={"impressions": "Thumbnail impressions (log)", "ctr": "CTR (%)", "group": ""},
-        title="Click-through rate vs impressions",
-    )
-    fig.update_traces(
-        marker=dict(size=9, line=dict(width=1, color="white")),
-        hovertemplate="%{hovertext}<br>%{x:,.0f} impressions, %{y:.1f}% CTR<extra></extra>",
-    )
-    st.plotly_chart(style(fig, 380), width="stretch")
-
-
-def sources(v: pd.DataFrame, order) -> None:
-    traffic = q("SELECT * FROM video_traffic")
-    if traffic.empty or v.empty:
-        return
-    t = traffic.merge(v[["video_id", "group"]], on="video_id")
-    if t.empty:
-        return
-    top = t.groupby("source")["views"].sum().nlargest(7).index
-    t["source"] = t["source"].where(t["source"].isin(top), "Other")
-    mix = t.groupby(["group", "source"], as_index=False)["views"].sum()
-    mix["share"] = mix["views"] / mix.groupby("group")["views"].transform("sum")
-    names = list(top) + (["Other"] if "Other" in set(mix["source"]) else [])
-    fig = px.bar(
-        mix,
-        y="group",
-        x="share",
-        color="source",
-        orientation="h",
-        category_orders={"group": order, "source": names},
-        color_discrete_sequence=SERIES,
-        title="Where views come from (lifetime)",
-        labels={"group": "", "share": "Share of views", "source": "Source"},
-    )
-    fig.update_traces(
-        marker_line_width=2,
-        marker_line_color="white",
-        hovertemplate="%{fullData.name}: %{x:.0%}<extra></extra>",
-    )
-    fig.update_xaxes(tickformat=".0%")
-    st.plotly_chart(style(fig, 360), width="stretch")

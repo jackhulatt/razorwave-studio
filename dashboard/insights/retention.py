@@ -89,7 +89,8 @@ def comparison(ret: pd.DataFrame, picks: list[str], mode: str, median_of: str | 
 
 
 def render(view: View) -> None:
-    ret = q("""SELECT r.video_id, r.elapsed_ratio, r.audience_watch_ratio, v.title, v.duration_s,
+    ret = q("""SELECT r.video_id, r.elapsed_ratio, r.audience_watch_ratio, r.relative_retention,
+                      v.title, v.duration_s,
                       v.format, v.published_at, v.privacy
                FROM video_retention r JOIN videos v USING (video_id)
                WHERE v.content_type = 'long' AND r.audience_watch_ratio IS NOT NULL
@@ -153,6 +154,7 @@ def render(view: View) -> None:
                     "Length": fmt_time(dur),
                     "Format": options.loc[vid, "format_label"],
                     **checkpoints(one, dur),
+                    "YouTube benchmark": benchmark(one),
                 }
             )
         points = pd.DataFrame(rows)
@@ -161,10 +163,21 @@ def render(view: View) -> None:
             hide_index=True,
             width="stretch",
             column_config={
-                label: st.column_config.NumberColumn(label, format="percent") for label, *_ in CHECKPOINTS
+                **{
+                    label: st.column_config.NumberColumn(label, format="percent") for label, *_ in CHECKPOINTS
+                },
+                "YouTube benchmark": st.column_config.NumberColumn(
+                    "YouTube benchmark",
+                    format="%.2f",
+                    help="YouTube's comparison with videos of a similar length across YouTube, averaged "
+                    "over the video: 0.5 is typical, higher keeps viewers better.",
+                ),
             },
         )
-        st.caption("Share of the starting audience still watching, read from each curve.")
+        st.caption(
+            "Share of the starting audience still watching, read from each curve. The YouTube "
+            "benchmark compares each video with similar-length videos across YouTube (0.5 is typical)."
+        )
 
     st.divider()
     detail(ret, options, picks)
@@ -207,6 +220,8 @@ def detail(ret: pd.DataFrame, options: pd.DataFrame, picks: list[str]) -> None:
     fig.update_layout(title="Audience retention against the format median", hovermode="x unified")
     st.plotly_chart(style(fig, 400), width="stretch")
 
+    youtube_benchmark(one, dur)
+
     marks = checkpoints(one, dur)
     k1, k2, k3 = st.columns(3)
     for col, key, label in [
@@ -230,6 +245,44 @@ def detail(ret: pd.DataFrame, options: pd.DataFrame, picks: list[str]) -> None:
             ),
             hide_index=True,
         )
+
+
+def benchmark(curve: pd.DataFrame) -> float | None:
+    """YouTube's relative retention averaged over the reported points (0.5 = typical)."""
+    values = curve["relative_retention"].dropna()
+    return float(values.mean()) if not values.empty else None
+
+
+def youtube_benchmark(one: pd.DataFrame, dur: float) -> None:
+    rel = one.dropna(subset=["relative_retention"])
+    if rel.empty:
+        return
+    fig = go.Figure()
+    fig.add_scatter(
+        x=rel["t"],
+        y=rel["relative_retention"],
+        name="This video",
+        line=dict(color=SERIES[0], width=2),
+        fill="tozeroy",
+        fillcolor="rgba(37,125,224,0.08)",
+        customdata=[fmt_time(s) for s in rel["t"]],
+        hovertemplate="%{customdata}: %{y:.2f}<extra></extra>",
+    )
+    fig.add_hline(
+        y=0.5,
+        line_dash="dot",
+        line_color=NEUTRAL,
+        annotation_text="Typical for its length",
+        annotation_position="top left",
+    )
+    fig.update_yaxes(range=[0, 1], title="Against similar videos", tickvals=[0, 0.25, 0.5, 0.75, 1])
+    fig.update_xaxes(title="Time into video (seconds)", range=[0, dur])
+    fig.update_layout(title="Against videos of a similar length across YouTube", hovermode="x unified")
+    st.plotly_chart(style(fig, 300), width="stretch")
+    st.caption(
+        "YouTube's own benchmark at each point: above 0.5 the video keeps viewers better than most "
+        "videos of a similar length, below 0.5 worse. It covers all of YouTube, not just this channel."
+    )
 
 
 def hooks(ret: pd.DataFrame) -> None:

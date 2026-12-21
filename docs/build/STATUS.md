@@ -1,5 +1,18 @@
 # Status
 
+## Analytics: reach, engagement, ships and early pace · 21 December 2026
+
+Branch `codex/analytics-reach`, stacked on `codex/analytics-parity`; not deployed or merged. New
+Streamlit pages: **Reach** (click-through against the share still watching at 0:30, daily impressions
+and click-through, impressions after each upload, traffic sources by format and per video, long tail),
+**Engagement** (subscribers, likes, comments and shares per 1,000 views in the first 28 days) and
+**Ships** (Jack's ship videos against other creators' from the content research). Retention shows
+YouTube's relative-retention benchmark. Playback, Monetisation, Reach and Studio Home's Channel pulse
+mark uploads and streams. Studio Home has an **Early pace** card comparing uploads under 28 days old
+with comparable uploads at the same age. Ships needs the `research_videos` table, written by the
+unmerged `codex/content-research` collector; the server copy already has it. Checked locally against a
+copy of the VPS database.
+
 ## Analytics inside Studio · 21 December 2026
 
 Three stacked branches from main, none deployed or merged. `codex/analytics-foundation` moves the

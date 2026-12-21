@@ -294,14 +294,39 @@ function detail(v) {
   wireEditor(v);
 }
 // Analytics pages are the Streamlit app, shown inside Studio so the sidebar stays.
-const analyticsPages = ["formats", "peers", "retention", "timing", "playback", "search", "monetisation", "videos"];
+const analyticsPages = [
+  "formats",
+  "peers",
+  "retention",
+  "reach",
+  "engagement",
+  "timing",
+  "playback",
+  "search",
+  "ships",
+  "monetisation",
+  "videos",
+];
 function analytics() {
   const src = document.body.dataset.analytics + report + "?embed=true";
   return `<iframe class="analytics" title="Analytics" data-page="${report}" src="${esc(src)}"></iframe>`;
 }
+const PACE = { Ahead: "done", Behind: "late" };
+function pace(rows) {
+  const shown = (rows || []).filter((v) => v.status !== "Too few peers");
+  if (!shown.length) return "";
+  return `<div class="row"><h2>Early pace</h2><a href="#analytics/formats">Launch curves →</a></div>
+  <section class="list pace">${shown
+    .map(
+      (v) => `<div class="entry"><div class="copy"><h3>${esc(v.title)}</h3><p>${date(v.date)} · ${esc(v.format)} · ${fmt(v.hours)} h in ${v.days} days against a typical ${fmt(v.baseline)} h (${v.peers} comparable uploads)</p></div>
+  ${badge(v.status, PACE[v.status] || "")}<b>${v.ratio == null ? "–" : fmt(v.ratio) + "×"}</b></div>`,
+    )
+    .join("")}</section>`;
+}
 function home() {
   const ideas = items().filter((v) => active(v) && v.status === "Idea");
   return `<div class="hero">${projectFocus()}${data ? chart() : "<section>Channel data unavailable.</section>"}</div>
+ ${data ? pace(data.pace) : ""}
  <div class="pair"><div><div class="row"><h2>Idea board</h2><a href="#planner/ideas">All ideas (${ideas.length}) →</a></div><section class="list">${projectList(ideas.slice(0, 3))}</section></div>
  <div><div class="row"><h2>${data?.demo ? "Demo uploads" : "Recent uploads"}</h2><a href="#library">Library →</a></div><section class="list">${data ? videos(data.videos.slice(0, 3)) : "No analytics"}</section></div></div>`;
 }

@@ -7,7 +7,7 @@ import plotly.express as px
 import streamlit as st
 
 from analytics.playback import SUMMARY
-from dashboard.insights.common import SERIES, View, q, style, tables
+from dashboard.insights.common import SERIES, View, mark_releases, q, style, tables
 
 LOCATIONS = {
     "WATCH": "Watch page",
@@ -113,6 +113,7 @@ def channel(daily: pd.DataFrame, view: View) -> None:
     fig.update_traces(hovertemplate="%{fullData.name}: %{y:.0%}<extra></extra>")
     fig.update_yaxes(tickformat=".0%", range=[0, 1])
     fig.update_layout(hovermode="x unified")
+    mark_releases(fig, view.videos, dates[0], dates[1])
     st.plotly_chart(style(fig, 360), width="stretch")
     fig = px.bar(
         m,
@@ -126,8 +127,12 @@ def channel(daily: pd.DataFrame, view: View) -> None:
     )
     fig.update_traces(hovertemplate="%{fullData.name}: %{y:,.0f}<extra></extra>")
     fig.update_layout(hovermode="x unified")
+    mark_releases(fig, view.videos, dates[0], dates[1])
     st.plotly_chart(style(fig, 320), width="stretch")
-    st.caption("The first and last periods can be partial.")
+    st.caption(
+        "The first and last periods can be partial. Markers along the bottom are uploads and streams, "
+        "on the day they went out."
+    )
 
 
 def one_video(view: View) -> None:
