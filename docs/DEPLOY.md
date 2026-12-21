@@ -38,7 +38,7 @@ handle /analytics/* {
 
 Keep the same authentication, credential stripping and disabled caching as the Studio route,
 and don't send `X-Frame-Options: DENY` or `frame-ancestors 'none'` on `/analytics/*`, or the
-frame stays blank. Studio's own responses keep `frame-ancestors 'none'`. Then check that
+frame stays blank. Studio's own responses keep `frame-ancestors 'none'`. Where Caddy reaches Studio through a private socket, add a second socket and `systemd-socket-proxyd` pair forwarding to 127.0.0.1:8501 and proxy `/analytics/*` to it. Then check that
 `/analytics/` returns 401 signed out, the Analytics page loads signed in, and the browser
 console shows no websocket errors. For local testing, run Streamlit with
 `--server.baseUrlPath analytics` and start Studio with

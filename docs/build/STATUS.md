@@ -2,7 +2,7 @@
 
 ## Analytics: reach, engagement, ships and early pace · 21 December 2026
 
-Branch `codex/analytics-reach`, stacked on `codex/analytics-parity`; not deployed or merged. New
+Branch `codex/analytics-reach`, stacked on `codex/analytics-parity`; deployed to the VPS on 21 December with the `/analytics/` Caddy route, not merged. New
 Streamlit pages: **Reach** (click-through against the share still watching at 0:30, daily impressions
 and click-through, impressions after each upload, traffic sources by format and per video, long tail),
 **Engagement** (subscribers, likes, comments and shares per 1,000 views in the first 28 days) and
