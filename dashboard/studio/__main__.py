@@ -4,6 +4,7 @@ import argparse
 import json
 import logging
 import threading
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
@@ -14,6 +15,7 @@ from analytics.config import get_settings
 from analytics.db import connect
 from analytics.opportunities import analyse
 from dashboard.studio.formats import read_formats, save_format, studio_database
+from dashboard.studio.health import health
 from dashboard.studio.import_notion import load_snapshot
 from dashboard.studio.reports import reports
 from dashboard.studio.sync import Conflict, DuplicateIdea, Sync, create_idea, update
@@ -49,6 +51,18 @@ def snapshot(settings, demo):
     return data
 
 
+def status(settings, demo, sync):
+    db = studio_database(settings, demo)
+    try:
+        planner = load_snapshot(settings.data_dir)
+    except (OSError, ValueError):
+        planner = None
+    # Without the file, check an empty schema so every source reads as missing.
+    source = db if db.is_file() else ":memory:"
+    with connect(source, read_only=source != ":memory:", lock_timeout_s=4) as con:
+        return health(con, datetime.now(UTC), db, planner, sync.status())
+
+
 def handler(settings, demo, sync=None):
     sync = sync or Sync(settings.data_dir)
 
@@ -57,6 +71,8 @@ def handler(settings, demo, sync=None):
             return sync.status()
         if route == "/api/channel":
             return snapshot(settings, demo)
+        if route == "/api/health":
+            return status(settings, demo, sync)
         path = settings.data_dir / "studio-notion.json"
         return json.loads(path.read_text(encoding="utf8")) if path.exists() else None
 
@@ -132,7 +148,7 @@ def handler(settings, demo, sync=None):
                 if route in ASSETS:
                     asset, mime = ASSETS[route]
                     body = asset.read_bytes()
-                elif route in ("/api/channel", "/api/notion", "/api/sync"):
+                elif route in ("/api/channel", "/api/health", "/api/notion", "/api/sync"):
                     mime = "application/json"
                     body = json.dumps(get_json(route), default=str, allow_nan=False).encode()
                 else:

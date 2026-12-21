@@ -71,7 +71,7 @@ def test_server_serves_only_approved_routes(tmp_path, monkeypatch):
         thread.start()
         try:
             with_client = HTTPConnection(*server.server_address)
-            for path in ("/", "/api/notion", "/studio.js"):
+            for path in ("/", "/api/notion", "/api/health", "/studio.js"):
                 with_client.request("GET", path)
                 response = with_client.getresponse()
                 assert response.status == 200

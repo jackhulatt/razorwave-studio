@@ -222,6 +222,39 @@ td {
   background: #e1f5ed;
   color: var(--teal);
 }
+.badge.late {
+  background: #fff0e5;
+  color: #864512;
+}
+.badge.fail {
+  background: #fde8ea;
+  color: #a0202e;
+}
+footer a.health {
+  color: inherit;
+}
+footer a.health::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: #8fd6bd;
+}
+footer a.health.late::before {
+  background: var(--peach);
+}
+footer a.health.fail::before {
+  background: #f27d8a;
+}
+td.nowrap {
+  white-space: nowrap;
+}
+.note {
+  color: var(--muted);
+  font-size: 13px;
+}
 .tag {
   font-size: 11px;
 }

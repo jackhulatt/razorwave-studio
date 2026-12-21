@@ -1,5 +1,12 @@
 # Status
 
+## Studio health · 21 December 2026
+
+Branch `codex/studio-health` from main. Adds a read-only `/api/health` route and a Status page with a sidebar
+summary. Each source reads Current, Behind, Age unknown, Missing, Failed or Not set up, with thresholds in
+`dashboard/studio/health.py`. Checked against the 9 December local database. Not deployed. On the VPS,
+expect reach to read Age unknown until the next CTR import, because the stored rows predate `imported_at`.
+
 ## Studio website · 21 December 2026
 
 Windows migration and Studio review completed. The live VPS runs the scheduler,

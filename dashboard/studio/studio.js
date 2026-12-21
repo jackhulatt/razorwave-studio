@@ -1,5 +1,6 @@
 "use strict";
 let sync = {},
+  health,
   data,
   notion,
   days,
@@ -14,7 +15,56 @@ const routes = {
   Opportunities: "M12 2L15 9 22 12 15 15 12 22 9 15 2 12 9 9Z",
   Library: "M3 6H21V21H3ZM6 2H18M10 10L15 13 10 16Z",
   Handbook: "M12 6Q8 3 2 4V19Q8 18 12 21Q16 18 22 19V4Q16 3 12 6V21",
+  Status: "M2 12H6L9 4L15 20L18 12H22",
 };
+const states = {
+  failed: ["Failed", "fail"],
+  late: ["Behind", "late"],
+  unknown: ["Age unknown", "late"],
+  missing: ["Missing", "fail"],
+  ok: ["Current", "done"],
+  off: ["Not set up", ""],
+};
+const when = (iso) =>
+  !iso
+    ? "—"
+    : iso.length === 10
+      ? date(iso)
+      : new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+function healthSummary() {
+  if (!health) return "Checking sources…";
+  const attention = health.checks.filter((c) => !["ok", "off"].includes(c.state)).length;
+  return `<a href="#status" class="health ${states[health.overall][1]}">${attention ? attention + (attention === 1 ? " source needs" : " sources need") + " attention" : "All sources current"}</a>`;
+}
+function statusView() {
+  if (!health) return "<section>Source checks unavailable. Check the database and reload.</section>";
+  const groups = [...new Set(health.checks.map((c) => c.group))];
+  return (
+    groups
+      .map(
+        (g) =>
+          `<section class="report"><h2>${esc(g)}</h2><div class="tablebox"><table><thead><tr><th>Source</th><th>State</th><th>Latest</th><th>Notes</th></tr></thead><tbody>${health.checks
+            .filter((c) => c.group === g)
+            .map(
+              (c) =>
+                `<tr><td>${esc(c.name)}</td><td>${badge(states[c.state][0], states[c.state][1])}</td><td class="nowrap">${esc(when(c.latest))}</td><td>${esc(c.detail)}</td></tr>`,
+            )
+            .join("")}</tbody></table></div></section>`,
+      )
+      .join("") + `<p class="note">Checked ${esc(when(health.checked))}. YouTube usually reports a day within two to three days.</p>`
+  );
+}
+async function loadHealth() {
+  try {
+    health = await read("health");
+  } catch {
+    health = null;
+  }
+  if (route() === "Status" && !$("dialog").open) render();
+  else $("#sources").innerHTML = sources();
+}
+const sources = () =>
+  "<b>Channel data</b>" + channel() + "<b>Editorial</b>" + stamp() + "<b>Sources</b>" + healthSummary();
 const route = () =>
   Object.keys(routes).find((k) => k.toLowerCase() === location.hash.slice(1).split("/")[0]) || "Home";
 const stamp = () => (notion ? "Notion snapshot · " + date(notion.asOf) : "No Notion snapshot");
@@ -308,9 +358,16 @@ function render() {
         `<a href="#${name.toLowerCase()}" ${page === name ? 'aria-current="page"' : ""}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>${name}</a>`,
     )
     .join("");
-  $("#sources").innerHTML = "<b>Channel data</b>" + channel() + "<b>Editorial</b>" + stamp();
+  $("#sources").innerHTML = sources();
   const isDoc = ["Planner", "Handbook"].includes(page);
-  const sub = page === "Home" ? stamp() + " · " + channel() : isDoc ? stamp() : channel();
+  const sub =
+    page === "Home"
+      ? stamp() + " · " + channel()
+      : page === "Status"
+        ? "How current each data source is"
+        : isDoc
+          ? stamp()
+          : channel();
   const body =
     page === "Home"
       ? home()
@@ -318,7 +375,9 @@ function render() {
         ? plannerView()
         : page === "Handbook"
           ? handbook()
-          : !data
+          : page === "Status"
+            ? statusView()
+            : !data
             ? "<section>Analytics unavailable. Check the database and reload.</section>"
             : page === "Analytics"
               ? analytics()
@@ -478,6 +537,7 @@ function navigate() {
     ) || "Formats";
   topic = "All topics";
   render();
+  if (route() === "Status") loadHealth();
   window.scrollTo(0, 0);
 }
 async function read(name) {
@@ -493,6 +553,7 @@ function installChannel(fresh) {
 Promise.allSettled([read("channel"), read("notion"), read("sync")]).then(([c, n, state]) => {
   sync = state.value || {};
   setInterval(() => reloadNotion().catch(() => {}), 15000);
+  setInterval(loadHealth, 300000);
   data = c.value;
   notion = n.value;
   if (data) {
@@ -501,4 +562,5 @@ Promise.allSettled([read("channel"), read("notion"), read("sync")]).then(([c, n,
   }
   window.addEventListener("hashchange", navigate);
   navigate();
+  if (route() !== "Status") loadHealth();
 });
