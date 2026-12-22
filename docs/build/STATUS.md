@@ -20,8 +20,9 @@ in a temporary database and published one six-event session. Hosted Studio was
 healthy with zero production streams. No production fixtures or historical uploads.
 
 **Next action** · Jack to test a normal Windows broadcast before merging.
-Real YouTube discovery authenticated with no active stream. Verify the ID and
-samples while live. Twitch was tested with fixtures and still needs local credentials.
+YouTube discovery and Twitch authentication passed with no active streams.
+Twitch confirmed the configured account and Live's Get Streams call succeeded.
+Verify IDs and viewer samples on both platforms during a broadcast.
 Test a recording-only run, a break, reconnect and stop, then wait for the queue
 to clear and confirm one finished session. All OBS streams count, including tests.
 Disable Follow OBS before untracked streams. Earlier handovers below are historical.

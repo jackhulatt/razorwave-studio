@@ -111,7 +111,8 @@ verified reports. A passing test suite alone leaves Windows acceptance open.
 
 Deployed 22 December. Follow OBS, platform checks and sync are enabled on Jack's
 PC for the next normal launch. YouTube discovery authenticated with no active stream.
-Twitch was tested with fixtures. See [setup and acceptance](LIVE-ANALYTICS.md).
+Twitch authentication, channel lookup and Live's stream lookup passed while
+offline. See [setup and acceptance](LIVE-ANALYTICS.md).
 
 ## M2 · Live markers and creator journal
 
