@@ -85,6 +85,7 @@ async function loadHealth() {
     healthTimer = setTimeout(loadHealth, 20000);
   if (route() === "Status" && !$("dialog").open) render();
   else $("#sources").innerHTML = sources();
+  if ($("#priorities")) $("#priorities").innerHTML = priorities();
   if ($("#evidenceHealth")) $("#evidenceHealth").innerHTML = evidenceHealth();
 }
 function evidenceHealth() {
@@ -121,19 +122,6 @@ const production = () =>
 const badge = (text, cls = "") => `<span class="badge ${cls}">${esc(text)}</span>`;
 function picker(id, label, options, current) {
   return `<select id="${id}" aria-label="${label}">${options.map(([k, v]) => `<option value="${esc(k)}" ${k === current ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>`;
-}
-function projectFocus() {
-  const [first, next] = production();
-  if (!first)
-    return `<section class="focus"><span class="tag">Production</span><h2>${notion ? "No active projects" : "Connect your planner"}</h2><a href="#planner">Open planner →</a></section>`;
-  const wave = Array.from({ length: 41 }, (_, i) => {
-    const h = Math.round(3 + 20 * Math.abs(Math.sin(i * 0.4) * Math.cos(i * 0.17)));
-    return `<path d="M${i * 6} ${28 - h}v${h * 2}"/>`;
-  }).join("");
-  return `<section class="focus"><svg class="wave" viewBox="0 0 245 56" stroke="#ff9970" stroke-width="3" stroke-linecap="round" aria-hidden="true">${wave}</svg>
- <span class="tag">In production · ${esc(first.status)}</span><div><h2>${esc(first.title)}</h2><p>${esc(first.tags.join(" · "))}</p></div>
- <div>${anchor(first.url, "Open in Notion").replace("<a ", '<a class="primary" ')}</div>
- <div class="next">${next ? esc(next.status) + button(esc(next.title), "project", next.url, "title") : '<a href="#planner">See the planner →</a>'}</div></section>`;
 }
 function projectList(rows) {
   return rows.length
@@ -338,13 +326,6 @@ function pace(rows) {
     )
     .join("")}</section>`;
 }
-function home() {
-  const ideas = items().filter((v) => active(v) && v.status === "Idea");
-  return `<div class="hero">${projectFocus()}${data ? chart() : "<section>Channel data unavailable.</section>"}</div>
- ${data ? pace(data.pace) : ""}
- <div class="pair"><div><div class="row"><h2>Idea board</h2><a href="#planner/ideas">All ideas (${ideas.length}) →</a></div><section class="list">${projectList(ideas.slice(0, 3))}</section></div>
- <div><div class="row"><h2>${data?.demo ? "Demo uploads" : "Recent uploads"}</h2><a href="#library">Library →</a></div><section class="list">${data ? videos(data.videos.slice(0, 3)) : "No analytics"}</section></div></div>`;
-}
 let streamTimer;
 async function loadStreams() {
   clearTimeout(streamTimer);
@@ -429,7 +410,7 @@ function render() {
     return;
   }
   $("main").innerHTML =
-    `<div class="row"><div><h1>${page === "Home" ? "Channel overview" : page}</h1><p>${sub}</p></div>${page === "Home" && data ? controls(Object.keys(data.periods).map(Number), days, "days") : ""}</div>${body}`;
+    `<div class="row"><div><h1>${page === "Home" ? "Channel overview" : page}</h1><p>${sub}</p></div>${page === "Home" ? button("Customise", "customise") : ""}</div>${body}`;
   if (page === "Catalogue" && data) updateCatalogueActions();
   if (page === "Streams") loadStreams();
   if (page === "Journal") loadJournal($("#journal"), location.hash.split("/")[1]);
@@ -503,6 +484,8 @@ function editProject(v) {
 document.addEventListener("click", (e) => {
   const { action, id } = e.target.dataset;
   if (!action) return;
+  if (action === "customise") return customise();
+  if (action === "dismissHome") return dismissHome(id);
   if (action === "refreshYoutube") {
     e.target.disabled = true;
     post("refresh", {})
@@ -601,6 +584,7 @@ function navigate() {
   catalogueTab = catalogueTabs.find((x) => x.toLowerCase().replaceAll(" ", "-") === tab) || catalogueTabs[0];
   topic = "All topics";
   render();
+  if (route() === "Home") loadHome();
   if (route() === "Status") loadHealth();
   window.scrollTo(0, 0);
 }
@@ -611,17 +595,29 @@ async function read(name) {
 }
 function installChannel(fresh) {
   data = fresh;
+  if (!data.periods[days]) days = data.periods[28] ? 28 : Number(Object.keys(data.periods)[0]);
   const byId = new Map(data.reports.timing.map((row) => [row.video_id, row]));
   data.videos.forEach((v) => Object.assign(v, byId.get(v.id)));
 }
 Promise.allSettled([read("channel"), read("notion"), read("sync")]).then(([c, n, state]) => {
   sync = state.value || {};
   setInterval(() => reloadNotion().catch(() => {}), 15000);
-  setInterval(loadHealth, 300000);
+  setInterval(async () => {
+    await loadHealth();
+    if (route() !== "Home" || $("dialog").open) return;
+    const latest = health?.checks.find(c => c.name === "Channel totals")?.latest;
+    if (!data || (latest && latest > data.end)) {
+      const fresh = await read("channel").catch(() => null);
+      if (fresh && route() === "Home" && !$("dialog").open) {
+        installChannel(fresh);
+        render();
+      }
+    }
+    if (route() === "Home" && !$("#home details[open]")) loadHome();
+  }, 300000);
   data = c.value;
   notion = n.value;
   if (data) {
-    days = data.periods[28] ? 28 : Number(Object.keys(data.periods)[0]);
     installChannel(data);
   }
   window.addEventListener("hashchange", navigate);

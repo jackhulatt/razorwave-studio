@@ -1,6 +1,7 @@
 # Razorwave Studio roadmap
 
-Agreed 21 December 2026. **Current milestone · Studio M3**. M1 and M2 await the next live stream. Start with the
+Agreed 21 December 2026. **Current milestone · Studio M4**. M1 and M2 await the next live stream.
+M3 awaits scheduled research snapshots. Start with the
 [latest handover](build/STATUS.md) for the branch, deployment, checks and next task.
 These numbers belong to Studio and Live analytics. The original [Live build](build/README.md)
 uses its own numbering.
@@ -153,11 +154,13 @@ with Potato Quality, Hagostaeldmann, Trenlass, UrAvgWarGamer and Teamkrado.
 
 ## M4 · Studio Home
 
-- [ ] Show channel performance over 7, 28 and 90 days against equivalent periods,
+- [x] Show channel performance over 7, 28 and 90 days against equivalent periods,
   freshness, recent upload pace and the most important issues.
-- [ ] Link findings to reports, upcoming Notion projects, latest stream, content
+- [x] Link findings to reports, upcoming Notion projects, latest stream, content
   opportunities and experiment reviews. Add configurable sections and dismissal.
-  Show useful empty states until each source is available. Add optional M6 briefing.
+  Show useful empty states until each source is available. See [Home](STUDIO.md).
+- [ ] Jack to try the two-minute review on Windows before merge.
+- [ ] Add the optional Home briefing when M6 has validated evidence and cost controls.
 
 Exit test · identify channel health, recent performance, urgent actions, next content,
 last stream and open questions in a two-minute review.

@@ -1,0 +1,72 @@
+.homeRange {
+  margin: 20px 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.homeRange button:disabled { opacity: .55; cursor: default; }
+.homeTotals, .homeGrid {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 16px;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+}
+.homeTotals a {
+  display: block;
+  background: white;
+  padding: 16px 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.homeTotals a:hover { text-decoration: none; border-color: var(--accent); }
+.homeTotals span { color: var(--accent); font-weight: 650; }
+.homeTotals strong {
+  display: block;
+  color: var(--ink);
+  font: 750 clamp(24px,2.3vw,34px)/1.35 Montserrat,Arial;
+  letter-spacing: -.04em;
+  margin: 3px 0;
+}
+.homeGrid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.homeGrid > section { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.homeGrid > section:only-child { grid-column: 1/-1; }
+.homeGrid > section > .row:first-child, #home-uploads > .row { margin-bottom: 13px; }
+.homeGrid h3, #home-streams > a { display: block; margin-top: 12px; }
+.homeGrid .excerpt { white-space: pre-line; max-height: 7em; overflow: auto; }
+.homeGrid .homeFoot { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 14px; }
+.homeFoot details { margin: 0 0 8px; padding: 10px; border-radius: 10px; }
+#priorities {
+  display: flex;
+  flex-direction: column;
+  color: white;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.cadence { margin-top: auto; padding-top: 16px; }
+#priorities a { color: var(--peach); }
+#priorities p, #priorities small { color: #d4d3ec; }
+.priority {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid #504d70;
+  padding: 13px 0;
+}
+#priorities .priority a { color: white; }
+.priority small { display: block; font-weight: 400; margin-top: 3px; }
+.priority button { color: white; background: transparent; padding: 2px 9px; font-size: 17px; border-color: #64618b; }
+.priority button:hover { background: #504d70; }
+#homeSettings { display: grid; gap: 12px; margin-top: 18px; }
+#homeSettings input { accent-color: var(--accent); }
+@media (max-width: 740px) {
+  .homeGrid, .homeTotals { gap: 8px; }
+  .homeGrid { grid-template-columns: minmax(0,1fr); }
+  .homeTotals a { padding: 10px; font-size: 12px; overflow-wrap: anywhere; }
+  .homeTotals strong { font-size: clamp(15px,4vw,23px); }
+  .homeTotals b { display: block; }
+  #home .entry { flex-wrap: wrap; }
+}

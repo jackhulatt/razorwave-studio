@@ -1,5 +1,18 @@
 # Status
 
+## Studio M4 handover · 22 December 2026 Taipei
+
+`codex/studio-m4` builds on M3 at `4c76b83`. Home now compares equal periods,
+shows source and launch priorities, public release counts, projects, streams,
+research coverage, opportunities, hypotheses and experiments. See [Studio](../STUDIO.md).
+Customise and dismissal preferences stay in the browser. AI briefing awaits M6.
+
+**Review** · Jack approved a Studio-only deployment after tests. Keep Analytics
+and the scheduler running. Jack still needs to try the two-minute Home review
+and Research on Windows before merge. M1 and M2 await a real stream. Check M3
+after the 23 December 03:00 UTC publication and again after repeat observations.
+Next development milestone is M5. Preserve the untracked local tools and notes.
+
 ## Studio M3 handover · 22 December 2026 Taipei
 
 `codex/studio-m3` branches from M2 at `556aba2`. M1 and M2 still await Jack's

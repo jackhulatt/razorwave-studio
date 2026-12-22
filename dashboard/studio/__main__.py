@@ -22,6 +22,7 @@ from analytics.opportunities import analyse
 from analytics.research import save_creators
 from dashboard.studio.formats import StaleSuggestion, read_formats, save_format, studio_database, suggest
 from dashboard.studio.health import health
+from dashboard.studio.home import overview
 from dashboard.studio.import_notion import load_snapshot
 from dashboard.studio.journal import markers, read_entries, save_entry
 from dashboard.studio.reports import reports
@@ -39,6 +40,8 @@ ASSETS = {
     "/common.js": (BRIEF / "common.js", "text/javascript"),
     "/strategy.js": (HERE / "strategy.js", "text/javascript"),
     "/studio.js": (HERE / "studio.js", "text/javascript"),
+    "/home.js": (HERE / "home.js", "text/javascript"),
+    "/home.css": (HERE / "home.css", "text/css"),
     "/journal.js": (HERE / "journal.js", "text/javascript"),
     "/research.js": (HERE / "research.js", "text/javascript"),
     **{f"/{f}.ttf": (FONTS / f"{f}Variable.ttf", "font/ttf") for f in ("Inter", "Montserrat")},
@@ -122,6 +125,8 @@ def handler(settings, demo, sync=None):
     policy = content_policy(analytics)
 
     def get_json(route):
+        if route == "/api/home":
+            return overview(settings, demo)
         if route == "/api/research":
             return research(settings, demo)
         if route == "/api/journal":
@@ -239,7 +244,7 @@ def handler(settings, demo, sync=None):
                             b'data-analytics="/analytics/"',
                             f'data-analytics="{html.escape(analytics)}"'.encode(),
                         )
-                elif route in ("/api/channel", "/api/health", "/api/notion", "/api/sync",
+                elif route in ("/api/channel", "/api/health", "/api/notion", "/api/sync", "/api/home",
                                "/api/streams", "/api/journal", "/api/research") or re.fullmatch(
                                    "/api/markers/[a-f0-9]{32}", route):
                     mime = "application/json"

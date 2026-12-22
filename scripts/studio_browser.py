@@ -48,6 +48,27 @@ def check(url, reports):
         page = browser.new_page()
         page.set_default_timeout(20000)
         page.goto(url)
+        expect(page.locator("#home-streams")).to_contain_text("Fixture stream")
+        expect(page.locator(".homeTotals strong")).to_have_count(3)
+        for n in (7, 90, 28):
+            page.get_by_role("button", name=f"{n} days", exact=True).click()
+            expect(page.locator(".chart")).to_contain_text(f"previous {n} days")
+        expect(page.locator("#home-ideas")).to_contain_text("Choose creators")
+        page.locator(".priority button").first.click()
+        page.get_by_text("Customise", exact=True).click()
+        page.locator('#homeSettings [name="streams"]').uncheck()
+        page.get_by_text("Save layout").click()
+        page.reload()
+        expect(page.locator("#home-questions")).to_contain_text("No experiments logged")
+        expect(page.locator("#home-streams")).to_have_count(0)
+        page.get_by_text("Customise", exact=True).click()
+        page.locator('#homeSettings [name="streams"]').check()
+        page.locator('#homeSettings [name="restore"]').check()
+        page.get_by_text("Save layout").click()
+        expect(page.locator("#home-streams")).to_contain_text("Fixture stream")
+        page.set_viewport_size(dict(width=390, height=844))
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.set_viewport_size(dict(width=1280, height=800))
         page.route("**/api/streams", lambda route: route.fulfill(json=[]), times=1)
         page.locator('nav a[href="#streams"]').click()
         expect(page.locator("#streamResults")).to_contain_text("No broadcasts published yet")
@@ -164,7 +185,7 @@ def main():
         finally:
             process.terminate()
             process.wait(timeout=10)
-    print("Chrome passed Formats, Reach, Catalogue failure/retry/reset and Status")
+    print("Chrome passed Home, Streams, Journal, Research, Formats, Reach, Catalogue and Status")
 
 
 if __name__ == "__main__":
