@@ -24,6 +24,8 @@ def check(url, reports):
         page = browser.new_page()
         page.set_default_timeout(20000)
         page.goto(url)
+        page.locator('nav a[href="#streams"]').click()
+        expect(page.locator("#streamResults")).to_contain_text("No broadcasts published yet")
         page.locator('nav a[href="#analytics"]').click()
         frame = page.locator("iframe.analytics")
         expect(frame).to_have_attribute("src", reports + "?embed=true")

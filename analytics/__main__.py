@@ -26,9 +26,16 @@ from .config import get_settings
 
 def _wait(settings, until, last_run, poll=60.0) -> bool:
     """Sleep until the scheduled time. Return True early when Studio asks for a refresh."""
-    from . import refresh_request
+    from . import live_events, refresh_request
 
     while (now := datetime.now(UTC)) < until:
+        try:
+            live_events.drain(settings)
+        except Exception:
+            logging.getLogger("scheduler").exception("Live sync deferred")
+        now = datetime.now(UTC)
+        if now >= until:
+            return False
         try:
             if refresh_request.take(settings.data_dir, now, last_run):
                 return True

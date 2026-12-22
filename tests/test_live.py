@@ -49,7 +49,30 @@ def make_app(tmp_path, profile):
     yield make
     for a in apps:
         a.selector.stop()
+        a.broadcast.close()
         a.log.close()
+
+
+def test_broadcast_preview(make_app):
+    from chaos.chat import ChatMessage
+
+    app = make_app()
+    app.handle("broadcast/start", {"title": "Test"})
+    app.handle("battle_start", {})
+    app.session.attach_replay({"replay_file": "private-path"})
+    app.handle("mark", {"note": "private-note"})
+    app.chat_in(ChatMessage("youtube", "private-id", "private-name", "private-message"))
+    app.engine.emit("vote_cast", platform="youtube", user="private-name")
+    app.handle("battle_end", {})
+    app.session.attach_results("private-path", {"damage": 4321, "outcome": "win"})
+    app.handle("result", {"outcome": "win"})
+    app.handle("broadcast/end", {})
+    b = app.broadcast
+    assert b.preview and not b.enabled and not b.error
+    raw = "".join(row[0] for row in b.db.execute("SELECT event FROM journal"))
+    assert "private-" not in raw
+    for fragment in ("battle_start", "moment_marked", "chat", "vote_cast", "4321", "battle_result"):
+        assert fragment in raw
 
 
 # ---- content -----------------------------------------------------------------------------------

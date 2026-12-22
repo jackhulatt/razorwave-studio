@@ -1,6 +1,6 @@
 # Razorwave Studio roadmap
 
-Agreed 21 December 2026. **Current milestone · Studio M0**. Start with the
+Agreed 21 December 2026. **Current milestone · Studio M1**. M0 awaits the unattended cycle. Start with the
 [latest handover](build/STATUS.md) for the branch, deployment, checks and next task.
 These numbers belong to Studio and Live analytics. The original [Live build](build/README.md)
 uses its own numbering.
@@ -77,14 +77,16 @@ verified reports. A passing test suite alone leaves Windows acceptance open.
 
 ## M1 · Live analytics foundation
 
-- [ ] Give each broadcast a stable ID, UTC times, platform IDs, title, topic, preset
+- [x] Give each broadcast a stable ID, UTC times, platform IDs, title, topic, preset
   and linked games, modes and battles. Separate preview sessions from broadcasts.
-- [ ] Journal timestamped gameplay, replay results, votes, activities, aggregate
+- [x] Journal timestamped gameplay, replay results, votes, activities, aggregate
   chat, breaks, scenes and editorial events locally. Check platform support for
   audience sampling and distinguish missing samples from zero viewers.
 - [ ] Upload in the background through a dedicated authenticated endpoint. Validate
   versioned events, deduplicate retries, expose sync status and let the pipeline
-  own DuckDB writes. Import usable history with provenance.
+  own DuckDB writes.
+- [x] Support provenance-labelled historical games in local staging. No historical
+  uploads authorised. See [operator and recovery notes](LIVE-ANALYTICS.md).
 
 Exit test · disconnect mid-stream, restart Live, reconnect and verify one complete
 session in Studio with no duplicate events or disruption to gameplay.

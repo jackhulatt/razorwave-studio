@@ -26,12 +26,50 @@
   <a href="#live" data-tab="live">Live</a>
   <a href="#ships" data-tab="ships">Ships</a>
   <a href="#effects" data-tab="effects">Chaos effects</a>
+  <a href="#broadcast" data-tab="broadcast">Broadcast<span class="dot" id="trackingDot" hidden></span></a>
   <span class="gap"></span>
   <a href="#game" data-tab="game">New game</a>
   <a href="#history" data-tab="history">History</a>
   <a href="#settings" data-tab="settings">Settings</a>
 </nav>
 <main id="main">
+<section id="t-broadcast">
+  <div class="panel stack" style="max-width:780px;margin:20px auto">
+    <h2>Broadcast analytics</h2>
+    <strong id="trackingTitle">Waiting for Live…</strong>
+    <p class="soft" id="trackingState" role="status"></p>
+    <form id="trackingForm" class="stack">
+      <div class="row"><label for="broadcastTitle">Title</label>
+        <input class="grow" required maxlength="160" name="title" id="broadcastTitle" placeholder="Sunday stream"></div>
+      <div class="row">
+        <label>Topic <input name="topic" maxlength="160"></label>
+        <label>Preset <input name="preset" maxlength="160"></label>
+      </div>
+      <div class="row">
+        <label>YouTube video ID <input name="youtube" maxlength="64" pattern="[a-zA-Z0-9_\-]+"></label>
+        <label>Twitch stream ID <input name="twitch" maxlength="64" pattern="[a-zA-Z0-9_\-]+"></label>
+      </div>
+      <p class="soft">Only the title is required. Tracking spans games and resumes when Live reopens.
+        Chat is counted by platform. Names, messages and marker notes stay out of Studio.</p>
+      <button class="primary">Start tracking</button>
+    </form>
+    <div id="trackingActive" class="stack" hidden>
+      <div class="row">
+        <button id="trackingBreak">Start break</button>
+        <button id="trackingEnd" class="danger">Finish tracking</button>
+      </div>
+      <form id="sampleForm" class="row">
+        <select aria-label="Audience platform" name="platform">
+          <option value="youtube">YouTube</option><option value="twitch">Twitch</option>
+        </select>
+        <label>Concurrent viewers <input required type="number" min="0" step="1" name="viewers"></label>
+        <button>Record sample</button>
+      </form>
+      <p class="soft">Enter a count only when known. Finish tracking after the last result has arrived.</p>
+    </div>
+    <p>These controls only record analytics. Start and stop the stream in OBS.</p>
+  </div>
+</section>
 
 <!-- ============================== LIVE ============================== -->
 <section id="t-live">
@@ -309,7 +347,32 @@ showTab(location.hash.slice(1) || "live");
 // ---- top bar --------------------------------------------------------------------------------------
 $("kill").onclick = () => act("chaos", "kill", {}, "Chaos cleared");
 $("chaosGo").onclick = () => act("chaos", chaos && ["stopped", "killed"].includes(chaos.run_state) ? "start" : "pause");
+$("trackingForm").onsubmit = async ev => {
+  ev.preventDefault();
+  await liveCmd("broadcast/start", Object.fromEntries(new FormData(ev.target)), "Tracking started");
+  ev.target.reset();
+};
+$("trackingEnd").onclick = () => liveCmd("broadcast/end", {}, "Tracking finished");
+$("trackingBreak").onclick = () => liveCmd("broadcast/break");
+$("sampleForm").onsubmit = async ev => {
+  ev.preventDefault();
+  const sample = Object.fromEntries(new FormData(ev.target));
+  await liveCmd("broadcast/audience", {platform: sample.platform, viewers: Number(sample.viewers)}, "Sample saved");
+  ev.target.elements.viewers.value = "";
+};
+function drawTracking(b) {
+  if (!b) return;
+  $("trackingForm").hidden = !!b.title;
+  $("trackingActive").hidden = $("trackingDot").hidden = !b.title;
+  $("trackingTitle").textContent = b.title ? (b.paused ? "On break · " : "Tracking · ") + b.title : "Ready to track";
+  $("trackingBreak").textContent = b.paused ? "Finish break" : "Start break";
+  const target = b.preview ? "Preview only" : b.enabled ? "Studio sync on" : "Sync off · queued locally";
+  const delivery = !b.preview ? (b.pending ? b.pending + " events queued" : "Queue empty") : "";
+  const last = b.last_sent ? "Last receipt " + new Date(b.last_sent).toLocaleTimeString() : "";
+  $("trackingState").textContent = [target, delivery, last, b.error].filter(Boolean).join(" · ");
+}
 function drawTop() {
+  drawTracking(live.broadcast);
   $("mode").textContent = live.mode_name;
   const p = $("phase");
   p.textContent = { intermission: "Between battles", battle: "In battle", result: "Battle over", finished: "Game over" }[live.phase];

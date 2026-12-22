@@ -147,7 +147,7 @@ def health(con, now, db_path: Path, planner=None, sync=None, short_ids=()):
                 "Database Studio reads",
                 "late" if age > timedelta(hours=DAILY_HOURS) else "ok",
                 written,
-                "Published after each scheduled run." if "copy" in db_path.parts else db_path.name,
+                "Published after collection or Live imports." if "copy" in db_path.parts else db_path.name,
             )
         )
     except OSError:

@@ -12,6 +12,7 @@ const routes = {
   Home: "M3 10 12 3 21 10V21H15V14H9V21H3Z",
   Planner: "M3 4H21V20H3ZM9 4V20M15 4V20",
   Analytics: "M4 20V12M12 20V4M20 20V9",
+  Streams: "M3 6H15V18H3ZM15 10L21 7V17L15 14Z",
   Opportunities: "M12 2L15 9 22 12 15 15 12 22 9 15 2 12 9 9Z",
   Library: "M3 6H21V21H3ZM6 2H18M10 10L15 13 10 16Z",
   Catalogue: "M4 5H20M4 10H20M4 15H13M4 20H13M16 17L18 19 22 14",
@@ -342,6 +343,34 @@ function home() {
  <div class="pair"><div><div class="row"><h2>Idea board</h2><a href="#planner/ideas">All ideas (${ideas.length}) →</a></div><section class="list">${projectList(ideas.slice(0, 3))}</section></div>
  <div><div class="row"><h2>${data?.demo ? "Demo uploads" : "Recent uploads"}</h2><a href="#library">Library →</a></div><section class="list">${data ? videos(data.videos.slice(0, 3)) : "No analytics"}</section></div></div>`;
 }
+let streamTimer;
+async function loadStreams() {
+  clearTimeout(streamTimer);
+  const root = $("#streamResults");
+  if (!root) return;
+  try {
+    const rows = await read("streams");
+    if (!rows.length) {
+      root.textContent = "No broadcasts published yet. Open Broadcast in Razorwave Live to start tracking.";
+    } else {
+      root.innerHTML = `<div class="tablebox"><table><thead><tr><th>Broadcast</th><th>Started</th>
+        <th>State</th><th>Results</th><th>Chat</th><th>Votes</th><th>Markers</th>
+        <th>YouTube peak</th><th>Twitch peak</th><th>Last event</th></tr></thead><tbody>${rows.map(r => {
+          const m = r.metadata;
+          const label = r.gaps ? "Incomplete" : r.ended ? "Finished" : "Open";
+          const description = [m.source === "archive" ? "Imported game" : "", m.topic, m.preset, r.modes,
+            m.youtube && "YouTube " + m.youtube, m.twitch && "Twitch " + m.twitch].filter(Boolean).join(" · ");
+          return `<tr><td><b>${esc(m.title)}</b><br><small>${esc(description)}</small></td>
+            <td>${esc(when(r.started))}</td><td>${label}</td><td>${r.battles}</td><td>${r.messages ?? "—"}</td>
+            <td>${r.votes}</td><td>${r.markers}</td><td>${r.youtube_peak ?? "—"}</td>
+            <td>${r.twitch_peak ?? "—"}</td><td>${esc(when(r.updated))}</td></tr>`;
+        }).join("")}</tbody></table></div>`;
+    }
+  } catch {
+    root.textContent = "Could not read broadcast history. Retrying in one minute.";
+  }
+  if (root.isConnected) streamTimer = setTimeout(loadStreams, 60000);
+}
 function render() {
   const page = route();
   $("nav").innerHTML = Object.entries(routes)
@@ -353,7 +382,9 @@ function render() {
   $("#sources").innerHTML = sources();
   const isDoc = ["Planner", "Handbook"].includes(page);
   const sub =
-    page === "Home"
+    page === "Streams"
+      ? "Latest 100 tracked broadcasts and imported games"
+      : page === "Home"
       ? stamp() + " · " + channel()
       : page === "Status"
         ? "How current each data source is"
@@ -361,7 +392,10 @@ function render() {
           ? stamp()
           : channel();
   const body =
-    page === "Home"
+    page === "Streams"
+      ? `<section class="report"><p class="note">Published by Live · Updates every minute. Open means no finish event yet.
+        Peaks use recorded samples only. A dash means no measurement.</p><div id="streamResults">Loading broadcasts…</div></section>`
+      : page === "Home"
       ? home()
       : page === "Planner"
         ? plannerView()
@@ -390,6 +424,7 @@ function render() {
   $("main").innerHTML =
     `<div class="row"><div><h1>${page === "Home" ? "Channel overview" : page}</h1><p>${sub}</p></div>${page === "Home" && data ? controls(Object.keys(data.periods).map(Number), days, "days") : ""}</div>${body}`;
   if (page === "Catalogue" && data) updateCatalogueActions();
+  if (page === "Streams") loadStreams();
 }
 async function post(path, body) {
   return fetch("/api/" + path, {

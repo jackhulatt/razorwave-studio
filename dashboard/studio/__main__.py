@@ -23,6 +23,7 @@ from dashboard.studio.formats import StaleSuggestion, read_formats, save_format,
 from dashboard.studio.health import health
 from dashboard.studio.import_notion import load_snapshot
 from dashboard.studio.reports import reports
+from dashboard.studio.streams import recent
 from dashboard.studio.sync import Conflict, DuplicateIdea, Sync, create_idea, update
 
 HERE = Path(__file__).parent
@@ -116,6 +117,8 @@ def handler(settings, demo, sync=None):
     policy = content_policy(analytics)
 
     def get_json(route):
+        if route == "/api/streams":
+            return recent(settings, demo)
         if route == "/api/sync":
             return sync.status()
         if route == "/api/channel":
@@ -223,7 +226,7 @@ def handler(settings, demo, sync=None):
                             b'data-analytics="/analytics/"',
                             f'data-analytics="{html.escape(analytics)}"'.encode(),
                         )
-                elif route in ("/api/channel", "/api/health", "/api/notion", "/api/sync"):
+                elif route in ("/api/channel", "/api/health", "/api/notion", "/api/sync", "/api/streams"):
                     mime = "application/json"
                     body = json.dumps(get_json(route), default=str, allow_nan=False).encode()
                 else:

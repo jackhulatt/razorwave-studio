@@ -76,6 +76,7 @@ nav a { padding: 10px 12px; color: var(--soft); text-decoration: none; font-weig
 nav a:hover { color: var(--text); }
 nav a.on { color: var(--text); border-bottom-color: var(--text); }
 nav .gap { flex: 1; }
+nav .dot[hidden] { display: none; }
 nav .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--go); margin-left: 6px;
   vertical-align: 2px; }
 

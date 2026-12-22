@@ -1,5 +1,17 @@
 # Status
 
+## Studio M1 handover · 22 December 2026 Taipei
+
+On `codex/studio-m1` from accepted `main` at `62a0606`. Live now has explicit
+broadcast tracking, a durable queue and a separate preview journal. Studio reads
+Streams from the published copy. The scheduler imports SSH batches between runs.
+See [operator notes and the Windows test](../LIVE-ANALYTICS.md).
+Local tests cover lost receipts, restart, duplicate delivery, failed publication,
+privacy, zero versus missing viewers and offline archive staging. No historical
+upload. Deploy Studio and pipeline only after tests, then enable local delivery.
+Jack's Windows sign-off is required before merging. The M0 scheduled check below
+is still open. Verify individual run times because Live can also publish a copy.
+
 ## Studio M0 handover · 22 December 2026 Taipei
 
 **Windows acceptance** · Jack accepted the deployed `cc6994a` web build on

@@ -42,6 +42,7 @@ from chaos.server import PUSHED_EVENTS as CHAOS_PUSHED
 from chaos.triggers import RandomTimer, Wheel
 
 from . import layout
+from .broadcast import Broadcast, battle_info
 from .content import Content, ContentError, chaos_effect_info, load_content
 from .feed import Feed
 from .microphone import Microphone
@@ -412,12 +413,15 @@ class LiveApp:
         # content (refuses to start on a broken file: the message lists every problem)
         self._content_dirs = content_dirs
         self.content: Content = self._load_content()
+        self.broadcast = Broadcast(data_dir, preview=headless or dry_run)
+        self._last_scene = None
 
         # chaos
         self.engine = Engine(profile, clock=clock, rng=rng)
         self.engine.dry_run = dry_run or headless
         self.engine.add_listener(lambda e: self.log({"tool": "chaos", "mode": self.mode_id, **e}))
         self.engine.add_listener(lambda e: self.feed.publish("chaos", e))
+        self.engine.add_listener(self._broadcast_effect)
         self.hotkeys = live_hotkeys(profile)
         self.filt = InputFilter(self.hotkeys, self.on_hotkey)
         if regions is None:
@@ -500,10 +504,30 @@ class LiveApp:
         return session.mode_id if session is not None else "freeplay"
 
     # -- events ----------------------------------------------------------------------------------
+    def _broadcast_effect(self, event):
+        if event["type"] in ("effect_start", "effect_end", "vote_start", "vote_end",
+                             "vote_cast", "vote_cancelled"):
+            self.broadcast.capture(event["type"], effect=event.get("effect") or event.get("result"),
+                                   platform=event.get("platform"), voters=event.get("voters"),
+                                   decided_by=event.get("decided_by"))
+
     def _session_event(self, event: dict) -> None:
         self.log({"tool": "live", "mode": self.mode_id, **event})
         self.feed.publish("live", event)
         console_line(event)
+        if self.broadcast.active:
+            fields = {**event, "mode": self.mode_id}
+            n = event.get("n", event.get("battle"))
+            if n is not None:
+                fields["n"] = n
+                current = self.session.game.get("current")
+                battle = current if current and current["n"] == n else next(
+                    (b for b in reversed(self.session.battles) if b["n"] == n), None)
+                if battle:
+                    fields.update(battle_info(battle))
+                    if event["type"] == "replay_results":
+                        fields.update(battle.get("replay") or {})
+            self.broadcast.capture(event["type"], **fields)
 
     def _error(self, message: str) -> None:
         self._session_event({"type": "live_error", "error": message})
@@ -537,6 +561,7 @@ class LiveApp:
 
     # -- main loop -------------------------------------------------------------------------------
     def step(self) -> None:
+        self.broadcast.tick()
         self.feed.set_state("chaos", self.ctrl.step())
         while True:
             try:
@@ -567,7 +592,16 @@ class LiveApp:
 
     def handle(self, cmd: str, p: dict) -> dict:
         s = self.session
-        if cmd == "battle_start":
+        if cmd.startswith("broadcast/"):
+            action = cmd.split("/", 1)[1]
+            self.broadcast.command(action, p)
+            if action == "start":
+                self._last_scene = None
+                self.broadcast.capture("game_start", game=s.game["id"], mode=s.mode_id)
+                if s.game.get("current"):
+                    self.broadcast.capture("battle_info", game=s.game["id"], mode=s.mode_id,
+                                           **battle_info(s.game["current"]))
+        elif cmd == "battle_start":
             s.start_battle(None if self._ship_rule() == "pick" else self._locked_ship())
             self._obs_scene("battle_scene")
         elif cmd == "battle_end":
@@ -601,6 +635,7 @@ class LiveApp:
             s.set_between(p.get("value"))
         elif cmd == "mode_action":
             s.mode_action(str(p.get("action", "")), p.get("data") or {})
+            self.broadcast.capture("activity", game=s.game["id"], mode=s.mode_id, action=p.get("action"))
         elif cmd == "settings":
             self.settings = clean_settings(p, self.settings)
             if not self.store.save_settings(self.settings):
@@ -654,7 +689,10 @@ class LiveApp:
             if s.phase in ("intermission", "result"):
                 s.start_battle(ship)
                 self._obs_scene("battle_scene")
-            s.attach_replay(info, ship)
+            battle = s.attach_replay(info, ship)
+            if battle:
+                self.broadcast.capture("battle_info", game=s.game["id"], mode=s.mode_id,
+                                       **battle_info(battle))
         elif kind == "end":
             if s.phase == "battle":
                 s.attach_replay(info)
@@ -805,6 +843,12 @@ class LiveApp:
 
     def _obs_status(self, status: dict) -> None:
         """From the OBS thread: a failed switch becomes one dashboard notice (not one per battle)."""
+        if status.get("state") == "ok" and status.get("scene"):
+            for role in ("battle", "between"):
+                if role != self._last_scene and status["scene"] == self.settings["obs"][role + "_scene"]:
+                    self._last_scene = role
+                    self.broadcast.capture("scene", scene=role)
+                    break
         if status.get("state") == "error":
             text = f"OBS: {status.get('error')}"
             self.notices[:] = [n for n in self.notices if not n.startswith("OBS: ")] + [text]
@@ -851,6 +895,7 @@ class LiveApp:
     def state(self) -> dict:
         return {
             **self.session.snapshot(),
+            "broadcast": self.broadcast.state(),
             "settings": self.settings,
             "content": self.content.summary(),
             "modes": mode_list(self.content),
@@ -879,6 +924,7 @@ class LiveApp:
         text = (msg.text or "").strip()
         if not text:
             return
+        self.broadcast.message(msg.platform)
         self.chat_lines.append({"platform": msg.platform, "name": msg.name, "text": text[:300],
                                 "at": time.time()})
         self.feed.set_state("chat", {"lines": list(self.chat_lines)})
@@ -941,6 +987,7 @@ class LiveApp:
         if self.session.dirty:
             self.store.save(self.session.to_dict())
         self.engine.emit("session_end")
+        self.broadcast.close()
         self.log.close()
 
     def loop(self) -> None:
