@@ -3,6 +3,7 @@
 import queue
 import threading
 import time
+from collections import deque
 from datetime import UTC, datetime, timedelta
 
 from .obs import ObsConnection
@@ -28,6 +29,7 @@ class Monitor:
         self.status = "Off"
         self.scene = None
         self.next_report = 0
+        self.clocks = deque(maxlen=90)
 
     def _watch(self):
         connection = target = None
@@ -42,8 +44,16 @@ class Monitor:
                         target = address
                         connection = ObsConnection(*address, self.password)
                     output = connection.request("GetStreamStatus")
+                    at = datetime.now(UTC)
                     scene = None
                     if output.get("outputActive"):
+                        try:
+                            rec = connection.request("GetRecordStatus")
+                            if rec.get("outputActive") and not rec.get("outputPaused"):
+                                output["record_ms"] = rec.get("outputDuration")
+                        except Exception:
+                            pass
+                        output["observed"] = at
                         try:
                             scene = connection.request("GetCurrentProgramScene").get(
                                 "currentProgramSceneName"
@@ -162,6 +172,7 @@ class Monitor:
                 b.command("end", {})
         self.idle_since = None
         if not b.active:
+            self.clocks.clear()
             self.start(
                 {
                     "title": started.astimezone().strftime("Stream %d %b %Y %H:%M"),
@@ -171,6 +182,7 @@ class Monitor:
             )
             self.scene = None
             self.next_report = 0
+        self.clocks.append((output.get("observed", datetime.now(UTC)), duration, output.get("record_ms")))
         health = dict(
             duration_ms=duration,
             skipped=output.get("outputSkippedFrames"),

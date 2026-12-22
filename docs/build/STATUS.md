@@ -1,5 +1,19 @@
 # Status
 
+## Studio M2 handover · 22 December 2026 Taipei
+
+`codex/studio-m2` builds on `codex/studio-m1` at `6b99bbc`. M1 remains open for
+real OBS, YouTube and Twitch verification. Keep both branches off main until Jack
+accepts them on Windows. [Operator notes](../LIVE-ANALYTICS.md#private-markers-and-journal)
+cover private markers, optional shortcuts and Studio's Journal.
+
+The simulated 60-second backdate recovered the earlier battle, both offsets,
+the saved win and later replay damage. Chrome verified both viewer overlays,
+marker capture, saved observations, the stream link and a debrief after reload.
+Jack approved deploying Studio and the idle scheduler after tests. Structured
+markers use the existing sync flag. Free text is entered directly in Studio.
+Preserve the Studio state volume including `journal.sqlite`.
+
 ## Studio M1.1 and M1.2 · 22 December 2026 Taipei
 
 Continuing on `codex/studio-m1`. The Broadcast tab follows OBS and samples

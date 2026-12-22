@@ -53,6 +53,26 @@ def make_app(tmp_path, profile):
         a.log.close()
 
 
+def test_operator_marker_keys_never_publish_to_viewers(make_app):
+    app = make_app()
+    with pytest.raises(ValueError):
+        app.handle("settings", {"marker_keys":{"Highlight":"ctrl+shift+f1","Note":"ctrl+shift+f1"}})
+    app.handle("settings", {"marker_keys":{"Highlight":"ctrl+shift+f1"}, "marker_back":30})
+    assert "marker/Highlight" not in app.filt.hotkeys
+    app.handle("broadcast/start", {"title":"Test"})
+    app.step()
+    assert "marker/Highlight" in app.filt.hotkeys
+    app.on_hotkey("marker/Highlight")
+    app.on_hotkey("marker/Highlight")
+    app.step()
+    assert app.broadcast.summary.totals["markers"] == 1
+    assert app.session.game["marks"] == []
+    assert not any("Highlight" in str(e) for e in app.feed._events)
+    app.handle("broadcast/end", {})
+    app.step()
+    assert "marker/Highlight" not in app.filt.hotkeys
+
+
 def test_broadcast_preview(make_app):
     from chaos.chat import ChatMessage
 

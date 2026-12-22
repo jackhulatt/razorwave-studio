@@ -64,6 +64,41 @@ Open means no finish event has arrived. Incomplete means sequence numbers are mi
 Results counts saved battles, votes counts accepted vote events, and chat counts
 non-empty incoming messages. These counts do not measure unique people.
 
+## Private markers and Journal
+
+While tracking, use **Private markers** on the Live or Broadcast tab. Choose
+**Now**, **30s ago**, **60s ago** or **120s ago**. The selection persists until
+changed. Press any category once. No text is required. A time before the start
+is clamped to the start. The older Ctrl+Alt+F3 moment control still works.
+Its local note stays on Windows.
+
+Under **Broadcast → Marker shortcuts**, choose an optional Ctrl+Shift+F1 to F12
+combination per category and save. Shortcuts start disabled and only participate
+in Live's keyboard filter during tracking. Keep the existing kill switch unchanged.
+Shortcuts use the same backdating selection as the buttons.
+
+Open **Studio → Streams** and select a broadcast title, or pick a stream in
+**Journal**. After publication, reload Journal to see new markers and later results.
+Each marker shows the game context available at that time and any linked saved
+or replay results. Stream time uses the nearby OBS reading when available and
+elapsed time since tracking began otherwise. Recording offsets are estimates
+from [OBS recording status](https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md#getrecordstatus)
+while following an active stream. A dash means there was no recent usable recording
+sample, for example during a pause or across a Live restart. No file path is sent.
+
+Choose **Note on marker** or **Note on battle** to attach an observation. Use
+**Hypothesis** for a prediction. In **All observations**, choose a reference type
+and provide a name, stable ID or URL. Use the suggested references for existing
+channel videos, formats or Planner items where possible. **Debrief this stream**
+accepts any combination of successes, problems, next changes, clip ideas and
+enjoyment from 1 to 5. Each save adds a new entry. Use the filter to find entries.
+
+Live sends only structured markers through its existing queue. Free text is entered
+directly in the authenticated Studio journal and is visible to anyone with Studio
+access. It stays in `journal.sqlite` on the persistent Studio state volume, separate
+from Notion, Live, viewer overlays and the analytics copy. Preserve this file during
+server migrations. Demo entries use a separate database.
+
 ## Scope and recovery
 
 - Headless and dry-run sessions use a separate local preview journal and never sync.

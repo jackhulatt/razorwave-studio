@@ -34,6 +34,9 @@ input[type=checkbox] { accent-color: var(--go); }
 
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .stack > * + * { margin-top: 14px; }
+.markerBar { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.markerBar .row { gap: 6px; margin-top: 6px; }
+.markerBar button:first-child { background: var(--go); color: white; border-color: var(--go); }
 #t-broadcast .platforms { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 #t-broadcast .platforms > div { padding: 16px; background: var(--bg); border-radius: 8px; overflow-wrap: anywhere; }
 #t-broadcast small { color: var(--soft); }

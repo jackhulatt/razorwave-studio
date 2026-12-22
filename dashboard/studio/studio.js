@@ -13,6 +13,7 @@ const routes = {
   Planner: "M3 4H21V20H3ZM9 4V20M15 4V20",
   Analytics: "M4 20V12M12 20V4M20 20V9",
   Streams: "M3 6H15V18H3ZM15 10L21 7V17L15 14Z",
+  Journal: "M5 3H19V21H5ZM9 3V21M12 8H16M12 12H16",
   Opportunities: "M12 2L15 9 22 12 15 15 12 22 9 15 2 12 9 9Z",
   Library: "M3 6H21V21H3ZM6 2H18M10 10L15 13 10 16Z",
   Catalogue: "M4 5H20M4 10H20M4 15H13M4 20H13M16 17L18 19 22 14",
@@ -363,7 +364,7 @@ async function loadStreams() {
             health.duration_ms != null && Math.floor(health.duration_ms / 60000) + " min streamed",
             health.skipped != null && health.skipped + " skipped frames", m.topic, m.preset, r.modes,
             m.youtube && "YouTube " + m.youtube, m.twitch && "Twitch " + m.twitch].filter(Boolean).join(" · ");
-          return `<tr><td><b>${esc(m.title)}</b><br><small>${esc(description)}</small></td>
+          return `<tr><td><a href="#journal/${r.session_id}"><b>${esc(m.title)}</b></a><br><small>${esc(description)}</small></td>
             <td>${esc(when(r.started))}</td><td>${label}</td><td>${r.battles}</td><td>${r.messages ?? "—"}</td>
             <td>${r.votes}</td><td>${r.markers}</td><td>${r.youtube_peak ?? "—"}</td>
             <td>${r.twitch_peak ?? "—"}</td><td>${esc(when(r.updated))}</td></tr>`;
@@ -385,7 +386,7 @@ function render() {
   $("#sources").innerHTML = sources();
   const isDoc = ["Planner", "Handbook"].includes(page);
   const sub =
-    page === "Streams"
+    page === "Journal" ? "Private observations, markers and stream debriefs" : page === "Streams"
       ? "Latest 100 tracked broadcasts and imported games"
       : page === "Home"
       ? stamp() + " · " + channel()
@@ -395,7 +396,7 @@ function render() {
           ? stamp()
           : channel();
   const body =
-    page === "Streams"
+    page === "Journal" ? '<div id="journal">Opening journal…</div>' : page === "Streams"
       ? `<section class="report"><p class="note">Published by Live · Updates every minute. Open means no finish event yet.
         Peaks use recorded samples only. A dash means no measurement.</p><div id="streamResults">Loading broadcasts…</div></section>`
       : page === "Home"
@@ -428,6 +429,7 @@ function render() {
     `<div class="row"><div><h1>${page === "Home" ? "Channel overview" : page}</h1><p>${sub}</p></div>${page === "Home" && data ? controls(Object.keys(data.periods).map(Number), days, "days") : ""}</div>${body}`;
   if (page === "Catalogue" && data) updateCatalogueActions();
   if (page === "Streams") loadStreams();
+  if (page === "Journal") loadJournal($("#journal"), location.hash.split("/")[1]);
 }
 async function post(path, body) {
   return fetch("/api/" + path, {

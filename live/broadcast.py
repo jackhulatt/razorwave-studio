@@ -8,10 +8,10 @@ import subprocess
 import threading
 import time
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from analytics.live_events import FIELDS, MAX_BATCH, validate
+from analytics.live_events import BATTLE, FIELDS, MARKERS, MAX_BATCH, validate
 
 
 def send(raw):
@@ -82,7 +82,7 @@ class Summary:
             self.totals["chat"] += d["messages"]
         elif kind == "vote_cast":
             self.totals["votes"] += 1
-        elif kind == "moment_marked":
+        elif kind in ("moment_marked", "marker"):
             self.totals["markers"] += 1
         elif kind in ("battle_result", "result_edited"):
             self.results[d["game"], d["n"]] = d.get("outcome")
@@ -195,6 +195,49 @@ class Broadcast:
             "INSERT INTO journal(sid,seq,event) VALUES (?,?,?)",
             (event["session"], event["seq"], json.dumps(event, ensure_ascii=False)),
         )
+
+    def marker(self, category, back, clocks=(), now=None):
+        """Reconstruct what was in play at the selected time, even across game changes."""
+        if category not in MARKERS or type(back) is not int or back not in (0, 30, 60, 120):
+            raise ValueError("Invalid marker")
+        with self.lock:
+            if not self.active or self.db is None:
+                raise ValueError("Start tracking first")
+            start = datetime.fromisoformat(self.active["utc"])
+            target = max(start, (now or datetime.now(UTC)) - timedelta(seconds=back))
+            context = {}
+            rows = self.db.execute(
+                """SELECT event FROM journal WHERE sid=? AND
+                json_extract(event,'$.kind') IN ('game_start','game_end','battle_start','battle_info',
+                    'battle_cancelled','battle_end','battle_result') ORDER BY seq DESC""",
+                [self.active["session"]],
+            )
+            for (raw,) in rows:
+                event = json.loads(raw)
+                if datetime.fromisoformat(event["utc"]) > target:
+                    continue
+                kind, d = event["kind"], event["data"]
+                if kind == "game_end":
+                    context = {}
+                elif kind in ("battle_start", "battle_info"):
+                    context = {k: v for k, v in d.items() if k in BATTLE}
+                else:
+                    context = {"game": d["game"], "mode": d["mode"]}
+                break
+            fields = dict(
+                category=category,
+                back=back,
+                stream_ms=int((target - start).total_seconds() * 1000),
+                **context,
+            )
+            for at, duration, recording in reversed(clocks):
+                delta = (target - at).total_seconds()
+                if 0 <= delta <= 5:
+                    fields["stream_ms"] = duration + int(delta * 1000)
+                    if recording is not None:
+                        fields["record_ms"] = recording + int(delta * 1000)
+                    break
+            return self._append("marker", fields, target)
 
     def _append(self, kind, data, at=None):
         if self.db is None:

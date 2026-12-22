@@ -1,6 +1,6 @@
 # Razorwave Studio roadmap
 
-Agreed 21 December 2026. **Current milestone · Studio M1**. Start with the
+Agreed 21 December 2026. **Current milestone · Studio M2**. M1 awaits the next live stream. Start with the
 [latest handover](build/STATUS.md) for the branch, deployment, checks and next task.
 These numbers belong to Studio and Live analytics. The original [Live build](build/README.md)
 uses its own numbering.
@@ -92,7 +92,7 @@ verified reports. A passing test suite alone leaves Windows acceptance open.
 
 - [ ] Windows exit test · disconnect mid-stream, restart Live, reconnect and verify
   one complete session in Studio with no duplicate events or disruption to gameplay.
-  Automated recovery passed. Studio and pipeline run `658b070`. Await Jack's
+  Automated recovery passed on the M1 build `658b070`. Await Jack's
   normal Windows run with a tracked broadcast before merging.
 
 ### M1.1 · Follow OBS
@@ -116,16 +116,19 @@ offline. See [setup and acceptance](LIVE-ANALYTICS.md).
 
 ## M2 · Live markers and creator journal
 
-- [ ] Add operator-only buttons and optional configurable hotkeys for highlight,
+- [x] Add operator-only buttons and optional configurable hotkeys for highlight,
   funny moment, great battle, idea, community insight, technical issue and note.
   One click, no mandatory typing. Allow 30, 60 or 120 seconds backdating.
-- [ ] Link stream and recording offsets to the relevant battle, ship, tier, class,
+- [x] Link stream and recording offsets to the relevant battle, ship, tier, class,
   map and mode. Check markers never appear on viewer overlays.
-- [ ] Offer an optional debrief covering successes, problems, next changes, clips
+- [x] Offer an optional debrief covering successes, problems, next changes, clips
   and enjoyment. Attach free-text notes or hypotheses to content, streams, battles,
   formats, ships, thumbnails, experiments, competitor videos and Planner records.
 
-Exit test · retrieve a backdated marker and its original context alongside later results.
+- [x] Automated exit test retrieved a 60-second backdated marker with its original
+  battle, stream and recording offsets, saved result and later replay damage.
+- [ ] Windows acceptance alongside M1. Confirm a real marker against the recording,
+  use an optional shortcut and review the [Journal workflow](LIVE-ANALYTICS.md#private-markers-and-journal).
 
 ## M3 · Competitor and content research
 

@@ -1,5 +1,6 @@
 """Run with uv run --with playwright python -m scripts.studio_browser (installed Chrome)."""
 
+import json
 import os
 import socket
 import subprocess
@@ -14,11 +15,28 @@ from urllib.request import urlopen
 from playwright.sync_api import expect, sync_playwright
 
 from analytics.config import get_settings
+from analytics.db import connect
 from analytics.demo import build_demo
 from dashboard.studio.__main__ import handler
 
 
-def check(url, reports):
+def seed_marker(settings):
+    battle = dict(game="example", mode="freeplay", n=1, ship="Fixture ship")
+    with connect(settings.demo_db_path) as db:
+        db.execute("""CREATE TABLE live_events_v1 (
+            session_id VARCHAR, seq INTEGER, at_utc TIMESTAMPTZ, kind VARCHAR, payload VARCHAR)""")
+        for i, (kind, data) in enumerate([
+            ("start", dict(title="Fixture stream", source="live")),
+            ("battle_start", battle),
+            ("marker", dict(**battle, category="Great battle", stream_ms=60000, back=30, record_ms=12500)),
+            ("battle_result", dict(**battle, outcome="win")),
+            ("end", {}),
+        ], 1):
+            db.execute("INSERT INTO live_events_v1 VALUES (?,?,now(),?,?)",
+                       ["a"*32, i, kind, json.dumps(data)])
+
+
+def check(url, reports, settings):
     with sync_playwright() as engine:
         browser = engine.chromium.launch(channel="chrome", headless=True)
         page = browser.new_page()
@@ -26,6 +44,29 @@ def check(url, reports):
         page.goto(url)
         page.locator('nav a[href="#streams"]').click()
         expect(page.locator("#streamResults")).to_contain_text("No broadcasts published yet")
+        page.locator('nav a[href="#journal"]').click()
+        page.locator("#entry [name=target]").select_option("Ship")
+        page.locator("#entry [name=ref]").fill("Example")
+        page.locator("#entry textarea[name=Text]").fill("A private <test> observation")
+        page.locator("#entry button").click()
+        expect(page.locator("#entries")).to_contain_text("A private <test> observation")
+        page.reload()
+        expect(page.locator("#entries")).to_contain_text("A private <test> observation")
+        seed_marker(settings)
+        page.locator('nav a[href="#streams"]').click()
+        page.get_by_text("Fixture stream", exact=True).click()
+        expect(page.locator(".journalMarks")).to_contain_text("Recording 00:00:12")
+        expect(page.locator(".journalMarks")).to_contain_text("Saved win")
+        page.get_by_text("Note on marker", exact=True).click()
+        page.locator("#entry textarea[name=Text]").fill("Clip the opening")
+        page.locator("#entry button").click()
+        expect(page.locator("#entries")).to_contain_text("Clip the opening")
+        page.locator("#debrief").click()
+        page.locator("#entry [name=Enjoyment]").select_option("4")
+        page.locator("#entry button").click()
+        expect(page.locator("#entries")).to_contain_text("Enjoyment")
+        page.reload()
+        expect(page.locator("#entries article")).to_have_count(2)
         page.locator('nav a[href="#analytics"]').click()
         frame = page.locator("iframe.analytics")
         expect(frame).to_have_attribute("src", reports + "?embed=true")
@@ -97,7 +138,7 @@ def main():
                 worker = threading.Thread(target=server.serve_forever, daemon=True)
                 worker.start()
                 try:
-                    check(f"http://127.0.0.1:{server.server_port}/", reports)
+                    check(f"http://127.0.0.1:{server.server_port}/", reports, settings)
                 finally:
                     server.shutdown()
                     worker.join()

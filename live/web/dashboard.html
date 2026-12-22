@@ -49,6 +49,14 @@
       <label><input type="checkbox" id="autoSample"> Check platforms every minute</label>
     </div>
     <p id="followNote" class="soft"></p>
+    <div class="markerBar"></div>
+    <details><summary>Marker shortcuts</summary>
+      <form id="markerKeys" class="stack">
+        <p>Optional Ctrl + Shift shortcuts work while tracking. Buttons and shortcuts share the same time selection.</p>
+        <div class="row" id="markerBindings"></div>
+        <button>Save shortcuts</button>
+      </form>
+    </details>
     <details><summary>Automatic tracking settings</summary>
       <form class="row" id="autoConfig">
         <label>Break scene <input id="breakScene" maxlength="100" placeholder="Exact OBS scene name"></label>
@@ -106,6 +114,7 @@
           <button id="mark" title="Ctrl+Alt+F3">Mark a moment<span class="key">F3</span></button>
         </div>
         <div class="ship row" id="shipRow"></div>
+        <div class="markerBar"></div>
       </div>
 
       <div class="panel result" id="resultPanel" hidden>
@@ -385,8 +394,40 @@ $("sampleForm").onsubmit = async ev => {
   await liveCmd("broadcast/audience", {platform: sample.platform, viewers: Number(sample.viewers)}, "Sample saved");
   ev.target.elements.viewers.value = "";
 };
+const categories = ["Highlight", "Funny moment", "Great battle", "Idea", "Community insight", "Technical issue", "Note"];
+const markerBars = [...document.querySelectorAll(".markerBar")];
+for (const bar of markerBars) {
+  bar.innerHTML = '<div class="row"><b>Private markers</b><select aria-label="Mark time">' +
+    [0,30,60,120].map(n => '<option value="' + n + '">' + (n ? n + "s ago" : "Now") + '</option>').join("") +
+    '</select><small></small></div><div class="row">' + categories.map(c => '<button class="small">' + c + '</button>').join("") + '</div>';
+  bar.querySelector("select").onchange = async ev => {
+    await liveCmd("settings", {marker_back:Number(ev.target.value)}, "Marker time saved");
+  };
+  bar.querySelectorAll("button").forEach(btn => btn.onclick = async () => {
+    const r = await liveCmd("marker", {category:btn.textContent});
+    const seconds = Math.floor(r.offset/1000);
+    toast(btn.textContent + " saved at " + Math.floor(seconds/60) + ":" + String(seconds%60).padStart(2,"0"));
+  });
+}
+$("markerBindings").innerHTML = categories.map(c => '<label>' + c + ' <select name="' + c + '"><option value="">Off</option>' +
+  Array.from({length:12}, (_,i) => '<option value="ctrl+shift+f' + (i+1) + '">F' + (i+1) + '</option>').join("") + '</select></label>').join("");
+$("markerKeys").onsubmit = async ev => {
+  ev.preventDefault();
+  const marker_keys = Object.fromEntries([...new FormData(ev.target)].filter(([,v])=>v));
+  await liveCmd("settings", {marker_keys}, "Shortcuts saved");
+};
 function drawTracking(b) {
   if (!b) return;
+  if (!$("markerKeys").dataset.ready) {
+    for (const c of categories) $("markerKeys").elements.namedItem(c).value = live.settings.marker_keys[c] || "";
+    $("markerKeys").dataset.ready = "1";
+  }
+  for (const bar of markerBars) {
+    bar.hidden = !b.title;
+    bar.querySelector("small").textContent = b.totals.markers + " saved";
+    bar.querySelector("select").value = String(live.settings.marker_back);
+    bar.querySelectorAll("button").forEach(btn => btn.title = live.settings.marker_keys[btn.textContent] || "");
+  }
   const cfg = live.settings.obs, m = live.monitor, s = m.stream, t = b.totals;
   $("followObs").disabled = $("autoSample").disabled = b.preview;
   $("followObs").checked = !b.preview && cfg.follow;

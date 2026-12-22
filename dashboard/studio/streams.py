@@ -24,7 +24,7 @@ def recent(settings, demo):
               max(at_utc) FILTER (kind='end') AS ended, max(at_utc) AS updated,
               count(*) AS events, max(seq)-count(*) AS gaps,
               count(*) FILTER (kind='battle_result') AS battles,
-              count(*) FILTER (kind='moment_marked') AS markers,
+              count(*) FILTER (kind IN ('moment_marked','marker')) AS markers,
               count(*) FILTER (kind='vote_cast') AS votes,
               sum((payload->>'messages')::BIGINT) FILTER (kind='chat') AS messages,
               max((payload->>'viewers')::BIGINT) FILTER

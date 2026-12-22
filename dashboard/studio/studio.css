@@ -611,3 +611,36 @@ main.full iframe.analytics {
 .catalogue .suggested button {
   margin-top: 6px;
 }
+#journal .journalGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
+  gap: 24px;
+  align-items: start;
+  margin-top: 20px;
+}
+#journal form, #journal article {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px;
+  overflow-wrap: anywhere;
+  margin-bottom: 12px;
+}
+#journal form { position: sticky; top: 16px; }
+#journal form :is(input,textarea,select), #journal label {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 6px 0 14px;
+  font: inherit;
+}
+#journal textarea { padding: 10px; border-radius: 8px; border: 1px solid #cfcedb; resize: vertical; }
+#journal .offset { font-variant-numeric: tabular-nums; font-weight: 600; color: #4937a6; }
+#journal article p { white-space: pre-wrap; margin: 10px 0; }
+#journal small { color: #605e74; }
+#journal select, #journal input { max-width: 100%; }
+#journal .row { flex-wrap: wrap; gap: 10px; }
+@media (max-width: 950px) {
+  #journal .journalGrid { grid-template-columns: minmax(0,1fr); }
+  #journal form { position: static; grid-row: 1; }
+}

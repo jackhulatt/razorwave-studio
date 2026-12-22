@@ -39,7 +39,9 @@ def test_observer_only_reads_stream_and_scene(tmp_path, monkeypatch):
 
     def request(kind):
         if kind == "GetStreamStatus":
-            return LIVE
+            return dict(LIVE)
+        if kind == "GetRecordStatus":
+            return {"outputActive": True, "outputPaused": False, "outputDuration": 13000}
         m.stop.set()
         return {"currentProgramSceneName": "Battle"}
 
@@ -47,9 +49,11 @@ def test_observer_only_reads_stream_and_scene(tmp_path, monkeypatch):
     m._watch()
     assert [call.args[0] for call in connection.request.call_args_list] == [
         "GetStreamStatus",
+        "GetRecordStatus",
         "GetCurrentProgramScene",
     ]
-    assert m.inbox.get_nowait() == ("obs", m.address, LIVE, "Battle")
+    _, _, output, scene = m.inbox.get_nowait()
+    assert scene == "Battle" and output["record_ms"] == 13000
     connection.close.assert_called_once()
     b.close()
 

@@ -42,7 +42,7 @@ from chaos.server import PUSHED_EVENTS as CHAOS_PUSHED
 from chaos.triggers import RandomTimer, Wheel
 
 from . import layout
-from .broadcast import Broadcast, battle_info
+from .broadcast import MARKERS, Broadcast, battle_info
 from .content import Content, ContentError, chaos_effect_info, load_content
 from .feed import Feed
 from .microphone import Microphone
@@ -79,6 +79,8 @@ SELECTOR_PUSHED = {"ship_spin_start", "ship_spin_result", "ship_locked", "ship_c
 
 # Overlay settings (positions and looks), saved in data/live/settings.json.
 DEFAULT_SETTINGS = {
+    "marker_keys": {},
+    "marker_back": 0,
     "hud": "flat",                                # flat | synthwave (Jack chose flat, 9 Dec)
     "ticks": "stamp",                             # stamp | fill | cross (decided in preview)
     "sounds": True,
@@ -127,6 +129,16 @@ def clean_settings(raw: dict, base: dict) -> dict:
         raise ValueError("Settings must be an object")
     if unknown := set(raw) - set(DEFAULT_SETTINGS):
         raise ValueError(f"Unknown setting(s): {', '.join(sorted(unknown))}")
+    keys = raw.get("marker_keys", out.get("marker_keys", {}))
+    if not isinstance(keys, dict) or any(
+            k not in MARKERS or v not in [f"ctrl+shift+f{i}" for i in range(1, 13)]
+            for k, v in keys.items()):
+        raise ValueError("Invalid marker shortcut")
+    out["marker_keys"] = dict(keys)
+    back = raw.get("marker_back", out.get("marker_back", 0))
+    if type(back) is not int or back not in (0, 30, 60, 120):
+        raise ValueError("Invalid marker offset")
+    out["marker_back"] = back
     # settings from before the overlay was split into OBS sources: placed in OBS now (10 Dec)
     out.pop("widget", None)
     out.pop("layout", None)
@@ -261,11 +273,11 @@ def _clean_obs(raw, base: dict) -> dict:
     return out
 
 
-def live_hotkeys(profile: Profile) -> dict:
+def live_hotkeys(profile: Profile, markers=None) -> dict:
     """The chaos profile's hotkeys plus the live ones, refusing a combination used twice."""
     merged = dict(profile.hotkeys)
     used = {(frozenset(h.modifiers), h.key): name for name, h in merged.items()}
-    for name, combo in LIVE_HOTKEYS.items():
+    for name, combo in {**LIVE_HOTKEYS, **{"marker/"+k: v for k, v in (markers or {}).items()}}.items():
         hk = parse_hotkey(combo)
         clash = used.get((frozenset(hk.modifiers), hk.key))
         if clash:
@@ -451,9 +463,12 @@ class LiveApp:
         try:
             # saved settings are the base, not a change: keys an older version saved are dropped
             self.settings = clean_settings({}, {**DEFAULT_SETTINGS, **(settings or {})})
+            self.marker_hotkeys = live_hotkeys(profile, self.settings["marker_keys"])
         except ValueError as exc:
             self.notices.append(f"overlay settings ignored: {exc}")
             self.settings = clean_settings({}, DEFAULT_SETTINGS)
+            self.marker_hotkeys = self.hotkeys
+        self._last_marker_key = ("", -1.0)
 
         # selector
         self.selector = SelectorWorker(selector_factory, port,
@@ -562,7 +577,13 @@ class LiveApp:
 
     def on_hotkey(self, name: str) -> None:
         """Hook thread: must return quickly. kill has already cleared blocking in the filter."""
-        if name in LIVE_HOTKEYS:
+        if name.startswith("marker/"):
+            now = time.monotonic()
+            last, at = self._last_marker_key
+            self._last_marker_key = (name, now)
+            if last != name or now - at > 0.7:
+                self.calls.put(("marker", {"category": name[7:]}))
+        elif name in LIVE_HOTKEYS:
             self.calls.put((name, {}))
         else:
             self.ctrl.command(name)
@@ -600,6 +621,7 @@ class LiveApp:
             self.session.dirty = False
             if not self.store.save(self.session.to_dict()):
                 self._error(self.store.last_error or "couldn't save the game")
+        self.filt.hotkeys = self.marker_hotkeys if self.broadcast.active else self.hotkeys
         self.publish()
 
     def _auto_start(self, metadata, started):
@@ -616,6 +638,10 @@ class LiveApp:
 
     def handle(self, cmd: str, p: dict) -> dict:
         s = self.session
+        if cmd == "marker":
+            event = self.broadcast.marker(p.get("category"), self.settings["marker_back"],
+                                          self.monitor.clocks)
+            return {"offset": event["data"]["stream_ms"]}
         if cmd.startswith("broadcast/"):
             action = cmd.split("/", 1)[1]
             if (action == "end" and self.broadcast.active and self.settings["obs"]["follow"]
@@ -660,9 +686,11 @@ class LiveApp:
             s.mode_action(str(p.get("action", "")), p.get("data") or {})
             self.broadcast.capture("activity", game=s.game["id"], mode=s.mode_id, action=p.get("action"))
         elif cmd == "settings":
-            self.settings = clean_settings(p, self.settings)
-            if not self.store.save_settings(self.settings):
+            updated = clean_settings(p, self.settings)
+            hotkeys = live_hotkeys(self.profile, updated["marker_keys"])
+            if not self.store.save_settings(updated):
                 raise ValueError(self.store.last_error or "couldn't save settings")
+            self.settings, self.marker_hotkeys = updated, hotkeys
             self.obs.configure(self.settings["obs"]["host"], self.settings["obs"]["port"])
         elif cmd == "obs_scene":                    # dashboard "Switch now" buttons
             which = str(p.get("which", ""))

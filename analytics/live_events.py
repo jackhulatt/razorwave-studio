@@ -14,6 +14,15 @@ from pathlib import Path
 MAX_BATCH = 48
 MAX_BYTES = 256 * 1024
 GAME = {"game", "mode"}
+MARKERS = (
+    "Highlight",
+    "Funny moment",
+    "Great battle",
+    "Idea",
+    "Community insight",
+    "Technical issue",
+    "Note",
+)
 BATTLE = GAME | {"n", "ship", "map", "battle_type", "tier", "class_short"}
 RESULT = BATTLE | {"outcome", "survived"}
 STATS = {"damage", "kills", "spotting", "potential", "assists", "captures"}
@@ -34,6 +43,7 @@ FIELDS = {
     "result_edited": RESULT,
     "replay_results": RESULT | STATS,
     "moment_marked": GAME | {"n"},
+    "marker": BATTLE | {"category", "back", "stream_ms", "record_ms"},
     "effect_start": {"effect"},
     "effect_end": {"effect"},
     "vote_start": set(),
@@ -49,6 +59,7 @@ FIELDS = {
     "scene": {"scene"},
 }
 ENUMS = {
+    "category": set(MARKERS),
     "platform": {"youtube", "twitch"},
     "source": {"live", "obs", "archive"},
     "outcome": {"win", "loss", "draw"},
@@ -75,9 +86,15 @@ def validate(event):
     if not isinstance(kind, str) or kind not in FIELDS or not isinstance(data, dict):
         raise ValueError("Unknown event or payload")
     fields = FIELDS[kind]
-    if data.keys() - fields or ("game" in fields and not GAME <= data.keys()):
+    contextual = kind == "marker" and not (data.keys() & BATTLE)
+    if data.keys() - fields or ("game" in fields and not contextual and not GAME <= data.keys()):
         raise ValueError("Unknown event or payload")
-    if BATTLE <= fields and "n" not in data:
+    if kind == "marker":
+        if not {"category", "back", "stream_ms"} <= data.keys():
+            raise ValueError("Incomplete marker")
+        if (data.keys() & (BATTLE - GAME)) and "n" not in data:
+            raise ValueError("Missing battle number")
+    elif BATTLE <= fields and "n" not in data:
         raise ValueError("Missing battle number")
     if (
         kind in {"start", "chat", "audience", "scene", "vote_cast", "platform", "sample"}
@@ -87,7 +104,20 @@ def validate(event):
     if kind == "obs" and not {"duration_ms", "reconnecting"} <= data.keys():
         raise ValueError("Missing stream state")
     for key, value in data.items():
-        if key in STATS | {"messages", "viewers", "voters", "n", "tier", "duration_ms", "skipped", "frames"}:
+        if key == "back":
+            valid = type(value) is int and value in (0, 30, 60, 120)
+        elif key in STATS | {
+            "messages",
+            "viewers",
+            "voters",
+            "n",
+            "tier",
+            "duration_ms",
+            "skipped",
+            "frames",
+            "stream_ms",
+            "record_ms",
+        }:
             valid = type(value) is int and 0 <= value <= 10**12
         elif key == "congestion_pct":
             valid = type(value) is int and 0 <= value <= 100
