@@ -82,14 +82,16 @@ verified reports. A passing test suite alone leaves Windows acceptance open.
 - [x] Journal timestamped gameplay, replay results, votes, activities, aggregate
   chat, breaks, scenes and editorial events locally. Check platform support for
   audience sampling and distinguish missing samples from zero viewers.
-- [ ] Upload in the background through a dedicated authenticated endpoint. Validate
+- [x] Upload in the background through a dedicated authenticated endpoint. Validate
   versioned events, deduplicate retries, expose sync status and let the pipeline
   own DuckDB writes.
 - [x] Support provenance-labelled historical games in local staging. No historical
   uploads authorised. See [operator and recovery notes](LIVE-ANALYTICS.md).
 
-Exit test · disconnect mid-stream, restart Live, reconnect and verify one complete
-session in Studio with no duplicate events or disruption to gameplay.
+- [ ] Windows exit test · disconnect mid-stream, restart Live, reconnect and verify
+  one complete session in Studio with no duplicate events or disruption to gameplay.
+  Automated recovery passed. Studio and pipeline run `8c1e194`. Await Jack's
+  normal Windows run with a tracked broadcast before merging.
 
 ## M2 · Live markers and creator journal
 

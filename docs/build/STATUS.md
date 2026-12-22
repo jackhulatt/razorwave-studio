@@ -7,10 +7,31 @@ broadcast tracking, a durable queue and a separate preview journal. Studio reads
 Streams from the published copy. The scheduler imports SSH batches between runs.
 See [operator notes and the Windows test](../LIVE-ANALYTICS.md).
 Local tests cover lost receipts, restart, duplicate delivery, failed publication,
-privacy, zero versus missing viewers and offline archive staging. No historical
-upload. Deploy Studio and pipeline only after tests, then enable local delivery.
-Jack's Windows sign-off is required before merging. The M0 scheduled check below
-is still open. Verify individual run times because Live can also publish a copy.
+privacy, zero versus missing viewers and offline archive staging. No historical upload.
+
+**Deployment** · Studio and pipeline now run `8c1e194`. Analytics remains on
+`cc6994a`. Recreated the idle scheduler at 02:48 UTC and verified its next run
+at 03:00 UTC. The ignored `data/live/sync.enabled` flag is present on this PC.
+Normal Live picks it up at launch. No pending or historical queue was present.
+The VPS backup is `~/backup-20261222-cc6994a-before-8c1e194`. Image tags are
+`razorwave-studio:SERVICE-before-8c1e194` for studio, pipeline and dashboard.
+For rollback, follow [server operations](../DEPLOY.md#existing-studio-server),
+preserve pending batches, set aside the two added files `analytics/live_events.py`
+and `dashboard/studio/streams.py`, and restore each service's own image.
+
+**Evidence** · 372 pytest cases, Ruff, two Node tests and isolated Chrome checks
+passed. Chrome covered preview tracking, break, zero sample and finish, plus
+Streams navigation, Formats, Reach, Catalogue retries and Status. The Windows
+sender verified a matching SSH receipt against an isolated inbox. On the VPS,
+the receiver twice accepted the same synthetic batch in a temporary directory
+and published one complete two-event row. Production Streams was empty,
+Studio healthy with 73 videos and Notion available, Analytics healthy.
+
+**Next action** · Jack to run the Windows test linked above in normal Live.
+Check the queue reaches zero and one finished broadcast appears in hosted Streams
+before accepting and merging. Audience samples are manual. The M0 scheduled
+check below is still open. Verify individual run times because Live can also
+publish a copy. Record evidence on the current branch, preserving this handover.
 
 ## Studio M0 handover · 22 December 2026 Taipei
 
