@@ -169,6 +169,9 @@ last stream and open questions in a two-minute review.
 
 ## M5 · Automated insights
 
+- [x] Deploy Studio `9ffde12` and reproduce both initial findings from the
+  published comparison rows on 22 December. See [handover](build/STATUS.md).
+
 - [x] Start with tested rules for packaging, retention, launch pace, evergreen growth,
   search, formats, production return and subscriber conversion. See [Insights](STUDIO.md#insights).
 - [ ] Expand the initial 13 measures towards 25–30 useful observations including

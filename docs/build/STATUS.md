@@ -9,6 +9,20 @@ Preserve the Studio volume including private `insights.sqlite` when redeploying.
 Windows acceptance still pending. Test Inbox → Reproduce comparison → Experiment
 → Review → Restore. Check M3 publication after 23 December 03:00 UTC.
 
+**Deployment** · Studio healthy on `9ffde12` at 10:16 UTC. Pipeline stayed on
+`4c14df5`, Analytics on `cc6994a`. Rollback files in the VPS sibling directory
+`backup-20261222-797dfd7-before-9ffde12`, image tagged
+`razorwave-studio:studio-before-9ffde12`. Shared build tag now includes M5.
+The five tracked creators still await first publication. Studio recomputes
+from the published copy on entry or refresh and every five idle minutes.
+
+**Verification** · 411 Python tests, Ruff, five Node tests, JavaScript syntax
+and synthetic Chrome walkthrough passed. Confirmed both deployed findings
+from their underlying values through 19 December, each with seven comparable
+YouTube stream VODs and limited confidence. No production feedback written.
+These are channel uploads. Tracked Live sessions still await the next stream.
+Seasonality is flagged for manual review. No seasonal adjustment is applied.
+
 ## Studio M4 handover · 22 December 2026 Taipei
 
 `codex/studio-m4` builds on M3 at `4c76b83`. Home now compares equal periods,
