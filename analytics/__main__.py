@@ -57,7 +57,7 @@ def _refresh(settings, *, wargaming: bool) -> None:
     try:
         from .strategy import scheduled
 
-        scheduled(settings)
+        scheduled(settings, daily=wargaming)
     except (Exception, SystemExit):
         log.exception("Search refresh failed")
     if wargaming:  # one daily snapshot, so day-on-day comparisons stay even

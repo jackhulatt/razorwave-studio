@@ -97,7 +97,7 @@ def save(con, key, reference, rows):
         raise
 
 
-def collect(con, client, scope, first, last):
+def collect(con, client, scope, first, last, *, origin="analytics"):
     args = dict(start=first, end=last, metrics=["views", "estimatedMinutesWatched"], sort="-views")
     video = f"video=={scope}" if scope else ""
     totals = query(client, **args, dimensions=["insightTrafficSourceType"], filters=video or None)
@@ -117,7 +117,7 @@ def collect(con, client, scope, first, last):
         for term, v, m in detail.itertuples(index=False, name=None)
         if term and term.strip()
     ]
-    save(con, ("analytics", scope, first, last), "reports.query", rows)
+    save(con, (origin, scope, first, last), "reports.query", rows)
 
 
 def sunday(day):

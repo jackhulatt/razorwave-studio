@@ -1,5 +1,18 @@
 # Status
 
+## Studio M3 handover · 22 December 2026 Taipei
+
+`codex/studio-m3` branches from M2 at `556aba2`. M1 and M2 still await Jack's
+next stream. No merge until Windows review. Ported the reviewed collector,
+ranking and tests from `1585591` into current Studio navigation. Prior dashboard
+and separate worktrees remain intact. See [Research notes](../CONTENT-RESEARCH.md).
+
+Jack approved a tested Studio and scheduler deployment with daily capped collection.
+Five channel IDs verified against two public videos each. The existing VPS sample
+was dated 16 December with 1,497 ship/video matches over 45 ships. Preserve it on
+the first collection. Check publication, quota counters and each creator's status
+after the first scheduled cycle. Growth needs multiple observations.
+
 ## Studio M2 handover · 22 December 2026 Taipei
 
 `codex/studio-m2` builds on `codex/studio-m1` at `6b99bbc`. M1 remains open for

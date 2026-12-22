@@ -1,6 +1,6 @@
 # Razorwave Studio roadmap
 
-Agreed 21 December 2026. **Current milestone · Studio M2**. M1 awaits the next live stream. Start with the
+Agreed 21 December 2026. **Current milestone · Studio M3**. M1 and M2 await the next live stream. Start with the
 [latest handover](build/STATUS.md) for the branch, deployment, checks and next task.
 These numbers belong to Studio and Live analytics. The original [Live build](build/README.md)
 uses its own numbering.
@@ -134,15 +134,21 @@ The Windows and live platform checks below and in M1 remain open.
 
 ## M3 · Competitor and content research
 
+See [Research setup, evidence and limits](CONTENT-RESEARCH.md). The daily list starts
+with Potato Quality, Hagostaeldmann, Trenlass, UrAvgWarGamer and Teamkrado.
+
 - [ ] Integrate the reviewed collector and existing Ships report. Schedule public
   snapshots with quota, freshness and failure reporting. Manage tracked creators.
-- [ ] Compare similar-aged uploads to each creator's own baseline using public
+- [x] Compare similar-aged uploads to each creator's own baseline using public
   metrics. Track titles, subjects, dates, duration, cadence and growth.
-- [ ] Add Research views for creators, ships, trends, gaps, queries and saved leads.
+- [x] Add Research views for creators, ships, trends, gaps, queries and saved leads.
   Connect coverage age, game changes, available footage, viewer requests and
   channel searches. Label inferred demand and unavailable competitor metrics.
 
-Exit test · trace a recommended subject to dated evidence and explain uncertainty.
+- [x] Automated exit test traced a suggested subject to a dated sample, creator and
+  video evidence and the correct non-overlapping channel search window.
+- [ ] Verify publication after the first unattended run, then check growth after
+  multiple observations. Jack to review Research on Windows before merge.
 
 ## M4 · Studio Home
 

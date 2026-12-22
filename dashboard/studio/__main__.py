@@ -19,11 +19,13 @@ from analytics.classify import FORMAT_LABELS
 from analytics.config import get_settings
 from analytics.db import connect
 from analytics.opportunities import analyse
+from analytics.research import save_creators
 from dashboard.studio.formats import StaleSuggestion, read_formats, save_format, studio_database, suggest
 from dashboard.studio.health import health
 from dashboard.studio.import_notion import load_snapshot
 from dashboard.studio.journal import markers, read_entries, save_entry
 from dashboard.studio.reports import reports
+from dashboard.studio.research import research
 from dashboard.studio.streams import recent
 from dashboard.studio.sync import Conflict, DuplicateIdea, Sync, create_idea, update
 
@@ -38,6 +40,7 @@ ASSETS = {
     "/strategy.js": (HERE / "strategy.js", "text/javascript"),
     "/studio.js": (HERE / "studio.js", "text/javascript"),
     "/journal.js": (HERE / "journal.js", "text/javascript"),
+    "/research.js": (HERE / "research.js", "text/javascript"),
     **{f"/{f}.ttf": (FONTS / f"{f}Variable.ttf", "font/ttf") for f in ("Inter", "Montserrat")},
 }
 
@@ -119,6 +122,8 @@ def handler(settings, demo, sync=None):
     policy = content_policy(analytics)
 
     def get_json(route):
+        if route == "/api/research":
+            return research(settings, demo)
         if route == "/api/journal":
             return read_entries(settings, demo)
         if route.startswith("/api/markers/"):
@@ -174,11 +179,12 @@ def handler(settings, demo, sync=None):
             ):
                 return self.send_error(403)
             if self.path not in ("/api/project", "/api/sync", "/api/format", "/api/idea",
-                                 "/api/refresh", "/api/journal"):
+                                 "/api/refresh", "/api/journal", "/api/creators"):
                 return self.send_error(404)
             if self.path == "/api/refresh":
                 return self.request_refresh()
-            if self.path not in ("/api/format", "/api/journal") and not sync.status()["configured"]:
+            local = {"/api/format": save_format, "/api/journal": save_entry, "/api/creators": save_creators}
+            if self.path not in local and not sync.status()["configured"]:
                 return self.send_error(503)
             if self.path == "/api/sync":
                 sync.wake.set()
@@ -190,9 +196,8 @@ def handler(settings, demo, sync=None):
                 if not 0 < length <= (65536 if self.path == "/api/journal" else 16384):
                     return self.send_error(400)
                 edit = json.loads(self.rfile.read(length))
-                if self.path in ("/api/format", "/api/journal"):
-                    save = save_entry if self.path == "/api/journal" else save_format
-                    save(settings, demo, edit)
+                if self.path in local:
+                    local[self.path](settings, demo, edit)
                     self.send_response(204)
                     self.end_headers()
                     return
@@ -235,7 +240,7 @@ def handler(settings, demo, sync=None):
                             f'data-analytics="{html.escape(analytics)}"'.encode(),
                         )
                 elif route in ("/api/channel", "/api/health", "/api/notion", "/api/sync",
-                               "/api/streams", "/api/journal") or re.fullmatch(
+                               "/api/streams", "/api/journal", "/api/research") or re.fullmatch(
                                    "/api/markers/[a-f0-9]{32}", route):
                     mime = "application/json"
                     body = json.dumps(get_json(route), default=str, allow_nan=False).encode()

@@ -208,12 +208,16 @@ def weekly(con, folder, end):
     return path
 
 
-def scheduled(settings):
+def scheduled(settings, *, daily=True):
     today = datetime.now(UTC).date()
     with connect(settings.db_path) as con:
         tasks = {"search": lambda: search.refresh(con, build_clients(settings)[1], today)}
         if os.getenv("RW_BULK") == "1":
             tasks["bulk"] = lambda: bulk.sync(con, settings)
+        if daily and os.getenv("RW_RESEARCH") == "1":
+            from . import research
+
+            tasks["research"] = lambda: research.run(con, settings)
         for name, task in tasks.items():
             try:
                 detail = task() or ""

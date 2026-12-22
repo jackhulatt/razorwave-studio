@@ -7,6 +7,7 @@ services:
       RW_SCHEDULE_UTC_HOUR: "3"
       RW_REFRESH_DAYS: "14"
       RW_BULK: "1"
+      RW_RESEARCH: "1"
   dashboard:
     # Studio shows these pages in its Analytics frame. Caddy serves them at /analytics/ behind
     # the same login (docs/DEPLOY.md); the port stays on loopback.
@@ -31,6 +32,7 @@ services:
       RW_STUDIO_USE_COPY: "1"
       # The Status page may ask the scheduler for an early refresh (docs/DEPLOY.md).
       RW_REFRESH_REQUESTS: "1"
+      RW_RESEARCH: "1"
       OPENBLAS_NUM_THREADS: "1"
     volumes:
       - studio-state:/app/studio

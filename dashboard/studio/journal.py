@@ -23,6 +23,7 @@ TARGETS = (
     "Planner record",
 )
 DEBRIEF = ("Successes", "Problems", "Next changes", "Clips", "Enjoyment")
+LEAD = ("Evidence", "Game changes", "Footage", "Viewer requests", "Next step")
 
 
 def path_for(settings, demo):
@@ -40,13 +41,18 @@ def save_entry(settings, demo, entry):
         raise ValueError
     if not 1 <= len(entry["ref"].strip()) <= 512 or not entry["ref"].isprintable():
         raise ValueError
-    if entry["kind"] not in ("Note", "Hypothesis", "Debrief"):
+    if entry["kind"] not in ("Note", "Hypothesis", "Debrief", "Research lead"):
         raise ValueError
     debrief = entry["kind"] == "Debrief"
     if debrief and entry["target"] != "Stream":
         raise ValueError
     fields = entry["fields"]
-    if not isinstance(fields, dict) or not fields or fields.keys() - set(DEBRIEF if debrief else ("Text",)):
+    allowed = DEBRIEF if debrief else ("Text",)
+    if entry["kind"] == "Research lead":
+        if entry["target"] != "Ship" or not isinstance(fields,dict) or "Evidence" not in fields:
+            raise ValueError
+        allowed = LEAD
+    if not isinstance(fields, dict) or not fields or fields.keys() - set(allowed):
         raise ValueError
     if any(not isinstance(v, str) or not v.strip() or len(v) > 2000 for v in fields.values()):
         raise ValueError

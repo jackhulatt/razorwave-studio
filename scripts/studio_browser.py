@@ -17,12 +17,18 @@ from playwright.sync_api import expect, sync_playwright
 from analytics.config import get_settings
 from analytics.db import connect
 from analytics.demo import build_demo
+from analytics.research import SCHEMA
 from dashboard.studio.__main__ import handler
 
 
 def seed_marker(settings):
     battle = dict(game="example", mode="freeplay", n=1, ship="Fixture ship")
     with connect(settings.demo_db_path) as db:
+        db.execute(SCHEMA)
+        db.execute("INSERT INTO research_checks VALUES ('Ohio',current_date,5,current_date)")
+        db.execute("""INSERT INTO research_videos
+            SELECT 'Ohio', i::VARCHAR, 'Ohio fixture '||i, 'Creator '||i, current_date-10, 400+i,
+                   false,false FROM range(5) t(i)""")
         db.execute("""CREATE TABLE live_events_v1 (
             session_id VARCHAR, seq INTEGER, at_utc TIMESTAMPTZ, kind VARCHAR, payload VARCHAR)""")
         for i, (kind, data) in enumerate([
@@ -36,12 +42,13 @@ def seed_marker(settings):
                        ["a"*32, i, kind, json.dumps(data)])
 
 
-def check(url, reports, settings):
+def check(url, reports):
     with sync_playwright() as engine:
         browser = engine.chromium.launch(channel="chrome", headless=True)
         page = browser.new_page()
         page.set_default_timeout(20000)
         page.goto(url)
+        page.route("**/api/streams", lambda route: route.fulfill(json=[]), times=1)
         page.locator('nav a[href="#streams"]').click()
         expect(page.locator("#streamResults")).to_contain_text("No broadcasts published yet")
         page.locator('nav a[href="#journal"]').click()
@@ -52,7 +59,18 @@ def check(url, reports, settings):
         expect(page.locator("#entries")).to_contain_text("A private <test> observation")
         page.reload()
         expect(page.locator("#entries")).to_contain_text("A private <test> observation")
-        seed_marker(settings)
+        page.locator('nav a[href="#research"]').click()
+        page.locator("#research textarea").fill("@fixture")
+        page.get_by_text("Save creators", exact=True).click()
+        expect(page.locator("#researchPanel")).to_contain_text("Saved for the next scheduled run")
+        page.locator('a[href="#research/ships"]').click()
+        page.get_by_text("Ohio · Few guides", exact=False).click()
+        page.locator('#shipCards input[name="Footage"]').fill("Example replay")
+        page.get_by_text("Save lead", exact=True).click()
+        expect(page.locator("#shipCards")).to_contain_text("Saved in Research")
+        page.locator('a[href="#research/saved-leads"]').click()
+        expect(page.locator("#researchPanel")).to_contain_text("Example replay")
+        expect(page.locator("#researchPanel")).to_contain_text("402 median views")
         page.locator('nav a[href="#streams"]').click()
         page.get_by_text("Fixture stream", exact=True).click()
         expect(page.locator(".journalMarks")).to_contain_text("Recording 00:00:12")
@@ -112,6 +130,7 @@ def main():
         os.environ.pop("RW_STUDIO_USE_COPY", None)
         settings = get_settings()
         build_demo(settings)
+        seed_marker(settings)
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
@@ -138,7 +157,7 @@ def main():
                 worker = threading.Thread(target=server.serve_forever, daemon=True)
                 worker.start()
                 try:
-                    check(f"http://127.0.0.1:{server.server_port}/", reports, settings)
+                    check(f"http://127.0.0.1:{server.server_port}/", reports)
                 finally:
                     server.shutdown()
                     worker.join()

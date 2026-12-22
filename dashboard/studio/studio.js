@@ -14,6 +14,7 @@ const routes = {
   Analytics: "M4 20V12M12 20V4M20 20V9",
   Streams: "M3 6H15V18H3ZM15 10L21 7V17L15 14Z",
   Journal: "M5 3H19V21H5ZM9 3V21M12 8H16M12 12H16",
+  Research: "M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M15 15L22 22",
   Opportunities: "M12 2L15 9 22 12 15 15 12 22 9 15 2 12 9 9Z",
   Library: "M3 6H21V21H3ZM6 2H18M10 10L15 13 10 16Z",
   Catalogue: "M4 5H20M4 10H20M4 15H13M4 20H13M16 17L18 19 22 14",
@@ -386,6 +387,7 @@ function render() {
   $("#sources").innerHTML = sources();
   const isDoc = ["Planner", "Handbook"].includes(page);
   const sub =
+    page === "Research" ? "Creator comparisons and ship guide opportunities" :
     page === "Journal" ? "Private observations, markers and stream debriefs" : page === "Streams"
       ? "Latest 100 tracked broadcasts and imported games"
       : page === "Home"
@@ -396,6 +398,7 @@ function render() {
           ? stamp()
           : channel();
   const body =
+    page === "Research" ? '<div id="research">Reading published research…</div>' :
     page === "Journal" ? '<div id="journal">Opening journal…</div>' : page === "Streams"
       ? `<section class="report"><p class="note">Published by Live · Updates every minute. Open means no finish event yet.
         Peaks use recorded samples only. A dash means no measurement.</p><div id="streamResults">Loading broadcasts…</div></section>`
@@ -430,6 +433,7 @@ function render() {
   if (page === "Catalogue" && data) updateCatalogueActions();
   if (page === "Streams") loadStreams();
   if (page === "Journal") loadJournal($("#journal"), location.hash.split("/")[1]);
+  if (page === "Research") loadResearch($("#research"), location.hash.split("/")[1]);
 }
 async function post(path, body) {
   return fetch("/api/" + path, {
