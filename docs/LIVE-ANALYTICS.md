@@ -1,20 +1,62 @@
 # Live broadcasts in Studio
 
-In normal Windows Live, open **Broadcast**, enter a title and choose **Start tracking**.
-Topic, preset, YouTube video ID and Twitch stream ID are optional. Starting or
-finishing tracking leaves OBS alone. Use one broadcast across games. If Live
-restarts, the current broadcast and break state resume automatically.
+In normal Windows Live, open **Broadcast** and enable **Follow OBS streaming**
+and **Check platforms every minute**. Settings persist on this PC. Open Live
+before going live. Start and stop the stream in OBS as usual.
+
+**All OBS streams count, including tests.** Uncheck Follow OBS before a test,
+or run Live with `--dry-run` for an isolated preview. Turning off Follow OBS
+during tracking leaves the current session open for manual finish.
+
+The monitor reads [OBS stream status](https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md#getstreamstatus)
+and the program scene every two seconds over a separate WebSocket connection.
+It uses the OBS host, port and `OBS_WEBSOCKET_PASSWORD` already configured
+for Live. Scene switching can stay off. Recording alone does not start tracking.
+OBS duration estimates the start if Live joins late. Earlier gameplay cannot be
+reconstructed. The dashboard shows skipped frames and congestion as reported by OBS.
+
+Keep Live and OBS open until tracking finishes. Live waits for 30 seconds of
+confirmed inactivity for replay results. A reconnect or unreachable OBS cancels
+that countdown. If OBS stays unavailable, finish manually. One broadcast spans
+games and survives Live restarts. If a new stream started more than 30 seconds
+after the last saved OBS reading while Live was closed, Live closes the previous
+session on recovery. The finish timestamp then reflects recovery time.
+
+In **Automatic tracking settings**, optionally enter the exact OBS break scene
+and a preset label. Entering that scene starts a break and leaving it ends a
+scene-initiated break. Manual breaks remain under your control.
+
+**Manual tracking** accepts a title and optional topic, preset and platform IDs.
+Manually started sessions require manual finish. **Finish tracking** disables
+Follow OBS to prevent an immediate restart. Re-enable it before your next stream.
+
+## Audience and platform setup
 
 Use **Start break** and **Finish break** to mark the interval. Capture continues
 through breaks. Enter concurrent viewers only when known. Zero is a measurement.
 Studio shows the largest recorded sample per platform and a dash when none exists.
-Sampling is manual for M1. [YouTube's video resource](https://developers.google.com/youtube/data/docs/videos#liveStreamingDetails.concurrentViewers)
-can omit concurrent viewers when counts are hidden or a stream ends.
-[Twitch Get Streams](https://dev.twitch.tv/docs/api/reference/#get-streams)
-provides viewer_count while live. Automatic polling would require platform access
-and handling missing samples separately.
+Each platform checks independently during tracking. Lookups run in the background
+and retry every minute. If the platform is unavailable, use **Record sample**.
+Last samples show their time. Peaks include manual and automatic measurements.
 
-Wait for replay results, choose **Finish tracking**, then wait for **Queue empty**
+- YouTube uses the existing local OAuth token. If missing, run
+  `uv run python -m analytics auth` with the channel account. Live discovers
+  [active broadcasts](https://developers.google.com/youtube/data/reference/rest/v3/liveBroadcasts/list)
+  and uses [video details](https://developers.google.com/youtube/data/reference/rest/v3/videos#liveStreamingDetails.concurrentViewers)
+  for counts. A missing count stays unknown. With multiple active broadcasts,
+  start manually with the correct video ID. Only a matching live video is sampled.
+- For Twitch, register an application in the Twitch developer console. Add
+  `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` and `TWITCH_LOGIN` to the ignored
+  Windows `.env` and restart Live. Use the broadcaster's login without the @.
+  Live obtains an [app token](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#client-credentials-grant-flow)
+  in memory and calls [Get Streams](https://dev.twitch.tv/docs/api/reference/streams).
+  Missing credentials leave Twitch on manual entry.
+- Each platform stays pinned to its first match for the session. Automatic titles
+  prefer YouTube, then Twitch, then the local date and time. Manual titles win.
+  The YouTube description preview appears on hover locally. Only titles, IDs,
+  samples, scene roles and OBS telemetry are added to the Studio event stream.
+
+After tracking finishes, wait for **Queue empty**
 before closing Live if online. Unsent events retry on the next normal launch.
 The last receipt means the VPS saved a batch. The scheduler imports batches roughly
 once a minute between collections. **Studio → Streams** refreshes every minute.
@@ -25,8 +67,8 @@ non-empty incoming messages. These counts do not measure unique people.
 ## Scope and recovery
 
 - Headless and dry-run sessions use a separate local preview journal and never sync.
-  In normal Live, only explicitly tracked broadcasts enter the journal, including
-  the active game at start. Closing Live leaves tracking open until explicitly finished.
+  Normal Live journals manually started and OBS-detected broadcasts, including
+  the active game at start. Closing Live leaves tracking open for recovery.
 - Set the ignored file `data/live/sync.enabled` or launch with `RW_LIVE_SYNC=1`
   to enable uploads. Remove the file and unset the variable before launching
   to pause delivery. Tracked events continue to queue in `data/live/broadcasts.sqlite`.
@@ -61,8 +103,10 @@ No historical transfer is enabled.
 
 ## Windows acceptance
 
-Track one intended broadcast, save a battle and a marker, then disconnect
-the upload connection. Restart Live before finishing. Check the same title,
-record a known audience sample and reconnect. Finish once. Verify one finished
+Confirm recording alone stays idle. Start a real stream in OBS, check the platform
+IDs and audience samples against the platform dashboards, save a battle and a
+marker, then disconnect the upload connection. Restart Live before finishing.
+Check the same title, try the configured break scene and reconnect. Stop streaming
+in OBS, leave both apps open through the grace period and verify one finished
 row in Streams with the expected counts, no missing sequence numbers and no
 interruption to gameplay. Confirm preview activity stays off the hosted page.

@@ -47,6 +47,7 @@ from .content import Content, ContentError, chaos_effect_info, load_content
 from .feed import Feed
 from .microphone import Microphone
 from .modes import MODE_CLASSES
+from .monitor import Monitor
 from .obs import ObsSwitcher
 from .replays.header import BATTLE_TYPES, DEFAULT_TYPES
 from .replays.reader import ReadError, read_results
@@ -92,7 +93,8 @@ DEFAULT_SETTINGS = {
     # OBS scene switching (Jack, 9 Dec: bigger facecam between battles). Off until Jack picks the scenes.
     # The password is OBS_WEBSOCKET_PASSWORD in .env, never here.
     # Each overlay element is its own OBS browser source (live/layout.py), placed in OBS by Jack.
-    "obs": {"enabled": False, "host": "localhost", "port": 4455, "battle_scene": "", "between_scene": ""},
+    "obs": {"enabled": False, "host": "localhost", "port": 4455, "battle_scene": "", "between_scene": "",
+            "follow": False, "sample": False, "break_scene": "", "stream_preset": ""},
     # battles start and end by themselves from the WoWS replays folder (M1b; Q19, Q20). folder "" finds
     # it in the usual install places; types are header matchGroups (live/replays/header.py)
     "replays": {"enabled": True, "folder": "", "defs": "", "types": list(DEFAULT_TYPES)},
@@ -233,6 +235,11 @@ def _clean_obs(raw, base: dict) -> dict:
         raise ValueError("obs must be an object")
     if unknown := set(raw) - set(DEFAULT_SETTINGS["obs"]):
         raise ValueError(f"Unknown OBS setting(s): {', '.join(sorted(unknown))}")
+    for key in ("follow", "sample"):
+        if key in raw:
+            if type(raw[key]) is not bool:
+                raise ValueError("Expected an on/off setting")
+            out[key] = raw[key]
     if "enabled" in raw:
         out["enabled"] = bool(raw["enabled"])
     if "host" in raw:
@@ -248,7 +255,7 @@ def _clean_obs(raw, base: dict) -> dict:
         if not 1 <= port <= 65535:
             raise ValueError("OBS port must be between 1 and 65535")
         out["port"] = port
-    for key in ("battle_scene", "between_scene"):
+    for key in ("battle_scene", "between_scene", "break_scene", "stream_preset"):
         if key in raw:
             out[key] = str(raw[key] or "").strip()[:100]
     return out
@@ -454,6 +461,7 @@ class LiveApp:
 
         # OBS scenes (started by the run functions, like the selector)
         self.obs = obs or ObsSwitcher(os.environ.get("OBS_WEBSOCKET_PASSWORD", ""), self._obs_status)
+        self.monitor = Monitor(self.broadcast, self._auto_start, getattr(self.obs, "password", ""), clock)
         self.obs.configure(self.settings["obs"]["host"], self.settings["obs"]["port"])
         if self.settings["obs"]["enabled"]:          # new run, maybe new page code: refresh OBS's sources
             self.obs.refresh_pages(port, self.settings["obs"]["battle_scene"] if not headless else "")
@@ -562,6 +570,10 @@ class LiveApp:
     # -- main loop -------------------------------------------------------------------------------
     def step(self) -> None:
         self.broadcast.tick()
+        try:
+            self.monitor.tick(self.settings["obs"])
+        except (ValueError, TypeError, KeyError):
+            self.monitor.status = "Tracking error · check settings"
         self.feed.set_state("chaos", self.ctrl.step())
         while True:
             try:
@@ -590,17 +602,28 @@ class LiveApp:
                 self._error(self.store.last_error or "couldn't save the game")
         self.publish()
 
+    def _auto_start(self, metadata, started):
+        self.broadcast.command("start", metadata, automatic=True, started=started)
+        self._link_game()
+
+    def _link_game(self):
+        s = self.session
+        self._last_scene = None
+        self.broadcast.capture("game_start", game=s.game["id"], mode=s.mode_id)
+        if s.game.get("current"):
+            self.broadcast.capture("battle_info", game=s.game["id"], mode=s.mode_id,
+                                   **battle_info(s.game["current"]))
+
     def handle(self, cmd: str, p: dict) -> dict:
         s = self.session
         if cmd.startswith("broadcast/"):
             action = cmd.split("/", 1)[1]
+            if (action == "end" and self.broadcast.active and self.settings["obs"]["follow"]
+                    and not self.broadcast.preview):
+                self.handle("settings", {"obs": {"follow": False}})
             self.broadcast.command(action, p)
             if action == "start":
-                self._last_scene = None
-                self.broadcast.capture("game_start", game=s.game["id"], mode=s.mode_id)
-                if s.game.get("current"):
-                    self.broadcast.capture("battle_info", game=s.game["id"], mode=s.mode_id,
-                                           **battle_info(s.game["current"]))
+                self._link_game()
         elif cmd == "battle_start":
             s.start_battle(None if self._ship_rule() == "pick" else self._locked_ship())
             self._obs_scene("battle_scene")
@@ -843,7 +866,7 @@ class LiveApp:
 
     def _obs_status(self, status: dict) -> None:
         """From the OBS thread: a failed switch becomes one dashboard notice (not one per battle)."""
-        if status.get("state") == "ok" and status.get("scene"):
+        if not self.settings["obs"]["follow"] and status.get("state") == "ok" and status.get("scene"):
             for role in ("battle", "between"):
                 if role != self._last_scene and status["scene"] == self.settings["obs"][role + "_scene"]:
                     self._last_scene = role
@@ -896,6 +919,7 @@ class LiveApp:
         return {
             **self.session.snapshot(),
             "broadcast": self.broadcast.state(),
+            "monitor": self.monitor.state(),
             "settings": self.settings,
             "content": self.content.summary(),
             "modes": mode_list(self.content),
@@ -977,6 +1001,7 @@ class LiveApp:
         self._stop.set()
 
     def shutdown(self) -> None:
+        self.monitor.stop.set()
         self.filt.clear()
         self.microphone.shutdown()
         self.selector.stop()

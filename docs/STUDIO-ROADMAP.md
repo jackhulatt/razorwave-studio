@@ -25,6 +25,8 @@ uses its own numbering.
 | --- | --- | --- | --- |
 | M0 | P0 | Medium | Reproducible release and verified data |
 | M1 | P0 | Medium | Durable Live sessions and background sync |
+| M1.1 | P0 | Medium | Follow OBS streaming and recover interrupted sessions |
+| M1.2 | P0 | Medium | Identify broadcasts and sample YouTube and Twitch audiences |
 | M2 | P1 | Medium | One-click markers and creator observations |
 | M3 | P1 | Medium | Competitor and ship research |
 | M4 | P1 | Medium | Home for daily decisions |
@@ -92,6 +94,20 @@ verified reports. A passing test suite alone leaves Windows acceptance open.
   one complete session in Studio with no duplicate events or disruption to gameplay.
   Automated recovery passed. Studio and pipeline run `8c1e194`. Await Jack's
   normal Windows run with a tracked broadcast before merging.
+
+### M1.1 · Follow OBS
+
+- [x] Observe streaming independently of recording and scene switching. Start once,
+  recover after reconnect or Live restart, and allow late results before finishing.
+- [x] Show stream health, duration, running totals, break scene and manual fallback.
+- [ ] Verify a normal Windows broadcast, recording-only run and temporary disconnect.
+
+### M1.2 · Platform metadata and audiences
+
+- [x] Match active YouTube and Twitch streams, capture titles and IDs, sample viewers
+  independently, and retain manual entry when credentials or counts are unavailable.
+- [x] Show latest and peak samples per platform and publish metadata to Streams.
+- [ ] Validate each platform with a real broadcast. Keep missing counts distinct from zero.
 
 ## M2 · Live markers and creator journal
 

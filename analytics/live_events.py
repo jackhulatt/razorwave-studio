@@ -42,13 +42,17 @@ FIELDS = {
     "vote_cast": {"platform"},
     "chat": {"platform", "messages"},
     "audience": {"platform", "viewers"},
+    "platform": {"platform", "stream_id", "title"},
+    "sample": {"platform", "viewers"},
+    "obs": {"duration_ms", "skipped", "frames", "congestion_pct", "reconnecting"},
+    "scene_break": set(),
     "scene": {"scene"},
 }
 ENUMS = {
     "platform": {"youtube", "twitch"},
-    "source": {"live", "archive"},
+    "source": {"live", "obs", "archive"},
     "outcome": {"win", "loss", "draw"},
-    "scene": {"battle", "between"},
+    "scene": {"battle", "between", "break", "other"},
     "decided_by": {"chat", "random"},
 }
 
@@ -75,14 +79,21 @@ def validate(event):
         raise ValueError("Unknown event or payload")
     if BATTLE <= fields and "n" not in data:
         raise ValueError("Missing battle number")
-    if kind in {"start", "chat", "audience", "scene", "vote_cast"} and data.keys() != FIELDS[kind]:
+    if (
+        kind in {"start", "chat", "audience", "scene", "vote_cast", "platform", "sample"}
+        and data.keys() != fields
+    ):
         raise ValueError("Missing fields")
+    if kind == "obs" and not {"duration_ms", "reconnecting"} <= data.keys():
+        raise ValueError("Missing stream state")
     for key, value in data.items():
-        if key in STATS | {"messages", "viewers", "voters", "n", "tier"}:
+        if key in STATS | {"messages", "viewers", "voters", "n", "tier", "duration_ms", "skipped", "frames"}:
             valid = type(value) is int and 0 <= value <= 10**12
+        elif key == "congestion_pct":
+            valid = type(value) is int and 0 <= value <= 100
         elif key == "seconds":
             valid = type(value) in (int, float) and 0 <= value <= 10**7 and math.isfinite(value)
-        elif key == "survived":
+        elif key in {"survived", "reconnecting"}:
             valid = type(value) is bool
         else:
             valid = isinstance(value, str) and len(value) <= 160 and value.isprintable()
@@ -92,6 +103,8 @@ def validate(event):
                 valid = value in ENUMS[key]
             if valid and key in ("youtube", "twitch"):
                 valid = re.fullmatch(r"[\w-]{0,64}", value, re.ASCII)
+            if valid and key == "stream_id":
+                valid = re.fullmatch(r"[\w-]{1,64}", value, re.ASCII)
         if not valid:
             raise ValueError(f"Invalid {key}")
     return event

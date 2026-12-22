@@ -1,5 +1,14 @@
 # Status
 
+## Studio M1.1 and M1.2 · 22 December 2026 Taipei
+
+Continuing on `codex/studio-m1`. The Broadcast tab follows OBS and samples
+YouTube and Twitch independently. See [settings and Windows checks](../LIVE-ANALYTICS.md).
+Jack authorised deploying the tested Studio and pipeline builds and enabling
+automatic tracking on this PC. Enable only after the receiver supports the new
+events. Real YouTube discovery succeeded with no active broadcast. Twitch uses
+fixtures until local credentials are configured. Retain the M1 Windows gate.
+
 ## Studio M1 handover · 22 December 2026 Taipei
 
 On `codex/studio-m1` from accepted `main` at `62a0606`. Live now has explicit

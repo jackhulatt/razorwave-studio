@@ -35,9 +35,28 @@
 <main id="main">
 <section id="t-broadcast">
   <div class="panel stack" style="max-width:780px;margin:20px auto">
-    <h2>Broadcast analytics</h2>
-    <strong id="trackingTitle">Waiting for Live…</strong>
+    <div class="row"><h2>Broadcast analytics</h2><span class="pill" id="obsStream"></span></div>
+    <strong id="trackingTitle" style="font-size:20px;overflow-wrap:anywhere">Waiting for Live…</strong>
+    <div id="streamHealth" class="soft"></div>
+    <div id="streamTotals"></div>
+    <div class="platforms">
+      <div><h2>YouTube</h2><div id="youtubeStatus"></div><small id="youtubeInfo"></small></div>
+      <div><h2>Twitch</h2><div id="twitchStatus"></div><small id="twitchInfo"></small></div>
+    </div>
     <p class="soft" id="trackingState" role="status"></p>
+    <div class="row">
+      <label><input type="checkbox" id="followObs"> Follow OBS streaming</label>
+      <label><input type="checkbox" id="autoSample"> Check platforms every minute</label>
+    </div>
+    <p id="followNote" class="soft"></p>
+    <details><summary>Automatic tracking settings</summary>
+      <form class="row" id="autoConfig">
+        <label>Break scene <input id="breakScene" maxlength="100" placeholder="Exact OBS scene name"></label>
+        <label>Preset <input id="streamPreset" maxlength="100" placeholder="Optional label"></label>
+        <button>Save</button>
+      </form>
+    </details>
+    <details id="manualTracking"><summary>Manual tracking</summary>
     <form id="trackingForm" class="stack">
       <div class="row"><label for="broadcastTitle">Title</label>
         <input class="grow" required maxlength="160" name="title" id="broadcastTitle" placeholder="Sunday stream"></div>
@@ -51,8 +70,8 @@
       </div>
       <p class="soft">Only the title is required. Tracking spans games and resumes when Live reopens.
         Chat is counted by platform. Names, messages and marker notes stay out of Studio.</p>
-      <button class="primary">Start tracking</button>
-    </form>
+      <button class="primary">Start tracking manually</button>
+    </form></details>
     <div id="trackingActive" class="stack" hidden>
       <div class="row">
         <button id="trackingBreak">Start break</button>
@@ -67,7 +86,7 @@
       </form>
       <p class="soft">Enter a count only when known. Finish tracking after the last result has arrived.</p>
     </div>
-    <p>These controls only record analytics. Start and stop the stream in OBS.</p>
+    <p>Start and stop streaming in OBS. View published results in Studio → Streams.</p>
   </div>
 </section>
 
@@ -353,6 +372,12 @@ $("trackingForm").onsubmit = async ev => {
   ev.target.reset();
 };
 $("trackingEnd").onclick = () => liveCmd("broadcast/end", {}, "Tracking finished");
+$("followObs").onchange = ev => obsSet({follow: ev.target.checked}, "Tracking preference saved");
+$("autoSample").onchange = ev => obsSet({sample: ev.target.checked}, "Platform preference saved");
+$("autoConfig").onsubmit = async ev => {
+  ev.preventDefault();
+  await obsSet({break_scene: $("breakScene").value, stream_preset: $("streamPreset").value}, "Saved");
+};
 $("trackingBreak").onclick = () => liveCmd("broadcast/break");
 $("sampleForm").onsubmit = async ev => {
   ev.preventDefault();
@@ -362,9 +387,40 @@ $("sampleForm").onsubmit = async ev => {
 };
 function drawTracking(b) {
   if (!b) return;
-  $("trackingForm").hidden = !!b.title;
+  const cfg = live.settings.obs, m = live.monitor, s = m.stream, t = b.totals;
+  $("followObs").disabled = $("autoSample").disabled = b.preview;
+  $("followObs").checked = !b.preview && cfg.follow;
+  $("autoSample").checked = !b.preview && cfg.sample;
+  if (!$("autoConfig").dataset.ready) {
+    $("breakScene").value = cfg.break_scene;
+    $("streamPreset").value = cfg.stream_preset;
+    $("autoConfig").dataset.ready = "1";
+  }
+  $("obsStream").textContent = b.preview ? "Preview" : "OBS · " + m.status;
+  $("followNote").textContent = b.preview ? "Automatic tracking is disabled in previews." :
+    cfg.follow ? "All OBS streams are tracked, including tests. Manual finish turns off Follow OBS. Manually started sessions need a manual finish." :
+    b.title ? "Tracking continues until you finish manually." : "Start manually or enable Follow OBS before streaming.";
+  $("streamHealth").textContent = s.duration_ms == null ? "" :
+    [Math.floor(s.duration_ms / 60000) + " min streamed", (s.skipped ?? "—") + " skipped frames",
+      (s.congestion_pct ?? "—") + "% congestion"].join(" · ");
+  $("streamTotals").textContent = b.title || b.previous ?
+    t.battles + " battles · " + t.wins + " wins · " + t.chat + " chat messages · " + t.votes + " votes · " + t.markers + " markers" : "";
+  for (const name of ["youtube", "twitch"]) {
+    const c = b.channels[name] || {}, check = m.channels[name] || {};
+    const fresh = b.title && c.at && Date.now() - Date.parse(c.at) < 90000;
+    const status = b.title && cfg.sample && !b.preview ? check.status || "Checking…" : "";
+    $(name + "Status").textContent = [status, fresh ? c.viewers + " last sampled" : "", (c.peak ?? "—") + " peak"].filter(Boolean).join(" · ");
+    $(name + "Info").textContent = [c.title, c.stream_id, c.at && new Date(c.at).toLocaleTimeString()].filter(Boolean).join(" · ");
+    $(name + "Info").title = check.description || "";
+  }
+  $("manualTracking").hidden = !!b.title;
+  if (!$("manualTracking").dataset.ready) {
+    $("manualTracking").open = b.preview || !cfg.follow;
+    $("manualTracking").dataset.ready = "1";
+  }
   $("trackingActive").hidden = $("trackingDot").hidden = !b.title;
-  $("trackingTitle").textContent = b.title ? (b.paused ? "On break · " : "Tracking · ") + b.title : "Ready to track";
+  $("trackingTitle").textContent = b.title ? (b.paused ? "On break · " : "Tracking · ") + b.title :
+    b.previous ? "Finished · " + b.previous : "Ready to track";
   $("trackingBreak").textContent = b.paused ? "Finish break" : "Start break";
   const target = b.preview ? "Preview only" : b.enabled ? "Studio sync on" : "Sync off · queued locally";
   const delivery = !b.preview ? (b.pending ? b.pending + " events queued" : "Queue empty") : "";

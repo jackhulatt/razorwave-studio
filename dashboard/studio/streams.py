@@ -28,9 +28,14 @@ def recent(settings, demo):
               count(*) FILTER (kind='vote_cast') AS votes,
               sum((payload->>'messages')::BIGINT) FILTER (kind='chat') AS messages,
               max((payload->>'viewers')::BIGINT) FILTER
-                (kind='audience' AND payload->>'platform'='youtube') AS youtube_peak,
+                (kind IN ('sample','audience') AND payload->>'platform'='youtube') AS youtube_peak,
               max((payload->>'viewers')::BIGINT) FILTER
-                (kind='audience' AND payload->>'platform'='twitch') AS twitch_peak,
+                (kind IN ('sample','audience') AND payload->>'platform'='twitch') AS twitch_peak,
+              arg_max(payload, seq) FILTER
+                (kind='platform' AND payload->>'platform'='youtube') AS youtube_info,
+              arg_max(payload, seq) FILTER
+                (kind='platform' AND payload->>'platform'='twitch') AS twitch_info,
+              arg_max(payload, seq) FILTER (kind='obs') AS stream_health,
               string_agg(DISTINCT payload->>'mode', ', ') FILTER (kind='game_start') AS modes
             FROM live_events_v1 JOIN latest USING(session_id)
             GROUP BY session_id, started, metadata ORDER BY started DESC
@@ -38,5 +43,14 @@ def recent(settings, demo):
         fields = [c[0] for c in rows.description]
         result = [dict(zip(fields, row, strict=True)) for row in rows.fetchall()]
     for row in result:
-        row["metadata"] = json.loads(row["metadata"])
+        meta = row["metadata"] = json.loads(row["metadata"])
+        for platform in ("twitch", "youtube"):
+            raw = row.pop(platform + "_info")
+            if raw:
+                info = json.loads(raw)
+                meta[platform] = info["stream_id"]
+                meta[platform + "_title"] = info["title"]
+                if meta["source"] == "obs":
+                    meta["title"] = info["title"]
+        row["stream_health"] = json.loads(row["stream_health"] or "{}")
     return result

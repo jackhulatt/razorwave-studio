@@ -60,6 +60,48 @@ def battle_info(battle):
     }
 
 
+class Summary:
+    """A small running view, rebuilt from the journal on restart."""
+
+    def __init__(self):
+        self.channels = {}
+        self.results = {}
+        self.totals = dict(chat=0, votes=0, markers=0, battles=0, wins=0)
+        self.telemetry = {}
+        self.last_output = None
+        self.scene_break = False
+        self.title = ""
+        self.automatic = False
+
+    def apply(self, event):
+        kind, d = event["kind"], event["data"]
+        if kind == "start":
+            self.title = d["title"]
+            self.automatic = d["source"] == "obs"
+        elif kind == "chat":
+            self.totals["chat"] += d["messages"]
+        elif kind == "vote_cast":
+            self.totals["votes"] += 1
+        elif kind == "moment_marked":
+            self.totals["markers"] += 1
+        elif kind in ("battle_result", "result_edited"):
+            self.results[d["game"], d["n"]] = d.get("outcome")
+            self.totals.update(battles=len(self.results), wins=list(self.results.values()).count("win"))
+        elif kind in ("break_start", "break_end", "scene_break"):
+            self.scene_break = kind == "scene_break"
+        elif kind == "obs":
+            self.telemetry = d
+            self.last_output = datetime.fromisoformat(event["utc"])
+        elif kind in ("platform", "audience", "sample"):
+            channel = self.channels.setdefault(d["platform"], {})
+            if kind == "platform":
+                channel.update(title=d["title"], stream_id=d["stream_id"])
+            else:
+                channel.update(
+                    viewers=d["viewers"], peak=max(channel.get("peak", 0), d["viewers"]), at=event["utc"]
+                )
+
+
 class Broadcast:
     def __init__(self, folder: Path, preview=False, *, sender=send, enabled=None):
         self.preview = preview
@@ -73,6 +115,7 @@ class Broadcast:
         self.stop = threading.Event()
         self.wake = threading.Event()
         self.active = None
+        self.summary = Summary()
         self.paused = False
         self.pending = 0
         self.error = self.sync_error = ""
@@ -92,7 +135,7 @@ class Broadcast:
                 platform TEXT PRIMARY KEY, messages INTEGER NOT NULL)""")
             self.pending = db.execute("SELECT count(*) FROM journal WHERE delivered=0").fetchone()[0]
             row = db.execute("""SELECT event FROM journal WHERE json_extract(event,'$.kind')='start'
-                AND json_extract(event,'$.data.source')='live'
+                AND json_extract(event,'$.data.source') IN ('live','obs')
                 AND sid NOT IN (SELECT sid FROM journal WHERE json_extract(event,'$.kind')='end')
                 ORDER BY rowid DESC LIMIT 1""").fetchone()
             self.db = db
@@ -100,11 +143,15 @@ class Broadcast:
                 self.active = json.loads(row[0])
                 last = db.execute(
                     """SELECT json_extract(event,'$.kind') FROM journal WHERE sid=?
-                    AND json_extract(event,'$.kind') IN ('break_start','break_end')
+                    AND json_extract(event,'$.kind') IN ('break_start','break_end','scene_break')
                     ORDER BY seq DESC LIMIT 1""",
                     [self.active["session"]],
                 ).fetchone()
-                self.paused = bool(last and last[0] == "break_start")
+                self.paused = bool(last and last[0] != "break_end")
+                for (raw,) in db.execute(
+                    "SELECT event FROM journal WHERE sid=? ORDER BY seq", [self.active["session"]]
+                ):
+                    self.summary.apply(json.loads(raw))
                 self.flush_chat()
                 self.capture("resume")
             if self.enabled:
@@ -115,8 +162,22 @@ class Broadcast:
             self.db = None
 
     def state(self):
+        title = self.summary.title
+        if self.summary.automatic:
+            title = next(
+                (
+                    self.summary.channels.get(p, {}).get("title")
+                    for p in ("youtube", "twitch")
+                    if self.summary.channels.get(p, {}).get("title")
+                ),
+                title,
+            )
         return dict(
-            title=self.active["data"]["title"] if self.active else None,
+            title=title if self.active else None,
+            automatic=self.automatic,
+            totals=dict(self.summary.totals),
+            channels={p: dict(c) for p, c in self.summary.channels.items()},
+            previous=None if self.active else title,
             paused=self.paused,
             preview=self.preview,
             enabled=self.enabled,
@@ -125,30 +186,37 @@ class Broadcast:
             last_sent=self.last_sent,
         )
 
+    @property
+    def automatic(self):
+        return bool(self.active and self.active["data"]["source"] == "obs")
+
     def _insert(self, event):
         self.db.execute(
             "INSERT INTO journal(sid,seq,event) VALUES (?,?,?)",
             (event["session"], event["seq"], json.dumps(event, ensure_ascii=False)),
         )
 
-    def _append(self, kind, data):
+    def _append(self, kind, data, at=None):
         if self.db is None:
             raise ValueError("Broadcast journal unavailable")
         sid = self.active["session"] if self.active else uuid.uuid4().hex
         try:
             with self.db:
                 seq = self.db.execute("SELECT coalesce(max(seq),0)+1 FROM journal WHERE sid=?", [sid])
-                event = record(sid, seq.fetchone()[0], kind, data)
+                event = record(sid, seq.fetchone()[0], kind, data, at)
                 self._insert(event)
                 if kind == "chat":
                     self.db.execute("DELETE FROM counts WHERE platform=?", [data["platform"]])
             self.pending += 1
+            if kind == "start":
+                self.summary = Summary()
+            self.summary.apply(event)
             return event
         except sqlite3.Error as exc:
             self.error = "Could not save broadcast data"
             raise ValueError(self.error) from exc
 
-    def command(self, name, body):
+    def command(self, name, body, *, automatic=False, started=None):
         with self.lock:
             if name == "start":
                 if self.active:
@@ -156,8 +224,8 @@ class Broadcast:
                 meta = {k: str(body.get(k) or "").strip() for k in FIELDS["start"]}
                 if not meta["title"]:
                     raise ValueError("Enter a broadcast title")
-                meta["source"] = "live"
-                self.active = self._append("start", meta)
+                meta["source"] = "obs" if automatic else "live"
+                self.active = self._append("start", meta, started)
                 self.wake.set()
                 self.flush_at = time.monotonic() + 60
                 return
@@ -170,7 +238,9 @@ class Broadcast:
                 self.active = None
                 self.paused = False
             elif name == "break":
-                self._append("break_end" if self.paused else "break_start", {})
+                self._append(
+                    "break_end" if self.paused else "scene_break" if automatic else "break_start", {}
+                )
                 self.paused = not self.paused
             elif name == "audience":
                 self._append(name, {"platform": body.get("platform"), "viewers": body.get("viewers")})

@@ -358,7 +358,10 @@ async function loadStreams() {
         <th>YouTube peak</th><th>Twitch peak</th><th>Last event</th></tr></thead><tbody>${rows.map(r => {
           const m = r.metadata;
           const label = r.gaps ? "Incomplete" : r.ended ? "Finished" : "Open";
-          const description = [m.source === "archive" ? "Imported game" : "", m.topic, m.preset, r.modes,
+          const health = r.stream_health || {};
+          const description = [m.source === "archive" ? "Imported game" : m.source === "obs" ? "OBS" : "",
+            health.duration_ms != null && Math.floor(health.duration_ms / 60000) + " min streamed",
+            health.skipped != null && health.skipped + " skipped frames", m.topic, m.preset, r.modes,
             m.youtube && "YouTube " + m.youtube, m.twitch && "Twitch " + m.twitch].filter(Boolean).join(" · ");
           return `<tr><td><b>${esc(m.title)}</b><br><small>${esc(description)}</small></td>
             <td>${esc(when(r.started))}</td><td>${label}</td><td>${r.battles}</td><td>${r.messages ?? "—"}</td>
