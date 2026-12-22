@@ -4,10 +4,27 @@
 
 Continuing on `codex/studio-m1`. The Broadcast tab follows OBS and samples
 YouTube and Twitch independently. See [settings and Windows checks](../LIVE-ANALYTICS.md).
-Jack authorised deploying the tested Studio and pipeline builds and enabling
-automatic tracking on this PC. Enable only after the receiver supports the new
-events. Real YouTube discovery succeeded with no active broadcast. Twitch uses
-fixtures until local credentials are configured. Retain the M1 Windows gate.
+
+**Deployment** · Studio and pipeline run `658b070` from 05:05 UTC. Analytics
+remains on `cc6994a`. Scheduler next run confirmed for 23 December 03:00 UTC.
+The server backup is `~/backup-20261222-8c1e194-before-658b070`, with image
+tags `razorwave-studio:SERVICE-before-658b070`. If reverting, pause delivery
+and preserve the queue because the old receiver rejects new event types.
+Follow OBS and platform sampling are enabled in the ignored Windows settings.
+Sync remains enabled. Start a fresh normal Live process to pick up the changes.
+
+**Checks** · 378 pytest cases, Ruff, two Node tests and isolated Chrome tests
+passed. Simulated OBS and platform responses exercised automatic start, finish,
+zero and nonzero samples. The deployed receiver accepted a synthetic batch twice
+in a temporary database and published one six-event session. Hosted Studio was
+healthy with zero production streams. No production fixtures or historical uploads.
+
+**Next action** · Jack to test a normal Windows broadcast before merging.
+Real YouTube discovery authenticated with no active stream. Verify the ID and
+samples while live. Twitch was tested with fixtures and still needs local credentials.
+Test a recording-only run, a break, reconnect and stop, then wait for the queue
+to clear and confirm one finished session. All OBS streams count, including tests.
+Disable Follow OBS before untracked streams. Earlier handovers below are historical.
 
 ## Studio M1 handover · 22 December 2026 Taipei
 

@@ -92,7 +92,7 @@ verified reports. A passing test suite alone leaves Windows acceptance open.
 
 - [ ] Windows exit test · disconnect mid-stream, restart Live, reconnect and verify
   one complete session in Studio with no duplicate events or disruption to gameplay.
-  Automated recovery passed. Studio and pipeline run `8c1e194`. Await Jack's
+  Automated recovery passed. Studio and pipeline run `658b070`. Await Jack's
   normal Windows run with a tracked broadcast before merging.
 
 ### M1.1 · Follow OBS
@@ -108,6 +108,10 @@ verified reports. A passing test suite alone leaves Windows acceptance open.
   independently, and retain manual entry when credentials or counts are unavailable.
 - [x] Show latest and peak samples per platform and publish metadata to Streams.
 - [ ] Validate each platform with a real broadcast. Keep missing counts distinct from zero.
+
+Deployed 22 December. Follow OBS, platform checks and sync are enabled on Jack's
+PC for the next normal launch. YouTube discovery authenticated with no active stream.
+Twitch was tested with fixtures. See [setup and acceptance](LIVE-ANALYTICS.md).
 
 ## M2 · Live markers and creator journal
 
