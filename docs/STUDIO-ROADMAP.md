@@ -1,6 +1,6 @@
 # Razorwave Studio roadmap
 
-Agreed 21 December 2026. **Current milestone · Studio M4**. M1 and M2 await the next live stream.
+Agreed 21 December 2026. **Current milestone · Studio M5**. M1 and M2 await the next live stream.
 M3 awaits scheduled research snapshots. Start with the
 [latest handover](build/STATUS.md) for the branch, deployment, checks and next task.
 These numbers belong to Studio and Live analytics. The original [Live build](build/README.md)
@@ -169,14 +169,16 @@ last stream and open questions in a two-minute review.
 
 ## M5 · Automated insights
 
-- [ ] Start with tested rules for packaging, retention, launch pace, evergreen growth,
-  search, formats, production return and subscriber conversion. Expand towards
-  25–30 useful observations including competitors and streams as data permits.
-- [ ] Show evidence, comparison group, sample size, confidence, possible explanation,
+- [x] Start with tested rules for packaging, retention, launch pace, evergreen growth,
+  search, formats, production return and subscriber conversion. See [Insights](STUDIO.md#insights).
+- [ ] Expand the initial 13 measures towards 25–30 useful observations including
+  competitor and stream comparisons after repeated research and live samples.
+- [x] Show evidence, comparison group, sample size, confidence, possible explanation,
   suggested action and review date. Handle sparse data, seasonality and confounders.
   Suppress repeats and distinguish association from causation.
-- [ ] Support useful, already aware, misleading, investigate, experiment, Planner
+- [x] Support useful, already aware, misleading, investigate, experiment, Planner
   draft and dismiss feedback. Refresh after successful collection.
+- [ ] Jack to check findings and feedback on Windows. Recheck after first scheduled publication.
 
 Exit test · reproduce each finding from linked figures and suppress unsupported claims.
 

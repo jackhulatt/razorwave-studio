@@ -20,6 +20,7 @@ from analytics.config import get_settings
 from analytics.db import connect
 from analytics.opportunities import analyse
 from analytics.research import save_creators
+from dashboard.studio.feedback import decide, inbox
 from dashboard.studio.formats import StaleSuggestion, read_formats, save_format, studio_database, suggest
 from dashboard.studio.health import health
 from dashboard.studio.home import overview
@@ -41,6 +42,8 @@ ASSETS = {
     "/strategy.js": (HERE / "strategy.js", "text/javascript"),
     "/studio.js": (HERE / "studio.js", "text/javascript"),
     "/home.js": (HERE / "home.js", "text/javascript"),
+    "/insights.js": (HERE / "insights.js", "text/javascript"),
+    "/insights.css": (HERE / "insights.css", "text/css"),
     "/home.css": (HERE / "home.css", "text/css"),
     "/journal.js": (HERE / "journal.js", "text/javascript"),
     "/research.js": (HERE / "research.js", "text/javascript"),
@@ -125,6 +128,8 @@ def handler(settings, demo, sync=None):
     policy = content_policy(analytics)
 
     def get_json(route):
+        if route == "/api/insights":
+            return inbox(settings, demo)
         if route == "/api/home":
             return overview(settings, demo)
         if route == "/api/research":
@@ -184,11 +189,12 @@ def handler(settings, demo, sync=None):
             ):
                 return self.send_error(403)
             if self.path not in ("/api/project", "/api/sync", "/api/format", "/api/idea",
-                                 "/api/refresh", "/api/journal", "/api/creators"):
+                                 "/api/refresh", "/api/journal", "/api/creators", "/api/insights"):
                 return self.send_error(404)
             if self.path == "/api/refresh":
                 return self.request_refresh()
             local = {"/api/format": save_format, "/api/journal": save_entry, "/api/creators": save_creators}
+            local["/api/insights"] = decide
             if self.path not in local and not sync.status()["configured"]:
                 return self.send_error(503)
             if self.path == "/api/sync":
@@ -245,8 +251,8 @@ def handler(settings, demo, sync=None):
                             f'data-analytics="{html.escape(analytics)}"'.encode(),
                         )
                 elif route in ("/api/channel", "/api/health", "/api/notion", "/api/sync", "/api/home",
-                               "/api/streams", "/api/journal", "/api/research") or re.fullmatch(
-                                   "/api/markers/[a-f0-9]{32}", route):
+                               "/api/streams", "/api/journal", "/api/research", "/api/insights") or (
+                                   re.fullmatch("/api/markers/[a-f0-9]{32}", route)):
                     mime = "application/json"
                     body = json.dumps(get_json(route), default=str, allow_nan=False).encode()
                 else:

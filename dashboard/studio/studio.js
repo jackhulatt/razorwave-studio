@@ -10,6 +10,7 @@ let sync = {},
   topic = "All topics";
 const routes = {
   Home: "M3 10 12 3 21 10V21H15V14H9V21H3Z",
+  Insights: "M3 18L10 11L14 15L21 6M14 6H21V13",
   Planner: "M3 4H21V20H3ZM9 4V20M15 4V20",
   Analytics: "M4 20V12M12 20V4M20 20V9",
   Streams: "M3 6H15V18H3ZM15 10L21 7V17L15 14Z",
@@ -368,6 +369,7 @@ function render() {
   $("#sources").innerHTML = sources();
   const isDoc = ["Planner", "Handbook"].includes(page);
   const sub =
+    page === "Insights" ? "Review comparisons and turn observations into tests" :
     page === "Research" ? "Creator comparisons and ship guide opportunities" :
     page === "Journal" ? "Private observations, markers and stream debriefs" : page === "Streams"
       ? "Latest 100 tracked broadcasts and imported games"
@@ -379,6 +381,7 @@ function render() {
           ? stamp()
           : channel();
   const body =
+    page === "Insights" ? '<div id="insights">Checking published figures…</div>' :
     page === "Research" ? '<div id="research">Reading published research…</div>' :
     page === "Journal" ? '<div id="journal">Opening journal…</div>' : page === "Streams"
       ? `<section class="report"><p class="note">Published by Live · Updates every minute. Open means no finish event yet.
@@ -413,6 +416,7 @@ function render() {
     `<div class="row"><div><h1>${page === "Home" ? "Channel overview" : page}</h1><p>${sub}</p></div>${page === "Home" ? button("Customise", "customise") : ""}</div>${body}`;
   if (page === "Catalogue" && data) updateCatalogueActions();
   if (page === "Streams") loadStreams();
+  if (page === "Insights") loadInsights($("#insights"));
   if (page === "Journal") loadJournal($("#journal"), location.hash.split("/")[1]);
   if (page === "Research") loadResearch($("#research"), location.hash.split("/")[1]);
 }

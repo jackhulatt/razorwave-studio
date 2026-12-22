@@ -69,6 +69,27 @@ def check(url, reports):
         page.set_viewport_size(dict(width=390, height=844))
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.set_viewport_size(dict(width=1280, height=800))
+        page.locator('nav a[href="#insights"]').click()
+        first = page.locator(".finding").first
+        first.locator("summary").click()
+        expect(first.locator("li").first).to_be_visible()
+        key = first.get_attribute("data-key")
+        saved = page.locator(f'.finding[data-key="{key}"]')
+        first.get_by_text("Experiment", exact=True).click()
+        expect(page.locator("#insights")).to_contain_text("Saved · Experiment")
+        expect(saved).to_have_count(0)
+        page.locator('a[href="#insights/review"]').click()
+        expect(saved).to_contain_text("Experiment")
+        saved.get_by_text("Planner draft", exact=True).click()
+        expect(saved.locator("[data-draft]")).to_be_visible()
+        page.reload()
+        saved.get_by_text("Dismiss", exact=True).click()
+        expect(page.locator("#insights")).to_contain_text("Saved · Dismiss")
+        page.locator('a[href="#insights/history"]').click()
+        saved.get_by_text("Restore", exact=True).click()
+        expect(page.locator("#insights")).to_contain_text("Decision cleared")
+        page.locator('a[href="#insights/inbox"]').click()
+        expect(saved).to_be_visible()
         page.route("**/api/streams", lambda route: route.fulfill(json=[]), times=1)
         page.locator('nav a[href="#streams"]').click()
         expect(page.locator("#streamResults")).to_contain_text("No broadcasts published yet")
@@ -185,7 +206,7 @@ def main():
         finally:
             process.terminate()
             process.wait(timeout=10)
-    print("Chrome passed Home, Streams, Journal, Research, Formats, Reach, Catalogue and Status")
+    print("Chrome passed Home, Insights, Streams, Journal, Research, Formats, Reach, Catalogue and Status")
 
 
 if __name__ == "__main__":

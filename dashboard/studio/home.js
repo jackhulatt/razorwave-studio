@@ -79,7 +79,7 @@ function cadence() {
     (v.kind === "live") === live && from <= v.date && v.date <= until).length;
   const counts = live => count(series[days].day, data.end, live) +
     " vs " + count(series[0].day, series[days-1].day, live);
-  return `<div class="cadence"><a href="#library">Public releases · ${days} days →</a>
+  return `<div class="cadence"><a href="#insights">Review insights →</a> · <a href="#library">Public releases · ${days} days →</a>
     <p>Uploads ${counts(false)} · Streams ${counts(true)}</p></div>`;
 }
 function priorities() {

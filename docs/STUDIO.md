@@ -191,3 +191,41 @@ a pitch with **Add to Notion**, then choose **Save to Notion** to create a Video
 The title is checked against cached records and exact title matches in the live database.
 Demo mode still creates real records but leaves the optional notes blank by default. Follow-ups and Video health use the separate 1.5× and
 0.6× launch benchmarks. The demo combines real planner titles with synthetic analytics.
+
+## Insights
+
+Open **Insights** from the sidebar or Home. The inbox recalculates from the
+published copy on entry, on Refresh and every five minutes while idle. Open
+**Reproduce comparison** to check both sets of figures, dates and linked
+uploads. Multiple values use their median. Thresholds use unrounded numbers.
+Check Status for coverage. Updates, holidays, topic demand and traffic mix
+can all affect comparisons. No seasonal adjustment or causal model is applied.
+
+| Measure | Evidence required |
+| --- | --- |
+| Early pace | Days 3–27 against complete launches at the same age |
+| Launch hours and production return | Complete first 28 days, positive recorded work hours for return |
+| Packaging CTR | At least 1,000 impressions, imported within 35 days, publication dates within 60 days |
+| Retention and depth | Lifetime curve near 30 seconds or first-month average percentage viewed, 500 launch views |
+| Subscribers gained, likes, comments and shares | Per 1,000 first-month views, at least 500 views, complete counts, same side of the August 2026 counting change |
+| Format | At least three complete launches against five other uploads in different formats for that game and type |
+| Back catalogue | At least 90 days old, two complete 28-day periods with at least one watch hour each and five hours difference |
+| Search | Same normalised query in consecutive ranked weeks, latest within 14 days, at least ten views in each and a gap of 20 |
+
+Individual upload comparisons use the first 120 days of eligibility with
+at least three other uploads of the same game, type and format from the
+last 365 days. CTR differences need 1.5 percentage points, retention and
+depth eight points. Other measures need at least 1.5× or at most 0.6×
+a positive baseline. Confidence is a sample-size guide. Eight peers earn
+Moderate, with five observations also required for formats. Otherwise it is
+Limited. The suggested review interval is three days for pace and seven for
+other findings.
+
+**Investigate**, **Experiment** and **Planner draft** retain a dated copy in
+Review. These are decisions to follow up. Only **Save to Notion** in the
+draft editor creates a planner idea. Useful, Already aware, Misleading and
+Dismiss move the finding out of the inbox. History shows the latest decision
+and original figures. The same measure, subject and direction stay suppressed
+until Restore clears that decision. Opposite movements can still surface.
+Feedback lives in private Studio state in `insights.sqlite` or
+`insights-demo.sqlite`. Preserve that volume independently of the analytics copy.

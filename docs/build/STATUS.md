@@ -1,5 +1,14 @@
 # Status
 
+## Studio M5 handover · 22 December 2026 Taipei
+
+`codex/studio-m5` starts at M4 handover `1bd18fc`. [Insights](../STUDIO.md#insights)
+uses published evidence and 13 measures. Expand after repeat M3 samples and
+real M1/M2 streams. No AI calls, scheduler changes or automatic Notion writes.
+Preserve the Studio volume including private `insights.sqlite` when redeploying.
+Windows acceptance still pending. Test Inbox → Reproduce comparison → Experiment
+→ Review → Restore. Check M3 publication after 23 December 03:00 UTC.
+
 ## Studio M4 handover · 22 December 2026 Taipei
 
 `codex/studio-m4` builds on M3 at `4c76b83`. Home now compares equal periods,
