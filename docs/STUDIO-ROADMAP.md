@@ -154,6 +154,8 @@ with Potato Quality, Hagostaeldmann, Trenlass, UrAvgWarGamer and Teamkrado.
 
 ## M4 · Studio Home
 
+- [x] Deploy Studio alone and verify Home on the VPS. Revision `797dfd7`
+  served all three periods on 22 December. Analytics and the scheduler stayed up.
 - [x] Show channel performance over 7, 28 and 90 days against equivalent periods,
   freshness, recent upload pace and the most important issues.
 - [x] Link findings to reports, upcoming Notion projects, latest stream, content

@@ -7,8 +7,20 @@ shows source and launch priorities, public release counts, projects, streams,
 research coverage, opportunities, hypotheses and experiments. See [Studio](../STUDIO.md).
 Customise and dismissal preferences stay in the browser. AI briefing awaits M6.
 
-**Review** · Jack approved a Studio-only deployment after tests. Keep Analytics
-and the scheduler running. Jack still needs to try the two-minute Home review
+**Deployment** · Studio healthy on `797dfd7` at 09:25 UTC. Scheduler stayed on
+`4c14df5`, Analytics on `cc6994a`. Previous files in the VPS sibling directory
+`backup-20261222-4c14df5-before-797dfd7`, image tagged
+`razorwave-studio:studio-before-797dfd7`. The shared build tag now includes M4.
+Verified assets and API responses for all three periods through 19 December,
+two experiment reviews, Notion and Journal available, no streams, five tracked
+creators awaiting first checks. Retention curves and Reach (CTR) flagged late.
+Recheck coverage after collection. No manual refresh or new quota usage.
+
+**Tests** · 394 Python tests, Ruff and five Node tests passed. Isolated Chrome
+demo covered all three periods, dismiss and restore, layout persistence, 390px
+width, Streams, Journal, Research, Formats, Reach, Catalogue and Status.
+
+**Review** · Jack still needs to try the two-minute Home review
 and Research on Windows before merge. M1 and M2 await a real stream. Check M3
 after the 23 December 03:00 UTC publication and again after repeat observations.
 Next development milestone is M5. Preserve the untracked local tools and notes.
