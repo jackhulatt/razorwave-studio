@@ -137,7 +137,7 @@ The Windows and live platform checks below and in M1 remain open.
 See [Research setup, evidence and limits](CONTENT-RESEARCH.md). The daily list starts
 with Potato Quality, Hagostaeldmann, Trenlass, UrAvgWarGamer and Teamkrado.
 
-- [ ] Integrate the reviewed collector and existing Ships report. Schedule public
+- [x] Integrate the reviewed collector and existing Ships report. Schedule public
   snapshots with quota, freshness and failure reporting. Manage tracked creators.
 - [x] Compare similar-aged uploads to each creator's own baseline using public
   metrics. Track titles, subjects, dates, duration, cadence and growth.
@@ -146,7 +146,8 @@ with Potato Quality, Hagostaeldmann, Trenlass, UrAvgWarGamer and Teamkrado.
   channel searches. Label inferred demand and unavailable competitor metrics.
 
 - [x] Automated exit test traced a suggested subject to a dated sample, creator and
-  video evidence and the correct non-overlapping channel search window.
+  video evidence and a single 90-day channel search window. Hosted evidence
+  and remaining checks are in the [handover](build/STATUS.md).
 - [ ] Verify publication after the first unattended run, then check growth after
   multiple observations. Jack to review Research on Windows before merge.
 

@@ -7,11 +7,27 @@ next stream. No merge until Windows review. Ported the reviewed collector,
 ranking and tests from `1585591` into current Studio navigation. Prior dashboard
 and separate worktrees remain intact. See [Research notes](../CONTENT-RESEARCH.md).
 
-Jack approved a tested Studio and scheduler deployment with daily capped collection.
-Five channel IDs verified against two public videos each. The existing VPS sample
-was dated 16 December with 1,497 ship/video matches over 45 ships. Preserve it on
-the first collection. Check publication, quota counters and each creator's status
-after the first scheduled cycle. Growth needs multiple observations.
+**Deployment** · Studio and the scheduler run `4c14df5` from 08:57 UTC.
+Analytics stayed on `cc6994a`. Daily research is enabled with Pacific-day
+limits of 20 search calls and 60 other Data API requests. Studio and pipeline
+agree on the five channel IDs, each verified using two sampled public videos.
+The operator can change the list in Research. No manual collection was triggered.
+Rollback backup `~/backup-20261222-8eaceff-before-4c14df5` and image tags
+`razorwave-studio:SERVICE-before-4c14df5`. Restore the Compose overlay too,
+set aside the four added research modules and preserve databases and creator settings.
+
+**Evidence** · 393 pytest cases, Ruff, both Node tests and isolated Chrome checks
+passed. Tested creator edits, ranked ship evidence and a saved lead. The VPS
+served 45 ships and 75 query rows across three windows. Its 16 December sample
+contained 1,497 ship/video matches. Marseille led 39 eligible gaps with 10
+general uploads, nine creator names, 9,195.5 median views and one guide-style
+title. The 90-day ranked channel queries had no match. Relevance sampling,
+uneven exposure and title matching limit confidence. Inspect the linked videos.
+
+**Next action** · Verify the first 23 December 03:00 UTC scheduled publication.
+Check research status, quota counters, the five creator observations, dated
+history and the next 10 due ships. Growth needs more than one observation.
+Confirm Jack's Windows review before merge, including the open M1 and M2 checks.
 
 ## Studio M2 handover · 22 December 2026 Taipei
 
