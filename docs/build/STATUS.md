@@ -10,9 +10,22 @@ cover private markers, optional shortcuts and Studio's Journal.
 The simulated 60-second backdate recovered the earlier battle, both offsets,
 the saved win and later replay damage. Chrome verified both viewer overlays,
 marker capture, saved observations, the stream link and a debrief after reload.
-Jack approved deploying Studio and the idle scheduler after tests. Structured
-markers use the existing sync flag. Free text is entered directly in Studio.
-Preserve the Studio state volume including `journal.sqlite`.
+385 pytest cases, Ruff and two Node tests passed. Structured markers use the
+existing sync flag, verified present on the Windows PC. Free text is entered
+directly in Studio. Preserve the Studio state volume including `journal.sqlite`.
+
+**Deployment** · Studio and pipeline run `8eaceff` as of 05:30 UTC. Analytics
+stayed on `cc6994a`. Next collection confirmed for 23 December 03:00 UTC.
+Studio and Analytics healthy. Journal API and script served. Isolated VPS
+checks saved a debrief and published a duplicated synthetic batch once with
+one marker and its linked win. No test entries were added to production.
+Rollback backup `~/backup-20261222-658b070-before-8eaceff` and image tags
+`razorwave-studio:SERVICE-before-8eaceff`. If reverting, pause sync, preserve
+the queue and set aside the new dashboard/studio journal.js and journal.py files.
+
+**Next action** · Start Live from this checkout. Confirm M1 at the next real
+stream and M2 with a backdated marker, optional shortcut, recording time,
+later battle result and Journal entry. No merge until Windows acceptance.
 
 ## Studio M1.1 and M1.2 · 22 December 2026 Taipei
 

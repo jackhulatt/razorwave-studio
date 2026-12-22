@@ -116,6 +116,9 @@ offline. See [setup and acceptance](LIVE-ANALYTICS.md).
 
 ## M2 · Live markers and creator journal
 
+Deployed `8eaceff` to Studio and pipeline on 22 December. Marker sync is enabled.
+The Windows and live platform checks below and in M1 remain open.
+
 - [x] Add operator-only buttons and optional configurable hotkeys for highlight,
   funny moment, great battle, idea, community insight, technical issue and note.
   One click, no mandatory typing. Allow 30, 60 or 120 seconds backdating.
@@ -124,7 +127,6 @@ offline. See [setup and acceptance](LIVE-ANALYTICS.md).
 - [x] Offer an optional debrief covering successes, problems, next changes, clips
   and enjoyment. Attach free-text notes or hypotheses to content, streams, battles,
   formats, ships, thumbnails, experiments, competitor videos and Planner records.
-
 - [x] Automated exit test retrieved a 60-second backdated marker with its original
   battle, stream and recording offsets, saved result and later replay damage.
 - [ ] Windows acceptance alongside M1. Confirm a real marker against the recording,
