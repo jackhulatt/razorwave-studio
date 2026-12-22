@@ -29,24 +29,23 @@ Studio healthy with 73 videos and Notion available, Analytics healthy.
 
 **Next action** · Jack to run the Windows test linked above in normal Live.
 Check the queue reaches zero and one finished broadcast appears in hosted Streams
-before accepting and merging. Audience samples are manual. The M0 scheduled
-check below is still open. Verify individual run times because Live can also
-publish a copy. Record evidence on the current branch, preserving this handover.
+before accepting and merging. Audience samples are manual. M0 verification passed as recorded below.
 
 ## Studio M0 handover · 22 December 2026 Taipei
 
 **Windows acceptance** · Jack accepted the deployed `cc6994a` web build on
 22 December (Taipei). The release from `codex/studio-m0` follows `7a6c8e4` on
-`main`. Only documentation changed after `cc6994a`. Studio and dashboard already run
-the accepted build. No redeployment or scheduler restart is needed.
-See the [remaining M0 check](../STUDIO-ROADMAP.md#m0--production-readiness).
+`main`. The [M0 checklist](../STUDIO-ROADMAP.md#m0--production-readiness)
+is complete. Continue on `codex/studio-m1` with Windows broadcast acceptance.
 
-**Next action** · Verify the first unattended 03:00 UTC collection on 22 December.
-A one-off Codex check is scheduled on this device at 03:30 UTC (11:30 Taipei).
-Check daily, search, bulk, Wargaming and publication times together. Do not trigger
-another refresh to substitute for scheduled evidence. Record the result here and in
-the roadmap. This is the only outstanding M0 check. Keep the older handovers
-below as historical evidence.
+**Unattended cycle verified** · Read-only VPS check at 03:30 UTC on 22 December.
+The scheduler logged the 03:00 run in advance with no manual refresh request.
+The published database recorded daily OK at 03:00:36, search OK at 03:00:45,
+bulk OK at 03:00:47 and a Wargaming snapshot at 03:00:47 UTC. Both bulk feeds
+covered 20 December. Publication at 03:00:48 matched the file timestamp and
+Studio's refresh completion. Cooldown ends at 04:00:48 UTC. The scheduler logged
+23 December at 03:00 UTC as next. Studio was healthy and shared build `8c1e194`
+with the scheduler. Analytics returned OK on `cc6994a`. No refresh was triggered.
 
 ### M0 operations and recovery · 21 December UTC
 

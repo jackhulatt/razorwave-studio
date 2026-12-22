@@ -1,6 +1,6 @@
 # Razorwave Studio roadmap
 
-Agreed 21 December 2026. **Current milestone · Studio M1**. M0 awaits the unattended cycle. Start with the
+Agreed 21 December 2026. **Current milestone · Studio M1**. Start with the
 [latest handover](build/STATUS.md) for the branch, deployment, checks and next task.
 These numbers belong to Studio and Live analytics. The original [Live build](build/README.md)
 uses its own numbering.
@@ -57,8 +57,8 @@ M9 combines M3, M5–M8. Keep the existing Streamlit reports accessible througho
 - [x] Check scheduler, copy publication, Studio, dashboard, Notion and Wargaming health.
 - [x] Verify an early refresh, including cooldown and publishing. Confirm backup
   restoration on an isolated copy.
-- [ ] Verify the unattended 03:00 UTC cycle. A one-off device check is scheduled
-  for 22 December 2026 at 03:30 UTC. Record actual results before ticking this item.
+- [x] Verified the unattended 22 December 2026 03:00 UTC cycle. Daily, search,
+  bulk and Wargaming completed and Studio received the copy at 03:00:48 UTC.
 - [x] Audit search, reach, retention, playback and research freshness.
 - [x] Resolve or explain coverage gaps and surface failed, incomplete and stale inputs
   before using them for recommendations.
