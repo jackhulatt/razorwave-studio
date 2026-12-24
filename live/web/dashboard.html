@@ -31,7 +31,7 @@
   <a href="#broadcast" data-tab="broadcast">Broadcast<span class="dot" id="trackingDot" hidden></span></a>
   <span class="gap"></span>
   <a href="#game" data-tab="game">New game</a>
-  <a href="#history" data-tab="history">History</a>
+  <a href="#sessions" data-tab="sessions">Sessions</a>
   <a href="#settings" data-tab="settings">Settings</a>
 </nav>
 <main id="main">
@@ -231,7 +231,7 @@
       <div id="setup" class="stack"></div>
       <div id="shipSetup" class="stack"></div>
       <div class="row"><button class="primary" id="newGame">Start new game</button>
-        <span class="muted">The current game is saved to History.</span></div>
+        <span class="muted">The current game is saved to Sessions.</span></div>
     </div>
     <div class="panel stack">
       <h2>This game</h2>
@@ -248,12 +248,19 @@
   <iframe data-src="/selector/control" title="Spin controls"></iframe>
 </section>
 
-<!-- ============================== HISTORY ============================== -->
-<section id="t-history">
-  <div class="panel"><h2>Past games</h2>
-    <table><thead><tr><th>Started</th><th>Game</th><th>Mode</th><th>Battles</th><th>Won</th><th>Lost</th><th>Drawn</th><th></th></tr></thead>
-      <tbody id="history"></tbody></table>
-    <p class="muted" id="noHistory">No finished games yet.</p></div>
+<!-- ============================== SESSIONS ============================== -->
+<section id="t-sessions">
+  <div class="cols2">
+    <div>
+      <div class="panel"><h2>Sessions</h2>
+        <div class="tablewrap"><table><thead><tr><th>Started</th><th>Game</th><th>Battles</th><th>Won</th><th>Lost</th><th>Drawn</th><th></th></tr></thead>
+          <tbody id="sessions"></tbody></table></div>
+        <p class="muted" id="noSessions" hidden>No sessions with battles yet.</p></div>
+      <details class="panel" id="deletedBox" hidden><summary>Deleted (<span id="deletedCount"></span>)</summary>
+        <div class="tablewrap"><table><tbody id="deleted"></tbody></table></div></details>
+    </div>
+    <div class="panel stack" id="sessionPanel"></div>
+  </div>
 </section>
 
 <!-- ============================== SETTINGS ============================== -->
@@ -389,7 +396,7 @@ const can = k => !live || !live.can || live.can[k] !== false;
 const mins = s => s ? Math.max(1, Math.round(s / 60)) + " min" : "";
 
 // ---- tabs ---------------------------------------------------------------------------------------
-const OLD_TABS = { result: "live" };
+const OLD_TABS = { result: "live", history: "sessions" };
 function showTab(name) {
   name = OLD_TABS[name] || name;
   if (!$("t-" + name)) name = "live";
@@ -398,7 +405,7 @@ function showTab(name) {
   $("main").classList.toggle("full", name === "effects" || name === "ships");
   const frame = $("t-" + name).querySelector("iframe[data-src]");
   if (frame && !frame.src) frame.src = frame.dataset.src;          // load the embedded pages on first use
-  if (name === "history") loadHistory();
+  if (name === "sessions") loadSessions();
 }
 addEventListener("hashchange", () => showTab(location.hash.slice(1)));
 showTab(location.hash.slice(1) || "live");
@@ -942,7 +949,7 @@ function drawShipSetup(force) {
   $("shipRule").onchange = sync; sync();
 }
 $("newGame").onclick = async () => {
-  if (live.battles.length && live.phase !== "finished" && !confirm("Start a new game? This one is saved to History.")) return;
+  if (live.battles.length && live.phase !== "finished" && !confirm("Start a new game? This one is saved to Sessions.")) return;
   const options = {};
   $("setup").querySelectorAll("[data-key]").forEach(el => {
     options[el.dataset.key] = el.type === "checkbox" ? el.checked : el.type === "number" ? Number(el.value) : el.value;
@@ -951,7 +958,7 @@ $("newGame").onclick = async () => {
   await liveCmd("new_game", { mode: $("modeSel").value, options, ships }, "New game started");
   location.hash = "#live";
 };
-$("endGame").onclick = () => { if (confirm("End this game now?")) liveCmd("end_game", {}, "Game saved to History"); };
+$("endGame").onclick = () => { if (confirm("End this game now?")) liveCmd("end_game", {}, "Game saved to Sessions"); };
 function drawGameInfo() {
   const s = live.summary || {}, rule = ((live.ship_rules || []).find(r => r.value === (live.ships || {}).rule) || {}).label;
   $("gameInfo").textContent = `${live.mode_name}, started ${String(live.started || "").replace("T", " ").slice(0, 16)}. `
@@ -959,16 +966,65 @@ function drawGameInfo() {
   $("endGame").disabled = live.phase === "finished";
 }
 
-// ---- history ------------------------------------------------------------------------------------
-async function loadHistory() {
-  const games = await fetch("/live/history").then(r => r.json()).catch(() => []);
-  $("history").innerHTML = games.map(g => { const s = g.summary || {};
-    return `<tr><td>${esc((g.started || "").replace("T", " ").slice(0, 16))}</td>
-      <td>${esc(((live && live.titles || []).find(t => t.id === (g.title || "wows")) || { name: "Warships" }).name)}</td><td>${esc(g.mode_name)}</td>
-      <td>${(g.battles || []).length}</td><td>${s.wins ?? ""}</td><td>${s.losses ?? ""}</td><td>${s.draws ?? ""}</td>
-      <td class="muted">${g.finished ? "" : "ended early"}</td></tr>`; }).join("");
-  $("noHistory").hidden = games.length > 0;
+// ---- sessions -----------------------------------------------------------------------------------
+let sessions = [], sessionId = null;
+const sessionDate = g => { const d = new Date(g.started);
+  return isNaN(d) ? "" : d.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+const sessionTitle = g => g.title === "wot" ? "Tanks" : "Warships";
+const tally = g => { const c = o => (g.battles || []).filter(b => b.outcome === o).length;
+  return [(g.battles || []).length, c("win"), c("loss"), c("draw")]; };
+async function loadSessions() {
+  let data;
+  try {
+    const r = await fetch("/live/sessions");
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    data = await r.json();
+  } catch (e) { return toast("Couldn't load the sessions. Try the tab again.", true); }
+  sessions = data.sessions;
+  if (!sessions.some(g => g.id === sessionId)) sessionId = sessions.length ? sessions[0].id : null;
+  $("noSessions").hidden = sessions.length > 0;
+  $("deletedBox").hidden = !data.deleted.length;
+  $("deletedCount").textContent = data.deleted.length;
+  $("deleted").innerHTML = data.deleted.map(g => `<tr><td>${esc(sessionDate(g))}</td><td>${sessionTitle(g)}</td>
+    <td>${plural(tally(g)[0], "battle")}</td><td><button class="small" data-restore="${esc(g.id)}">Restore</button></td></tr>`).join("");
+  drawSessions();
 }
+function drawSessions() {
+  $("sessions").innerHTML = sessions.map(g => `<tr data-id="${esc(g.id)}" class="${g.id === sessionId ? "sel" : ""}">
+    <td><button class="link">${esc(sessionDate(g))}</button></td><td>${sessionTitle(g)}</td>${tally(g).map(n => `<td>${n}</td>`).join("")}
+    <td>${g.is_current ? '<span class="pill running">Current</span>' : ""}</td></tr>`).join("");
+  const g = sessions.find(x => x.id === sessionId);
+  $("sessionPanel").hidden = !g;
+  if (!g) return;
+  const num = v => v == null ? "" : Number(v).toLocaleString("en-GB");
+  $("sessionPanel").innerHTML = `<h2>${sessionTitle(g)} · ${esc(sessionDate(g))}</h2>
+    <div class="tablewrap"><table><thead><tr><th>#</th><th>${g.title === "wot" ? "Tank" : "Ship"}</th><th>Result</th><th>Damage</th><th>Kills</th><th>Map</th></tr></thead>
+      <tbody>${(g.battles || []).map(b => `<tr class="${b.outcome ? "o-" + esc(b.outcome) : ""}"><td>${esc(b.n)}</td><td>${esc((b.ship || {}).name || "–")}</td>
+        <td>${{ win: "Won", loss: "Lost", draw: "Drew" }[b.outcome] || "–"}</td><td>${num((b.replay || {}).damage)}</td><td>${num((b.replay || {}).kills)}</td>
+        <td>${esc(b.map || "")}</td></tr>`).join("")}</tbody></table></div>
+    <div class="row">${g.is_current ? "" : '<button data-do="continue">Continue this session</button>'}
+      <button class="danger" data-do="delete">Delete</button></div>
+    <p class="muted">${g.is_current ? `The current ${sessionTitle(g)} session, shown on stream while ${sessionTitle(g)} is picked. Deleting it starts a fresh one.`
+      : `Continuing makes this the current ${sessionTitle(g)} session. The one it replaces stays in this list.`}</p>`;
+}
+$("sessions").onclick = ev => { const row = ev.target.closest("tr");
+  if (row) { sessionId = row.dataset.id; drawSessions(); } };
+$("sessionPanel").onclick = async ev => {
+  const what = ev.target.dataset.do, g = sessions.find(x => x.id === sessionId);
+  if (!what || !g) return;
+  if (what === "delete" && g.is_current && !confirm("Delete the current session? A fresh one starts, and viewers stop seeing these battles.")) return;
+  try {
+    if (what === "delete") await liveCmd("session_delete", { id: g.id }, "Deleted. You can restore it from the Deleted list.");
+    else await liveCmd("session_continue", { id: g.id }, "This is the current session now");
+  } catch (e) { /* the toast says why */ }
+  loadSessions();
+};
+$("deleted").onclick = async ev => {
+  const id = ev.target.dataset.restore;
+  if (!id) return;
+  try { await liveCmd("session_restore", { id }, "Restored"); sessionId = id; } catch (e) { /* the toast says why */ }
+  loadSessions();
+};
 
 // ---- settings -----------------------------------------------------------------------------------
 function settingChoice(id, key) {

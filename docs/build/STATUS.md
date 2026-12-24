@@ -17,12 +17,15 @@
 - **Bottom bar** · In Tanks the middle box shows two stats side by side: results and survived, damage and
   kills, assistance and blocked (or tanks spotted), best battle and best share. Warships is unchanged.
   Measured in Chrome with real, long and extreme figures: no overlap, nothing cut. Not yet seen in OBS.
+- **Sessions** · The History tab is now Sessions: view, continue, delete and restore. Deleting moves the
+  file to `data/live/deleted/`, and never touches replays, grind XP or anything already sent to Studio.
+  Checked in the browser on a copy of Jack's sessions.
 - **Faster dashboard start** · The app was ready in half a second; Firefox was holding the page's
   connection back after failed tries while the app was closed. Pages now ask `/live/ping` first
   (`live/web/bus.js`). In a throwaway Firefox, closed for 72 and 92 seconds:
   10 and 20 seconds before, 0.3 after. Not yet tried in Jack's own Firefox.
 
-**Tests** · 492 Python tests and Ruff passed. Throwaway headless app with Wargaming's real tank
+**Tests** · 503 Python tests and Ruff passed. Throwaway headless app with Wargaming's real tank
 list and simulated battles: both cards, the queue, moving up, undo and the Grinds box checked in the
 browser, and no Grinds box in Warships. One real battle proved the XP rule in the garage. **Not
 tested: a live battle with these cards, the missing-battles check against Jack's account in the

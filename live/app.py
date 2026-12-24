@@ -18,6 +18,7 @@ on the dashboard instead of stopping anything.
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import queue
@@ -883,6 +884,15 @@ class LiveApp:
             self._set_up_selector(s.game["ships"])
         elif cmd == "end_game":
             self._archive(s.end_game())
+        elif cmd == "session_list":
+            return {"current": [copy.deepcopy(x.record()) for x in self.sessions.values() if x.battles]}
+        elif cmd == "session_delete":
+            self._delete_session(str(p.get("id") or ""))
+        elif cmd == "session_restore":
+            if not self.store.delete(str(p.get("id") or ""), back=True):
+                raise ValueError("That session isn't in the deleted list")
+        elif cmd == "session_continue":
+            self._continue_session(str(p.get("id") or ""))
         elif cmd == "between":
             s.set_between(p.get("value"))
         elif cmd == "mode_action":
@@ -921,6 +931,49 @@ class LiveApp:
         else:
             raise LookupError(f"Unknown command {cmd!r}")
         return {}
+
+    # -- the session manager (the dashboard's Sessions tab) --------------------------------------
+    def _between_battles(self, s: Session) -> None:
+        if s.phase in ("battle", "result"):
+            raise ValueError(f"Finish the current {s.title.name} battle first")
+
+    def _delete_session(self, game_id: str) -> None:
+        """Out of the list and off the overlays. The file is kept, so it can come back. Deleting the
+        current session starts a fresh one with the same setup."""
+        s = next((x for x in self.sessions.values() if x.game["id"] == game_id and x.battles), None)
+        if s:
+            self._between_battles(s)
+            if self.store.archive(s.record()) is None:
+                raise ValueError(self.store.last_error or "couldn't save the session")
+        if not self.store.delete(game_id):
+            raise ValueError("That session isn't there any more")
+        if s:
+            s.new_game(s.mode_id, s.game["options"], archive=False, ships=s.game["ships"])
+
+    def _continue_session(self, game_id: str) -> None:
+        """Make a past session the current one of its game; the one it replaces goes to the list.
+        Its file stays in History until it's saved over, so a crash can't lose it."""
+        game = self.store.past_game(game_id)
+        if game is None:
+            raise ValueError("That session isn't there any more")
+        title = game_title(game)
+        s = self.sessions[title]
+        self._between_battles(s)
+        mode_state = game.pop("mode_state", None) or {"options": game.get("options") or {}}
+        for key in ("finished", "summary"):
+            game.pop(key, None)
+        limit = (game.get("options") or {}).get("battles") or 0
+        if limit and len(game.get("battles") or []) >= limit:     # it had reached its end: no limit now
+            game["options"] = {**game["options"], "battles": 0}
+            mode_state = {**mode_state, "options": game["options"]}
+        game.update(phase="intermission", ended=None, current=None)
+        if s.battles and s.game["id"] != game_id and self.store.archive(s.record()) is None:
+            raise ValueError(self.store.last_error or "couldn't save the current session")
+        s.restore({"game": game, "mode_state": mode_state})
+        s.dirty = True
+        if title == self.title_id:
+            self._set_up_selector(s.game["ships"])
+            self._link_game()
 
     def _save_result(self, s: Session, p: dict) -> None:
         s.save_result(p)
@@ -1425,8 +1478,16 @@ class LiveApp:
                                 "at": time.time()})
         self.feed.set_state("chat", {"lines": list(self.chat_lines)})
 
-    def history(self) -> list[dict]:
-        return self.store.history()
+    def session_list(self) -> dict:
+        """The Sessions tab: both games' current sessions, the past ones and the deleted ones. Runs on
+        the server thread, so reading the files never holds up the main loop."""
+        current = self.call("session_list")["current"]
+        ids = {g["id"] for g in current}
+        for g in current:
+            g["is_current"] = True
+        past = [g for g in self.store.history(limit=200) if g.get("id") not in ids]
+        return {"sessions": sorted([*current, *past], key=lambda g: str(g.get("id")), reverse=True),
+                "deleted": self.store.history(limit=200, deleted=True)}
 
     def last_stream(self) -> dict | None:
         """The latest finished game that had battles, for the port overlay before tonight's first battle.

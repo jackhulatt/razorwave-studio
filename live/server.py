@@ -16,7 +16,7 @@ points their live feed at the shared /feed and their buttons at /api/chaos/… o
 Data
   /feed             one WebSocket (or SSE) connection carrying every module (live/feed.py);
                     ?m=chaos,live limits it
-  /chaos/state /selector/state /live/state /live/history
+  /chaos/state /selector/state /live/state /live/sessions
   /preview/scenarios /preview/scenario?id= /preview/simulate /preview/backgrounds /preview/bg/<file>
   POST /api/chaos/<cmd>  /api/chaos/settings  /api/selector/<cmd>  /api/live/<cmd>
        (need an X-Live, X-Chaos or X-Selector header set to 1: other websites can't send one
@@ -132,8 +132,8 @@ def make_handler(app, preview_dir: Path = PREVIEW_DIR):
                 self._json(app.feed.state(path.split("/")[1]))
             elif path == "/live/ping":                   # a page asking whether the app is back
                 self._send(204, b"", "text/plain")
-            elif path == "/live/history":
-                self._json(app.history())
+            elif path == "/live/sessions":
+                self._json(app.session_list())
             elif path == "/live/grind-tanks":
                 self._json(app.grind_tanks())
             elif path.startswith("/live/tank-picture/"):

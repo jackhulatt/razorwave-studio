@@ -154,3 +154,11 @@ td input[data-ship] { min-width: 130px; }
 .grind input { width: 76px; }
 .grind p { margin: 0 0 8px; }
 #grAdd select, #grXp { width: 100%; min-width: 0; }
+
+/* sessions */
+#sessions tr { cursor: pointer; }
+#sessions tr:hover td, #sessions tr.sel td { background: var(--bg); }
+#sessions tr.sel td:first-child { box-shadow: inset 3px 0 var(--go); }
+#sessions .link { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+#sessions tr.sel .link { font-weight: 600; }
+#deletedBox summary { cursor: pointer; color: var(--soft); }

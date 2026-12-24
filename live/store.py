@@ -1,5 +1,5 @@
 """Saved state on disk: data/live/state.json (the current game; state-wot.json for Tanks) and
-data/live/history/ (finished games of both).
+data/live/history/ (finished games of both). Deleted ones move to data/live/deleted/, so they can come back.
 
 - Saves are atomic (write a temp file, then replace), so a crash mid-save never leaves half a file.
 - A save that fails (disk full, file locked by a virus scanner) is reported, never raised: the main loop
@@ -40,6 +40,7 @@ class StateStore:
         self.directory = directory
         self.path = directory / "state.json"
         self.history_dir = directory / "history"
+        self.deleted_dir = directory / "deleted"
         self.settings_path = directory / "settings.json"
         self.last_error: str | None = None
 
@@ -84,18 +85,37 @@ class StateStore:
             return None
         return path
 
-    def history(self, limit: int = 50) -> list[dict]:
-        """Summaries of finished games, newest first (bad files are skipped)."""
-        if not self.history_dir.is_dir():
+    def history(self, limit: int = 50, deleted: bool = False) -> list[dict]:
+        """Finished games (or the deleted ones), newest first. Bad files are skipped."""
+        folder = self.deleted_dir if deleted else self.history_dir
+        if not folder.is_dir():
             return []
         out = []
-        for path in sorted(self.history_dir.glob("*.json"), reverse=True)[:limit]:
+        for path in sorted(folder.glob("*.json"), reverse=True)[:limit]:
             try:
                 game = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            out.append(game)
+            if isinstance(game, dict):
+                out.append(game)
         return out
+
+    def past_game(self, game_id: str) -> dict | None:
+        return next((g for g in self.history(limit=10_000) if g.get("id") == game_id), None)
+
+    def delete(self, game_id: str, back: bool = False) -> bool:
+        """Move a finished game out of History, or ``back`` into it. False if it isn't there."""
+        source, target = self.history_dir, self.deleted_dir
+        if back:
+            source, target = target, source
+        name = f"{game_id}.json"
+        if Path(name).name != name or not (source / name).is_file():
+            return False
+        if back and (target / name).exists():
+            return False
+        target.mkdir(parents=True, exist_ok=True)
+        os.replace(source / name, target / name)
+        return True
 
     # -- helpers ---------------------------------------------------------------------------------
     def _load(self, path: Path) -> tuple[dict | None, str | None]:
