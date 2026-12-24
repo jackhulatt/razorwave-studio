@@ -148,14 +148,14 @@ const Elements = (() => {
   function centrePages(done, score, combined, title) {
     if (title === "wot") return tankPages(done, score, combined);
     const pages = [{ k: "res", html: `<div class="flat-kicker">${esc(score)}</div><div class="boxes">${done.slice(-12)
-      .map(b => `<span class="${b.outcome || ""}">${combined ? (WORD[b.outcome]?.[0] || "–") : b.n}</span>`).join("")}</div>` }];
+      .map(b => `<span class="${b.outcome || ""}">${combined ? (WORD[b.outcome]?.[0] || "–") : b.no || b.n}</span>`).join("")}</div>` }];
     const read = done.filter(b => b.replay && typeof b.replay.damage === "number");
     if (read.length) {
       const dmg = read.reduce((t, b) => t + b.replay.damage, 0), kills = read.reduce((t, b) => t + (b.replay.kills || 0), 0);
       pages.push({ k: "tot", html: `<div class="flat-kicker">Damage tonight</div><div class="big">${short(dmg)}<small>${kills} ${kills === 1 ? "kill" : "kills"}</small></div>` });
       if (read.length > 1) {
         const best = read.reduce((a, b) => b.replay.damage > a.replay.damage ? b : a);
-        pages.push({ k: "best", html: `<div class="flat-kicker">Best battle</div><div class="big">${short(best.replay.damage)}<small>${esc((best.ship || {}).name || `Battle ${best.n}`)}</small></div>` });
+        pages.push({ k: "best", html: `<div class="flat-kicker">Best battle</div><div class="big">${short(best.replay.damage)}<small>${esc((best.ship || {}).name || `Battle ${best.no || best.n}`)}</small></div>` });
       }
     }
     const known = done.filter(b => typeof b.survived === "boolean");
@@ -171,7 +171,7 @@ const Elements = (() => {
     const cell = (label, value, note) => `<div class="cell"><div class="flat-kicker">${label}</div><div class="big">${value}</div>` +
       `${note ? `<div class="note">${note}</div>` : ""}</div>`;
     const boxes = `<div class="cell"><div class="flat-kicker">${esc(score).replace(/(\d) /g, "$1&nbsp;")}</div><div class="boxes">${done.slice(-8)
-      .map(b => `<span class="${b.outcome || ""}">${combined ? (WORD[b.outcome]?.[0] || "–") : b.n}</span>`).join("")}</div></div>`;
+      .map(b => `<span class="${b.outcome || ""}">${combined ? (WORD[b.outcome]?.[0] || "–") : b.no || b.n}</span>`).join("")}</div></div>`;
     const known = done.filter(b => typeof b.survived === "boolean");
     const read = done.filter(b => b.replay && typeof b.replay.damage === "number");
     const sum = k => read.reduce((t, b) => t + (b.replay[k] || 0), 0);
@@ -183,7 +183,7 @@ const Elements = (() => {
         .filter(([k]) => sum(k)).slice(0, 2).map(([k, label]) => cell(label, short(sum(k))))]);
       const best = read.reduce((a, b) => b.replay.damage > a.replay.damage ? b : a);
       const share = Math.max(0, ...read.map(b => b.replay.team_share || 0));
-      pages.push(["best", [read.length > 1 && cell("Best battle", short(best.replay.damage), esc((best.ship || {}).name || `Battle ${best.n}`)),
+      pages.push(["best", [read.length > 1 && cell("Best battle", short(best.replay.damage), esc((best.ship || {}).name || `Battle ${best.no || best.n}`)),
         share && cell("Best share", `${share}%`, "of team damage")]]);
     }
     return pages.map(([k, cells]) => [k, cells.filter(Boolean)]).filter(([, cells]) => cells.length).map(([k, cells]) => {
@@ -242,10 +242,10 @@ const Elements = (() => {
   }
   function rowsHtml(live, rows, page = 0) {
     return rows.map(({ b, now }) => b
-      ? `<div class="row ${b.outcome || ""}"><div class="n">${b.n}</div><div class="res">${WORD[b.outcome] || "—"}</div>
+      ? `<div class="row ${b.outcome || ""}"><div class="n">${b.no || b.n}</div><div class="res">${WORD[b.outcome] || "—"}</div>
           ${page && battleStats(b).length ? statsCell(battleStats(b))
             : `<div class="sh"><div class="l1">${b.ship ? esc(b.ship.name) : ""}${b.survived === true ? '<span class="flat-tag tag">Survived</span>' : ""}${MASTERY[(b.replay || {}).mastery || 0] ? `<span class="flat-tag tag">${MASTERY[b.replay.mastery]}</span>` : ""}</div>${shipSub(b.ship)}</div>`}</div>`
-      : `<div class="row now"><div class="n">${now.n}</div><div class="res">${live.phase === "result" ? "Ended" : "In battle"}</div>
+      : `<div class="row now"><div class="n">${now.no || now.n}</div><div class="res">${live.phase === "result" ? "Ended" : "In battle"}</div>
           <div class="sh">${now.ship ? esc(now.ship.name) : ""}</div></div>`).join("");
   }
 
@@ -662,7 +662,11 @@ const Elements = (() => {
       },
       draw(el, live, sel, size) {
         if (!ships(live) || live.phase === "battle") return false;
-        if (live.grinds) {
+        if (spinStale(spinNow)) spinNow = null;
+        // any spin has the corner, also with "My pick", until its battle is over or it's cleared
+        const spun = sel && (sel.state === "spinning" || spinNow || sel.result);
+        if (spun) el._turn = null;
+        if (live.grinds && !spun) {
           el.className = "fill";
           el.style.setProperty("--u", `${Math.min(size.w / 568, size.h / 469)}px`);
           if (grindCard(el, live)) return;
@@ -671,7 +675,6 @@ const Elements = (() => {
         const c = sel.state !== "spinning" ? sel.result : null;
         el.className = "fill";
         el.style.setProperty("--u", `${Math.min(size.w / 568, size.h / 469)}px`);
-        if (spinStale(spinNow)) spinNow = null;
         if (sel.state === "spinning" || spinNow) { spinCard(el, live, sel); return; }
         stopReel();
         if (!c) {                    // nothing spun yet: what the spin picks from (or the whole port)

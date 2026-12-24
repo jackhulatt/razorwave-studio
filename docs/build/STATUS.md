@@ -6,7 +6,8 @@
 [World of Tanks mode](14-world-of-tanks.md).
 
 - **Cards** · With "My pick", the garage corner takes turns between Current grinds (up to four
-  targets) and Last battle. A new result has it for 20 seconds. A spin rule replaces both.
+  targets) and Last battle. A new result has it for 20 seconds. A spin rule replaces both, and so does
+  any spin with "My pick", until that battle is over or the spin is cleared.
 - **XP** · Every finished replay adds its total XP after bonuses, never free XP. Also for battles
   played while the app was closed; those stay out of tonight's stats and Last battle.
 - **Moving up** · The first battle in the next tank finishes its target and starts the next one.
@@ -17,7 +18,8 @@
 - **Bottom bar** · In Tanks the middle box shows two stats side by side: results and survived, damage and
   kills, assistance and blocked (or tanks spotted), best battle and best share. Warships is unchanged.
   Measured in Chrome with real, long and extreme figures: no overlap, nothing cut. Not yet seen in OBS.
-- **Sessions** · The History tab is now Sessions: view, continue, delete and restore. Deleting moves the
+- **Sessions** · The History tab is now Sessions: view, continue, delete and restore. Single battles too,
+  there and on the Live tab; a deleted battle's number (`n`) is never used again. Deleting a session moves the
   file to `data/live/deleted/`, and never touches replays, grind XP or anything already sent to Studio.
   Checked in the browser on a copy of Jack's sessions.
 - **Faster dashboard start** · The app was ready in half a second; Firefox was holding the page's
@@ -25,7 +27,7 @@
   (`live/web/bus.js`). In a throwaway Firefox, closed for 72 and 92 seconds:
   10 and 20 seconds before, 0.3 after. Not yet tried in Jack's own Firefox.
 
-**Tests** · 503 Python tests and Ruff passed. Throwaway headless app with Wargaming's real tank
+**Tests** · 508 Python tests and Ruff passed. Throwaway headless app with Wargaming's real tank
 list and simulated battles: both cards, the queue, moving up, undo and the Grinds box checked in the
 browser, and no Grinds box in Warships. One real battle proved the XP rule in the garage. **Not
 tested: a live battle with these cards, the missing-battles check against Jack's account in the

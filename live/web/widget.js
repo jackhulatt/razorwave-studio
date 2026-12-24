@@ -54,7 +54,7 @@ const Widget = (() => {
     const c = live.current, sh = c.ship || {}, opts = live.settings?.battle_widget || {};
     const limit = live.battle_limit;
     const mode = live.mode !== "freeplay" ? live.mode_name : "";
-    const counter = opts.number === false ? "" : `Battle ${c.n}${limit ? ` of ${limit}` : ""}`;
+    const counter = opts.number === false ? "" : `Battle ${c.no || c.n}${limit ? ` of ${limit}` : ""}`;
     const map = opts.map === false ? "" : c.map;
     const details = [opts.type !== false && c.battle_type, map].filter(Boolean).join(" · ");
     const kicker = [mode, counter, details].filter(Boolean).join(" · ");

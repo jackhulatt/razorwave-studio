@@ -99,6 +99,11 @@ class Session:
     def battles(self) -> list[dict]:
         return self.game["battles"]
 
+    @property
+    def has_battles(self) -> bool:
+        """Deleted ones count: they can still come back."""
+        return bool(self.battles or self.game.get("deleted"))
+
     def _event(self, type_: str, **payload) -> None:
         self.emit({"type": type_, "game": self.game.get("id"), **payload})
 
@@ -122,7 +127,7 @@ class Session:
         # no spin in this title: Jack picks
         ship_rule = clean_ships(ships if self.title.spin else {"rule": "pick"})
         shown = clean_between(between or (self.game or {}).get("between"))
-        previous = self.record() if archive and self.game and self.battles else None
+        previous = self.record() if archive and self.game and self.has_battles else None
         if previous and self.phase != "finished":
             previous["ended"] = _iso(self.now())
             previous["finished"] = False
@@ -177,7 +182,8 @@ class Session:
         if self.phase == "result":                       # forgotten form: keep what we know
             self.save_result({})
         self._need("intermission", doing="start a battle")
-        n = len(self.battles) + 1
+        # a deleted battle's number is never used again: results and analytics find a battle by it
+        n = max((b["n"] for b in [*self.battles, *self.game.get("deleted", [])]), default=0) + 1
         self.mode.before_battle(n)
         battle = {"n": n, "ship": ship, "started": _iso(self.now()), "t0": self.clock(),
                   "ended": None, "seconds": None, "outcome": None, "survived": None, "note": ""}
@@ -231,6 +237,18 @@ class Session:
                 self._changed()
                 return b
         raise SessionError(f"No battle {n}")
+
+    def delete_battle(self, n: int, back: bool = False) -> None:
+        """Take a saved battle out of the game, or put a deleted one ``back`` where it was."""
+        deleted = self.game.setdefault("deleted", [])
+        source, target = (deleted, self.battles) if back else (self.battles, deleted)
+        b = next((b for b in source if b["n"] == n), None)
+        if b is None:
+            raise SessionError("That battle isn't there any more")
+        source.remove(b)
+        target.append(b)
+        target.sort(key=lambda b: b["n"])
+        self._changed()
 
     @staticmethod
     def _apply_result(b: dict, payload: dict) -> None:
@@ -356,6 +374,7 @@ class Session:
         shown = dict(current) if current else None
         if shown is not None:
             shown.pop("t0", None)
+            shown["no"] = len(g["battles"]) + 1
         return {
             "game": g["id"], "title": self.title.id, "words": self.title.words,
             "can": {"auto_battles": self.title.auto_battles, "spin": self.title.spin,
@@ -368,7 +387,9 @@ class Session:
             "battle_no": len(g["battles"]) + (1 if current else 0),
             "battle_limit": limit,
             "current": shown,
-            "battles": [{k: v for k, v in b.items() if k != "t0"} for b in g["battles"]],
+            # "no" is the number to show: it has no gaps where a battle was deleted
+            "battles": [{**{k: v for k, v in b.items() if k != "t0"}, "no": i}
+                        for i, b in enumerate(g["battles"], 1)],
             "marks": g["marks"][-20:],
             "mode_state": self.mode.snapshot() if self.mode else {},
             "summary": self.mode.summary(g["battles"]) if self.mode else {},

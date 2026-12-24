@@ -679,6 +679,8 @@ function seg(n, field, value, opts) {
 $("battles").addEventListener("click", ev => {
   const rr = ev.target.closest("button[data-reread]");
   if (rr) return liveCmd("replay_reread", { n: Number(rr.dataset.reread) }, "Reading the replay…");
+  const rm = ev.target.closest("button[data-remove]");
+  if (rm) return liveCmd("battle_delete", { id: live.game, n: Number(rm.dataset.remove) }, "Battle deleted. You can restore it in Sessions.");
   const b = ev.target.closest("button[data-f]");
   if (!b) return;
   const v = b.dataset.f === "survived" ? b.dataset.v === "true" : b.dataset.v;
@@ -695,11 +697,11 @@ function drawBattles() {
   if (typing && (typing.note || typing.ship)) return;   // don't redraw under Jack's cursor
   const rows = live.battles.slice().reverse();
   $("battles").innerHTML = rows.map(b => `<tr class="${b.outcome ? "o-" + b.outcome : ""}">
-    <td><b>${b.n}</b></td>
+    <td><b>${b.no}</b></td>
     <td><input data-ship="${b.n}" value="${esc(b.ship ? b.ship.name : "")}" maxlength="60" list="recentShips" placeholder="—"></td>
     <td>${seg(b.n, "outcome", b.outcome, [["win", "Win"], ["loss", "Loss"], ["draw", "Draw"]])}</td>
     <td>${seg(b.n, "survived", b.survived, [["true", "Yes"], ["false", "No"]])}</td>
-    <td class="soft">${replayCell(b)}${b.replay_file ? `<br><button class="link" data-reread="${b.n}" title="Read the numbers from this battle's replay again">Read again</button>` : ""}</td>
+    <td class="soft">${replayCell(b)}<br>${b.replay_file ? `<button class="link" data-reread="${b.n}" title="Read the numbers from this battle's replay again">Read again</button> · ` : ""}<button class="link" data-remove="${b.n}">Delete</button></td>
     <td class="soft">${mins(b.seconds)}${b.map ? `<br><small>${esc(b.map)}</small>` : ""}</td>
     <td><input data-note="${b.n}" value="${esc(b.note)}" maxlength="200" placeholder="—"></td></tr>`).join("");
   $("noBattles").hidden = rows.length > 0;
@@ -998,20 +1000,28 @@ function drawSessions() {
   if (!g) return;
   const num = v => v == null ? "" : Number(v).toLocaleString("en-GB");
   $("sessionPanel").innerHTML = `<h2>${sessionTitle(g)} · ${esc(sessionDate(g))}</h2>
-    <div class="tablewrap"><table><thead><tr><th>#</th><th>${g.title === "wot" ? "Tank" : "Ship"}</th><th>Result</th><th>Damage</th><th>Kills</th><th>Map</th></tr></thead>
-      <tbody>${(g.battles || []).map(b => `<tr class="${b.outcome ? "o-" + esc(b.outcome) : ""}"><td>${esc(b.n)}</td><td>${esc((b.ship || {}).name || "–")}</td>
+    <div class="tablewrap"><table><thead><tr><th>#</th><th>${g.title === "wot" ? "Tank" : "Ship"}</th><th>Result</th><th>Damage</th><th>Kills</th><th>Map</th><th></th></tr></thead>
+      <tbody>${(g.battles || []).map((b, i) => `<tr class="${b.outcome ? "o-" + esc(b.outcome) : ""}"><td>${i + 1}</td><td>${esc((b.ship || {}).name || "–")}</td>
         <td>${{ win: "Won", loss: "Lost", draw: "Drew" }[b.outcome] || "–"}</td><td>${num((b.replay || {}).damage)}</td><td>${num((b.replay || {}).kills)}</td>
-        <td>${esc(b.map || "")}</td></tr>`).join("")}</tbody></table></div>
+        <td>${esc(b.map || "")}</td><td><button class="link" data-remove="${Number(b.n)}">Delete</button></td></tr>`).join("")}</tbody></table></div>
+    ${(g.deleted || []).map(b => `<div class="row"><span class="muted grow">Deleted: ${esc((b.ship || {}).name || "battle")}${b.map ? `, ${esc(b.map)}` : ""}</span>
+      <button class="small" data-back="${Number(b.n)}">Restore</button></div>`).join("")}
     <div class="row">${g.is_current ? "" : '<button data-do="continue">Continue this session</button>'}
-      <button class="danger" data-do="delete">Delete</button></div>
+      <button class="danger" data-do="delete">Delete session</button></div>
     <p class="muted">${g.is_current ? `The current ${sessionTitle(g)} session, shown on stream while ${sessionTitle(g)} is picked. Deleting it starts a fresh one.`
       : `Continuing makes this the current ${sessionTitle(g)} session. The one it replaces stays in this list.`}</p>`;
 }
 $("sessions").onclick = ev => { const row = ev.target.closest("tr");
   if (row) { sessionId = row.dataset.id; drawSessions(); } };
 $("sessionPanel").onclick = async ev => {
-  const what = ev.target.dataset.do, g = sessions.find(x => x.id === sessionId);
-  if (!what || !g) return;
+  const { do: what, remove, back } = ev.target.dataset, g = sessions.find(x => x.id === sessionId);
+  if (!g) return;
+  if (remove || back) {
+    try { await liveCmd(remove ? "battle_delete" : "battle_restore", { id: g.id, n: Number(remove || back) }, remove ? "Battle deleted" : "Battle restored"); }
+    catch (e) { /* the toast says why */ }
+    return loadSessions();
+  }
+  if (!what) return;
   if (what === "delete" && g.is_current && !confirm("Delete the current session? A fresh one starts, and viewers stop seeing these battles.")) return;
   try {
     if (what === "delete") await liveCmd("session_delete", { id: g.id }, "Deleted. You can restore it from the Deleted list.");

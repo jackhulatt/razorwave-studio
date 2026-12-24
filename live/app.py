@@ -885,12 +885,15 @@ class LiveApp:
         elif cmd == "end_game":
             self._archive(s.end_game())
         elif cmd == "session_list":
-            return {"current": [copy.deepcopy(x.record()) for x in self.sessions.values() if x.battles]}
+            return {"current": [copy.deepcopy(x.record()) for x in self.sessions.values() if x.has_battles]}
         elif cmd == "session_delete":
             self._delete_session(str(p.get("id") or ""))
         elif cmd == "session_restore":
             if not self.store.delete(str(p.get("id") or ""), back=True):
                 raise ValueError("That session isn't in the deleted list")
+        elif cmd in ("battle_delete", "battle_restore"):
+            self._delete_battle(str(p.get("id") or s.game["id"]), int(p.get("n") or 0),
+                                back=cmd == "battle_restore")
         elif cmd == "session_continue":
             self._continue_session(str(p.get("id") or ""))
         elif cmd == "between":
@@ -940,7 +943,7 @@ class LiveApp:
     def _delete_session(self, game_id: str) -> None:
         """Out of the list and off the overlays. The file is kept, so it can come back. Deleting the
         current session starts a fresh one with the same setup."""
-        s = next((x for x in self.sessions.values() if x.game["id"] == game_id and x.battles), None)
+        s = next((x for x in self.sessions.values() if x.game["id"] == game_id and x.has_battles), None)
         if s:
             self._between_battles(s)
             if self.store.archive(s.record()) is None:
@@ -949,6 +952,24 @@ class LiveApp:
             raise ValueError("That session isn't there any more")
         if s:
             s.new_game(s.mode_id, s.game["options"], archive=False, ships=s.game["ships"])
+
+    def _delete_battle(self, game_id: str, n: int, back: bool) -> None:
+        """One battle out of a current or past session, or back into it."""
+        s = next((x for x in self.sessions.values() if x.game["id"] == game_id), None)
+        if s:
+            s.delete_battle(n, back)
+            if s.phase != "finished":
+                return
+        else:
+            game = self.store.past_game(game_id)
+            if game is None:
+                raise ValueError("That session isn't there any more")
+            s = Session(lambda _event: None, self._rules(), title=game_title(game))
+            s.restore({"game": game, "mode_state": game.get("mode_state")})
+            s.delete_battle(n, back)
+        if self.store.archive(s.record()) is None:
+            raise ValueError(self.store.last_error or "couldn't save the session")
+        self._last_stream_key = None                  # same files, new contents
 
     def _continue_session(self, game_id: str) -> None:
         """Make a past session the current one of its game; the one it replaces goes to the list.
@@ -967,7 +988,7 @@ class LiveApp:
             game["options"] = {**game["options"], "battles": 0}
             mode_state = {**mode_state, "options": game["options"]}
         game.update(phase="intermission", ended=None, current=None)
-        if s.battles and s.game["id"] != game_id and self.store.archive(s.record()) is None:
+        if s.has_battles and s.game["id"] != game_id and self.store.archive(s.record()) is None:
             raise ValueError(self.store.last_error or "couldn't save the current session")
         s.restore({"game": game, "mode_state": mode_state})
         s.dirty = True
@@ -986,7 +1007,9 @@ class LiveApp:
 
     def _end_battle(self) -> None:
         self.session.end_battle()
-        if self._ship_rule() == "spin":             # the ship is on the battle already; spin afresh
+        # the ship is on the battle already; spin afresh. With "My pick" in Tanks, a spin had the grind
+        # cards' corner until now: give it back
+        if self._ship_rule() == "spin" or (self.title_id == "wot" and self._ship_rule() == "pick"):
             self._selector_quiet("clear")
         self._obs_scene("between")
 

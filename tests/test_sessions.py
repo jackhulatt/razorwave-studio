@@ -101,3 +101,50 @@ def test_only_sessions_can_be_deleted(app, ident):
         with pytest.raises(ValueError):
             drive(app, cmd, {"id": ident})
     assert app.store.settings_path.exists()
+
+
+def test_a_deleted_battle_leaves_no_gap_and_its_number_is_not_used_again(app):
+    play(app)
+    drive(app, "battle_delete", {"id": "20260102-100000", "n": 1})
+    assert app.state()["summary"]["losses"] == 0
+    play(app)
+    assert [(b["n"], b["no"]) for b in app.state()["battles"]] == [(2, 1), (3, 2)]
+    drive(app, "battle_restore", {"id": "20260102-100000", "n": 1})
+    assert [(b["n"], b["no"]) for b in app.state()["battles"]] == [(1, 1), (2, 2), (3, 3)]
+    drive(app, "battle_delete", {"n": 3})                              # the current session, unnamed
+    drive(app, "battle_start")
+    assert app.state()["current"]["n"] == 4 and app.state()["current"]["no"] == 3
+
+
+def test_a_battle_of_a_past_session_can_go_too(app):
+    drive(app, "battle_delete", {"id": "20260101-100000", "n": 1})
+    assert app.last_stream()["played"] == 1
+    assert app.store.past_game("20260101-100000")["summary"]["battles"] == 1
+    drive(app, "battle_restore", {"id": "20260101-100000", "n": 1})
+    assert app.last_stream()["played"] == 2
+    with pytest.raises(ValueError, match="isn't there"):
+        drive(app, "battle_delete", {"id": "20260101-100000", "n": 9})
+
+
+def test_a_finished_session_is_saved_again_without_the_battle(app):
+    drive(app, "end_game")
+    drive(app, "battle_delete", {"id": "20260102-100000", "n": 1})
+    assert app.store.past_game("20260102-100000")["battles"] == []
+
+
+def test_a_session_whose_only_battle_is_deleted_is_kept(app):
+    drive(app, "battle_delete", {"n": 1})
+    drive(app, "new_game")
+    assert app.store.past_game("20260102-100000")["deleted"][0]["n"] == 1
+
+
+def test_a_spin_with_my_pick_is_over_when_its_tanks_battle_is(make_app):  # noqa: F811
+    app = make_app()
+    sent = []
+    app._selector_quiet = lambda cmd, payload=None: sent.append(cmd)
+    for title, cleared in (("wows", []), ("wot", ["clear"])):
+        drive(app, "title", {"title": title})
+        drive(app, "new_game", {"ships": {"rule": "pick"}})
+        sent.clear()
+        play(app)
+        assert sent == cleared

@@ -202,7 +202,7 @@ Jack grinds several tanks at once and leaves battles early, so results land out 
   arrive during a battle wait until it's over, because the corner is off screen.
 - Then 20 seconds of Current grinds and 10 seconds of Last battle, in turn.
 - No result yet tonight: only grinds. No targets: only Last battle. Neither: the garage card, as before.
-- A spin rule ("Spin every battle", "Spin once") replaces both. They're for "My pick".
+- A spin rule ("Spin every battle", "Spin once") replaces both. With "My pick", so does any spin, until its battle is over.
 - The Tonight panel doesn't change.
 
 **Dashboard** - a Grinds box: pick the tank, pick the next one (only those it leads to), check the XP needed, type
