@@ -8,6 +8,7 @@ import time
 import pytest
 
 from live.archive import archived
+from live.games import GameWatcher, open_titles, title_to_pick
 from live.scenes import OWN_SECONDS, SETTLE, SceneFollower, SceneWatcher
 from live.titles import DEFAULT_TITLE, SCENE_KEYS, TITLES, scene_for, scene_roles
 from tests.test_live import FakeObsSwitcher, drive, make_app, play, profile  # noqa: F401 - fixtures
@@ -236,6 +237,82 @@ def test_scenes_only_decide_when_they_can_tell_the_games_apart(app):
     assert app.title_id == "wot" and app.obs.switched == ["WOWS Stream Port"]
     drive(app, "settings", {"obs": {**SCENES, "enabled": False}})
     assert app._scene_address() is None
+
+
+# ---- the game that's open ----------------------------------------------------------------------
+
+def opened(app, *titles):
+    app.calls.put(("open_games", {"titles": titles}))
+    app.step()
+
+
+def test_the_open_game_is_picked_when_it_opens_or_closes():
+    none, ships, tanks, both = (frozenset(x) for x in ((), ("wows",), ("wot",), ("wows", "wot")))
+    for before, now, pick in ((none, tanks, "wot"), (none, ships, "wows"), (ships, both, "wot"),
+                              (both, ships, "wows"), (none, both, None), (tanks, none, None),
+                              (tanks, tanks, None), (ships, tanks, "wot")):
+        assert title_to_pick(before, now) == pick
+    assert open_titles({"worldoftanks.exe", "obs64.exe"}) == tanks
+    assert open_titles({"wgc.exe", "worldofwarships64.exe"}) == ships
+
+
+def test_the_watcher_only_speaks_up_on_a_change():
+    said, programs = [], [{"a.exe"}, {"worldoftanks.exe"}, {"worldoftanks.exe"}, OSError(), set()]
+
+    def running():
+        got = programs.pop(0)
+        if isinstance(got, OSError):
+            raise got
+        return got
+    w = GameWatcher(said.append, running)
+    for _ in range(5):
+        w.tick()
+    assert said == [{"wot"}, set()]
+
+
+def test_opening_a_game_picks_it_and_leaves_the_other_games_scene(app):
+    opened(app, "wot")
+    assert app.title_id == "wot" and app.obs.switched == ["WOT Stream Garage"]
+    show(app, "WOT Stream Garage")
+    show(app, "Break")
+    opened(app, "wot", "wows")
+    assert app.title_id == "wows" and app.obs.switched == ["WOT Stream Garage"]        # Break stays up
+
+
+def test_a_scene_or_the_dashboard_still_wins_afterwards(app):
+    opened(app, "wot")
+    show(app, "WOWS Stream Port")
+    show(app, "WOT Stream Garage")
+    show(app, "WOWS Stream Port")
+    assert app.title_id == "wows"
+    drive(app, "title", {"title": "wot"})
+    opened(app, "wot")                               # nothing opened or closed
+    drive(app, "title", {"title": "wows"})
+    opened(app, "wot")
+    assert app.title_id == "wows"
+
+
+def test_opening_the_other_game_waits_for_the_battle(app):
+    drive(app, "battle_start")
+    opened(app, "wot")
+    assert app.title_id == "wows" and app.state()["pending_title"] == "wot"
+    drive(app, "battle_end")
+    drive(app, "result", {"outcome": "win"})
+    app.step()
+    assert app.title_id == "wot"
+
+
+def test_the_open_game_beats_the_scene_left_up_from_last_time(make_app):  # noqa: F811
+    app = make_app()
+    app.obs = FakeObsSwitcher()
+    app.follower = SceneFollower(Clock())
+    drive(app, "settings", {"obs": {"enabled": True, **SCENES}})
+    opened(app, "wot")
+    show(app, "WOWS Stream Port")
+    assert app.title_id == "wot" and app.obs.switched == ["WOT Stream Garage"]
+    show(app, "WOT Stream Garage")
+    show(app, "WOWS Stream Port")                    # now it's Jack's own choice
+    assert app.title_id == "wows"
 
 
 def test_sources_go_into_every_picked_scene_once(app):

@@ -17,6 +17,7 @@ class Title:
     words: dict[str, str]        # what the dashboard and the overlay call things
     scene_prefix: str = ""       # its scenes in settings["obs"]: <prefix>battle_scene / <prefix>between_scene
     id_suffix: str = ""          # on its game ids: marks its sessions in History and in the analytics events
+    programs: tuple[str, ...] = ()   # its game, as Windows lists it (lower case): open means Jack plays it
     # what works in this title so far
     auto_battles: bool = False   # battles start and end by themselves
     spin: bool = False           # the selector
@@ -30,10 +31,12 @@ class Title:
 TITLES = {t.id: t for t in (
     Title("wows", "Warships",
           {"vehicle": "ship", "vehicles": "ships", "port": "port", "lost": "sunk"},
+          programs=("worldofwarships64.exe", "worldofwarships32.exe", "worldofwarships.exe"),
           auto_battles=True, spin=True, chaos=True),
     Title("wot", "Tanks",
           {"vehicle": "tank", "vehicles": "tanks", "port": "garage", "lost": "destroyed"},
-          scene_prefix="wot_", id_suffix="-wot", auto_battles=True, late_results=True),
+          scene_prefix="wot_", id_suffix="-wot", programs=("worldoftanks.exe",),
+          auto_battles=True, late_results=True),
 )}
 DEFAULT_TITLE = "wows"           # and what sessions saved before the switch belong to
 ROLES = ("battle", "between")

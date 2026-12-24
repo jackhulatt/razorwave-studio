@@ -45,6 +45,7 @@ from . import layout
 from .broadcast import MARKERS, Broadcast, battle_info
 from .content import Content, ContentError, chaos_effect_info, load_content
 from .feed import Feed
+from .games import GameWatcher, title_to_pick
 from .microphone import Microphone
 from .modes import MODE_CLASSES
 from .monitor import Monitor
@@ -522,6 +523,10 @@ class LiveApp:
         # the live OBS scene picks the title (started by the Windows run function)
         self.scenes = SceneWatcher(self._scene_address, getattr(self.obs, "password", ""),
                                    lambda scene: self.calls.put(("obs_live_scene", {"scene": scene})))
+        # so does opening a game (started by the Windows run function)
+        self.open_games: frozenset[str] = frozenset()
+        self._first_scene = True                     # OBS's scene when the app started hasn't counted yet
+        self.games = GameWatcher(lambda titles: self.calls.put(("open_games", {"titles": titles})))
         # the replays folder (started by the run functions, like the selector)
         self.replays = WatcherThread(lambda: self.settings["replays"],
                                      lambda kind, h: self.calls.put((f"replay_{kind}", h)),
@@ -585,8 +590,8 @@ class LiveApp:
 
     # -- the title (Warships or Tanks) -----------------------------------------------------------
     def _set_title(self, title: str, source: str) -> None:
-        """Jack chose a title ("dashboard") or went to one of its scenes ("obs"). During a battle, or
-        while a result is waiting, it's remembered and applied afterwards."""
+        """Jack chose a title ("dashboard"), went to one of its scenes ("obs") or opened the
+        game ("game"). During a battle, or while a result is waiting, it's applied afterwards."""
         if title not in TITLES:
             raise ValueError("Pick one of the games")
         if title == self.title_id:
@@ -616,6 +621,22 @@ class LiveApp:
         self._link_game()
         if source == "dashboard":                    # from OBS, Jack is on the scene he wants
             self._obs_scene("battle" if self.session.phase == "battle" else "between")
+        elif source == "game":
+            self._leave_other_scene()
+
+    def _open_games(self, titles: frozenset[str]) -> None:
+        """A game opened or closed. Only that moment counts, so a scene or the dashboard can still choose
+        the other one afterwards."""
+        title = title_to_pick(self.open_games, titles)
+        self.open_games = titles
+        if title:
+            self._set_title(title, "game")
+
+    def _leave_other_scene(self) -> None:
+        """OBS is on the other game's scene: go to this game's. Break and other scenes are left alone."""
+        title, _role = scene_roles(self.settings["obs"]).get(self.follower.scene, (None, ""))
+        if title and title != self.title_id:
+            self._obs_scene("battle" if self.session.phase == "battle" else "between")
 
     def _scene_address(self) -> tuple[str, int] | None:
         """Where to read the live scene, or None when it can't tell the titles apart."""
@@ -628,7 +649,10 @@ class LiveApp:
         if settled is None or self._scene_address() is None:
             return
         title, _role = scene_roles(self.settings["obs"]).get(settled, (None, ""))
-        if title:                                    # break and other scenes leave the title alone
+        first, self._first_scene = self._first_scene, False
+        if first and self.open_games == {self.title_id}:
+            self._leave_other_scene()                # left over from last time: the open game decides
+        elif title:                                  # break and other scenes leave the title alone
             self._set_title(title, "obs")
 
     # -- events ----------------------------------------------------------------------------------
@@ -777,6 +801,8 @@ class LiveApp:
             return {"title": self.title_id, "pending": bool(self.pending_title)}
         elif cmd == "obs_live_scene":
             self._live_scene(p["scene"])
+        elif cmd == "open_games":
+            self._open_games(frozenset(p["titles"]))
         elif cmd == "battle_start":
             s.start_battle(None if self._ship_rule() == "pick" else self._locked_ship())
             self._obs_scene("battle")
@@ -1311,6 +1337,7 @@ class LiveApp:
         self.selector.stop()
         self.obs.stop()
         self.scenes.stop()
+        self.games.stop()
         self.replays.stop()
         self.tanks.stop()
         for eid in list(self.engine.active):
@@ -1488,6 +1515,7 @@ def _run_windows(profile: Profile, port: int, dry_run: bool, allow_non_admin: bo
     chat.start()
     app.selector.start()
     app.obs.start()
+    app.games.start()
     app.scenes.start()
     app.replays.start()
     app.tanks.start()

@@ -24,6 +24,14 @@ Each title supplies: its words (ship/tank, port/garage, class names), API region
 data, battle watcher, results reader, stat line, chaos profile and OBS scenes. Shared code asks the title
 instead of assuming Warships.
 
+### The open game
+Opening Warships or Tanks picks that game (Jack, 24 December). `live/games.py` checks Windows' list of running
+programs every 2 seconds, by name only.
+- Only opening or closing counts: the game that just opened, or the only one left open. If both were open before
+  the app started, it keeps the last choice. A scene or the dashboard can still choose the other one afterwards.
+- With automatic scene switching on, OBS moves off the other game's scene. Break and other scenes stay up.
+- When the app starts, the open game beats a scene left up from last time.
+
 ### OBS scenes
 Four scenes, two per game. Jack picks them on the dashboard; the app never relies on their names.
 

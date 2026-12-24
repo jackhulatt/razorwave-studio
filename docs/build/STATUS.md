@@ -7,6 +7,8 @@
 
 - **Battles** · Start and end from `game.log`, or from the growing temporary replay if the log
   can't be read. The tank is named during the battle. Hotkeys and buttons still work.
+- **Open game** · Opening Warships or Tanks picks that game and moves OBS off the other game's
+  scene. Scenes and the dashboard switch still work afterwards.
 - **Results** · Read from the finished replay and saved without a key press. After leaving early
   the result reaches its own battle later, by start time.
 - **Shown** · Damage and kills, then assistance, blocked, spotted and base XP. Mastery badge,
@@ -16,15 +18,16 @@
   `data/live/wot-vehicles.json` and refreshed weekly.
 - **Not deployed** · Nothing in this branch, nor T1's `dashboard/studio/research.py` change.
 
-**Tests** · 452 Python tests (24 new) and Ruff passed. The real log and replays put through the
+**Tests** · 458 Python tests (30 new) and Ruff passed. The real log and replays put through the
 app's own matching: all 41 battles found the right replay, ten of them late. The tank rule
-found the right tank in all 46 replays. Browser check of the dashboard and overlay parts with
+found the right tank in all 46 replays. One real battle left early (M8A1) filled in by itself on
+its own row through the running app. World of Tanks was detected while open on Jack's PC. Browser check of the dashboard and overlay parts with
 Jack's real battles. **Not tested: a live battle in the full Windows app with OBS, or the overlay's
 position against the Tanks HUD at 2560×1440.**
 
 **Next** · Jack restarts the live app from this branch and plays Tanks: one battle to the end, one
 left early with another started straight after, and a look at the overlay against the HUD. Then
-one normal Warships battle. T3 (tank spin) after that. Merging also brings in the Studio work up
+one normal Warships battle, opening Warships while the app is on Tanks to see it follow. T3 (tank spin) after that. Merging also brings in the Studio work up
 to M5, which has its own Windows checks.
 
 ## Live T1 handover · Warships / Tanks switch · 24 December 2026 Taipei
