@@ -130,6 +130,8 @@ def make_handler(app, preview_dir: Path = PREVIEW_DIR):
                     feed_stream(self, app.feed, mods)
             elif path in ("/chaos/state", "/selector/state", "/live/state"):
                 self._json(app.feed.state(path.split("/")[1]))
+            elif path == "/live/ping":                   # a page asking whether the app is back
+                self._send(204, b"", "text/plain")
             elif path == "/live/history":
                 self._json(app.history())
             elif path == "/live/grind-tanks":

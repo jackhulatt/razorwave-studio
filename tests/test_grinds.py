@@ -269,10 +269,11 @@ def test_the_dashboards_list_only_has_tanks_that_lead_somewhere(grind_night):
     assert tree[0]["next"][0]["xp"] and not tree[0]["garage"]
 
 
-def test_the_overlay_script_loads():
+@pytest.mark.parametrize("name", ["elements.js", "bus.js"])
+def test_the_page_scripts_load(name):
     """One name declared twice stops every overlay, and nothing else here would notice."""
     node = shutil.which("node")
     if not node:
         pytest.skip("node isn't installed")
-    script = Path(__file__).parent.parent / "live" / "web" / "elements.js"
+    script = Path(__file__).parent.parent / "live" / "web" / name
     subprocess.run([node, "--check", str(script)], check=True, capture_output=True, timeout=30)

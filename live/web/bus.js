@@ -47,10 +47,16 @@
       // a WebSocket, not SSE: OBS's browser sources share one browser, which allows only 6 HTTP
       // connections to one site, and every overlay element is its own source (live/feed.py)
       connect(path) {
-        let wait = 500;
+        // While the app is closed, ask with a plain request whether it's back, and only then open the
+        // WebSocket: browsers make a site's failed WebSockets wait longer each time (Firefox up to a
+        // minute, even after a refresh), which left the dashboard empty long after the app had started.
+        const again = () => setTimeout(async () => {
+          try { await nativeFetch("/live/ping", { cache: "no-store" }); } catch (e) { return again(); }
+          open();
+        }, 1000);
         const open = () => {
           const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${path || "/feed"}`);
-          ws.onopen = () => { wait = 500; bus.deliver("conn", null, true); };
+          ws.onopen = () => bus.deliver("conn", null, true);
           ws.onmessage = e => {
             const d = JSON.parse(e.data);
             if (d.k === "hi") {
@@ -63,8 +69,7 @@
           };
           ws.onclose = () => {
             if (bus.connected) bus.deliver("conn", null, false);
-            setTimeout(open, wait);
-            wait = Math.min(wait * 2, 5000);
+            again();
           };
           bus.source = ws;
         };

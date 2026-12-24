@@ -14,8 +14,12 @@
 - **Files** · Targets in `data/live/grinds.json`. Wargaming's tank list is fetched again once,
   because the grinds need what each tank leads to.
 - **Not included** · Credit targets: Wargaming's balance lags for hours.
+- **Faster dashboard start** · The app was ready in half a second; Firefox was holding the page's
+  connection back after failed tries while the app was closed. Pages now ask `/live/ping` first
+  (`live/web/bus.js`). In a throwaway Firefox, closed for 72 and 92 seconds:
+  10 and 20 seconds before, 0.3 after. Not yet tried in Jack's own Firefox.
 
-**Tests** · 489 Python tests (19 new, 1 skipped) and Ruff passed. Throwaway headless app with Wargaming's real tank
+**Tests** · 492 Python tests and Ruff passed. Throwaway headless app with Wargaming's real tank
 list and simulated battles: both cards, the queue, moving up, undo and the Grinds box checked in the
 browser, and no Grinds box in Warships. One real battle proved the XP rule in the garage. **Not
 tested: a live battle with these cards, the missing-battles check against Jack's account in the

@@ -541,6 +541,12 @@ def served(make_app, tmp_path):
     server.server_close()
 
 
+def test_pages_can_ask_whether_the_app_is_back(served):
+    """bus.js asks this before it reopens the feed, so no WebSocket fails while the app is closed."""
+    with urllib.request.urlopen(served[1] + "/live/ping", timeout=5) as r:
+        assert r.status == 204 and r.read() == b""
+
+
 def get(url, **kw):
     with urllib.request.urlopen(url, timeout=5, **kw) as r:
         return r.status, r.headers, r.read()
