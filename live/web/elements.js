@@ -504,7 +504,8 @@ const Elements = (() => {
         const lines = (chat?.lines || []).filter(line => now - line.at < BATTLE_CHAT_S).slice(-6);
         const reserve = chaos?.run_state && chaos.run_state !== "killed" ? 100 + 113 * (chaos.active?.length || 0) : 0;
         if (!lines.length || reserve >= 390) return false;
-        el.className = "fill battle-chat";
+        // Tanks: under the game's team list, so it starts at the top and grows down (Jack, 24 Dec)
+        el.className = `fill battle-chat${live.title === "wot" ? " from-top" : ""}`;
         // Existing OBS sources can still be 720 px wide. Align both to the team list's right edge.
         const unit = Math.min(size.w / 467, size.h / 450);
         el.style.setProperty("--u", unit + "px");

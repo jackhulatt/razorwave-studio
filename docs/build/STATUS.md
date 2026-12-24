@@ -13,17 +13,21 @@
   the result reaches its own battle later, by start time.
 - **Shown** · Damage and kills, then assistance, blocked, spotted and base XP. Mastery badge,
   tonight's assistance and blocked, best share of team damage, most played, maps and tank types.
+- **Overlay places** · Tanks has its own spots for the battle widget and viewer chat, clear of
+  its HUD. Moved in Jack's WoT Stream scene on 24 December.
+- **OBS capture** · All four scenes share one capture, now pointed at World of Tanks. The two
+  Warships scenes need their own Warships capture before the next Warships stream.
 - **Settings** · Settings → Tanks battles: on or off, and the game folder (found by itself).
 - **Files** · Read-only in the game folder. Tank names come from Wargaming's list, kept in
   `data/live/wot-vehicles.json` and refreshed weekly.
 - **Not deployed** · Nothing in this branch, nor T1's `dashboard/studio/research.py` change.
 
-**Tests** · 458 Python tests (30 new) and Ruff passed. The real log and replays put through the
+**Tests** · 459 Python tests (31 new) and Ruff passed. The real log and replays put through the
 app's own matching: all 41 battles found the right replay, ten of them late. The tank rule
 found the right tank in all 46 replays. One real battle left early (M8A1) filled in by itself on
 its own row through the running app. World of Tanks was detected while open on Jack's PC. Browser check of the dashboard and overlay parts with
-Jack's real battles. **Not tested: a live battle in the full Windows app with OBS, or the overlay's
-position against the Tanks HUD at 2560×1440.**
+Jack's real battles. **Not tested: a live battle in the full Windows app
+with OBS.**
 
 **Next** · Jack restarts the live app from this branch and plays Tanks: one battle to the end, one
 left early with another started straight after, and a look at the overlay against the HUD. Then

@@ -143,7 +143,9 @@ Log watcher, tank ID, results reader, stat line, Tonight list, most played, maps
 in Tanks mode. This is enough to stream with.
 - **Accept when:** a full battle starts, names the tank, ends and fills in without a key press; leaving early
   and starting another battle puts both results on the right rows; hotkeys still work if the log can't be read.
-- Check the battle overlay's position against the Tanks HUD at 2560×1440.
+- The battle overlay was checked against Jack's recorded Tanks HUD at 2560×1440. `TITLE_SPOTS` in
+  `live/layout.py` puts the widget at 470, 8 (between the team list and the score bar) and viewer chat at 8, 446,
+  straight under the team list. Chat fills from the top in Tanks. Warships is unchanged.
 
 **Built:** `live/tanks/` (`replay.py`, `watcher.py`, `vehicles.py`, `stats.py`) and `_tank_*` in `live/app.py`.
 - A result is saved by itself in Tanks. It fills in only what Jack hasn't. A note being typed is kept.

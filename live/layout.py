@@ -53,10 +53,20 @@ SOURCES = [
 ]
 BY_NAME = {s["name"]: s for s in SOURCES}
 
+# Where a title's own HUD needs a source elsewhere (x, y). Tanks (Jack, 24 Dec, checked on his footage at
+# 2560x1440): the widget between the team list and the score bar, viewer chat straight under the team list.
+TITLE_SPOTS = {"wot": {"widget": (470, 8), "battle-chat": (8, 446)}}
 
-def scene_sources(scene: str) -> list[dict]:
+
+def title_sources(title: str = "wows") -> list[dict]:
+    spots = TITLE_SPOTS.get(title, {})
+    return [{**s, "box": {**s["box"], **dict(zip("xy", spots[s["name"]], strict=True))}}
+            if s["name"] in spots else s for s in SOURCES]
+
+
+def scene_sources(scene: str, title: str = "wows") -> list[dict]:
     """The sources a scene should have, bottom to top."""
-    return [s for s in SOURCES if scene in s["scenes"]]
+    return [s for s in title_sources(title) if scene in s["scenes"]]
 
 
 def page_path(url: str) -> str:
@@ -65,8 +75,8 @@ def page_path(url: str) -> str:
     return "/" + rest.split("/", 1)[1] if "/" in rest else "/"
 
 
-def obs_plan(scene: str, existing_urls: list[str], base: str) -> list[dict]:
+def obs_plan(scene: str, existing_urls: list[str], base: str, title: str = "wows") -> list[dict]:
     """The sources to add to a scene: those whose page isn't in it yet (matched on the page, so the
     "Chaos Agent Masks" Jack added by hand counts). ``base``: our address as OBS should load it."""
     have = {page_path(u) for u in existing_urls if u}
-    return [{**s, "url": base + s["url"]} for s in scene_sources(scene) if s["url"] not in have]
+    return [{**s, "url": base + s["url"]} for s in scene_sources(scene, title) if s["url"] not in have]

@@ -318,18 +318,18 @@ def test_the_open_game_beats_the_scene_left_up_from_last_time(make_app):  # noqa
 def test_sources_go_into_every_picked_scene_once(app):
     asked = []
 
-    def add(scene, which, base):
-        asked.append((scene, which))
+    def add(scene, which, base, title):
+        asked.append((scene, which, title))
         return {"added": [], "hidden": []}
     app.obs.add_sources = add
     app.obs_sources({})
-    assert asked == [("WOWS Stream", "battle"), ("WOWS Stream Port", "between"),
-                     ("WOT Stream", "battle"), ("WOT Stream Garage", "between")]
+    assert asked == [("WOWS Stream", "battle", "wows"), ("WOWS Stream Port", "between", "wows"),
+                     ("WOT Stream", "battle", "wot"), ("WOT Stream Garage", "between", "wot")]
     drive(app, "settings", {"obs": {**dict.fromkeys(SCENE_KEYS, ""), "battle_scene": "One",
                                     "between_scene": "One", "wot_battle_scene": "One"}})
     asked.clear()
     app.obs_sources({})
-    assert asked == [("One", "battle"), ("One", "between")]
+    assert asked == [("One", "battle", "wows"), ("One", "between", "wows")]
 
 
 # ---- what Tanks doesn't have yet ---------------------------------------------------------------

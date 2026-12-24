@@ -164,11 +164,12 @@ class ObsSwitcher(threading.Thread):
         """Ask OBS for its scenes (dashboard "Check OBS"). Blocks the caller, not the main loop."""
         return self._ask("list", None, timeout)
 
-    def add_sources(self, scene: str, which: str, base: str, timeout: float = TIMEOUT * 6 + 2) -> dict:
+    def add_sources(self, scene: str, which: str, base: str, title: str = "wows",
+                    timeout: float = TIMEOUT * 6 + 2) -> dict:
         """Add the overlay sources ``scene`` lacks (live/layout.py, ``which``: battle | between) at
-        their default boxes, scaled to OBS's canvas, and hide the old whole-screen page in it.
+        ``title``'s default boxes, scaled to OBS's canvas, and hide the old whole-screen page in it.
         Returns ``{added: [names], hidden: [names]}``. Blocks the caller, not the main loop."""
-        return self._ask("add", (scene, which, base), timeout)
+        return self._ask("add", (scene, which, base, title), timeout)
 
     def _ask(self, kind: str, data, timeout: float):
         box: dict = {}
@@ -195,7 +196,8 @@ class ObsSwitcher(threading.Thread):
             out.append((item, url))
         return out
 
-    def _add(self, scene: str, which: str, base: str, *, chat_only: bool = False) -> dict:
+    def _add(self, scene: str, which: str, base: str, title: str = "wows", *,
+             chat_only: bool = False) -> dict:
         from live.layout import obs_plan, page_path
 
         video = self._do("GetVideoSettings")
@@ -210,7 +212,7 @@ class ObsSwitcher(threading.Thread):
                 return {"added": [], "hidden": []}
         names = {str(i.get("inputName")) for i in self._do("GetInputList").get("inputs") or []}
         added, hidden = [], []
-        for src in obs_plan(which, [url for _, url in items], base):
+        for src in obs_plan(which, [url for _, url in items], base, title):
             label, box = src["label"], src["box"]
             if chat_only and (src["name"] != "battle-chat" or label in names):
                 continue

@@ -222,6 +222,7 @@ html.look-soft .frame { border: 0; border-radius: var(--radius); box-shadow: ins
 
 /* Battle browser source only. The panel disappears with the last message. */
 .battle-chat { display: flex; flex-direction: column; justify-content: flex-end; gap: calc(5 * var(--u)); }
+.battle-chat.from-top { justify-content: flex-start; }
 .battle-chat .message { flex: none; border-radius: calc(7 * var(--u)); background: rgba(11,17,25,.90);
   color: #f7f9fc; font: 550 calc(24 * var(--u))/1.27 var(--sans); padding: calc(10 * var(--u)) calc(14 * var(--u));
   overflow-wrap: anywhere; box-sizing: border-box; }

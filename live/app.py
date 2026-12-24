@@ -1198,14 +1198,17 @@ class LiveApp:
         (live/layout.py), and hide the old whole-screen page there. Never moves or deletes a source.
         Runs on the server thread; waits on OBS only."""
         cfg = self.settings["obs"]
-        scenes = dict.fromkeys((cfg[t.scene_key(role)], role) for t in TITLES.values() for role in ROLES
-                               if cfg[t.scene_key(role)])
+        scenes: dict[tuple[str, str], str] = {}      # a scene both games use keeps the Warships places
+        for t in TITLES.values():
+            for role in ROLES:
+                if cfg[t.scene_key(role)]:
+                    scenes.setdefault((cfg[t.scene_key(role)], role), t.id)
         if not scenes:
             raise ValueError("Pick your OBS scenes first")
         base = f"http://localhost:{self.port}"
         added, hidden = [], []
-        for scene_name, which in scenes:
-            done = self.obs.add_sources(scene_name, which, base)
+        for (scene_name, which), title in scenes.items():
+            done = self.obs.add_sources(scene_name, which, base, title)
             added += [f"{name} ({scene_name})" for name in done["added"]]
             hidden += [f"{name} ({scene_name})" for name in done["hidden"]]
         parts = [f"Added {', '.join(added)}." if added else "Every scene already has its sources."]
@@ -1255,7 +1258,7 @@ class LiveApp:
             "hotkeys": {k: h.text for k, h in self.hotkeys.items()},
             "headless": self.headless,
             "stage": list(STAGE),
-            "sources": layout.SOURCES,
+            "sources": layout.title_sources(self.title_id),
             "last_stream": self.last_stream(),
             "replay_stats": self.replay_stats(),
             "game_box": layout.GAME_BOX,

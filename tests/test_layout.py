@@ -36,6 +36,15 @@ def test_plan_skips_pages_a_scene_already_has_whatever_the_host():
     assert page_path("http://localhost:8765") == "/"
 
 
+def test_tanks_moves_the_widget_and_chat_off_its_hud():
+    ships, tanks = ({s["name"]: s["box"] for s in obs_plan("battle", [], "", title)}
+                    for title in ("wows", "wot"))
+    assert tanks["widget"] == {"x": 470, "y": 8, "w": 430, "h": 150}
+    assert tanks["battle-chat"] == {"x": 8, "y": 446, "w": 467, "h": 450}
+    assert ships["widget"]["x"] == 8 and ships["battle-chat"]["y"] == 604          # Warships unchanged
+    assert {n for n in ships if ships[n] != tanks[n]} == {"widget", "battle-chat"}
+
+
 def test_settings_from_the_layout_editor_are_dropped():
     old = {"hud": "flat", "widget": {"x": 1},
            "layout": {"battle": {"widget": {"x": 100}}},
