@@ -7,7 +7,9 @@
 const Elements = (() => {
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const WORD = { win: "Win", loss: "Loss", draw: "Draw" };
-  const CLASS = { DD: "destroyer", CA: "cruiser", CL: "cruiser", BB: "battleship", CV: "carrier", SS: "submarine" };
+  const CLASS = { DD: "destroyer", CA: "cruiser", CL: "cruiser", BB: "battleship", CV: "carrier", SS: "submarine",
+    LT: "light tank", MT: "medium tank", HT: "heavy tank", TD: "tank destroyer", SPG: "SPG" };
+  const MASTERY = ["", "3rd Class", "2nd Class", "1st Class", "Ace Tanker"];
   const TONIGHT_HOURS = 12;            // "tonight": this game's battles within 12 hours of its latest one
 
   // what "Between battles" on the dashboard leaves on: panels (everything), selector (ships only), nothing
@@ -40,7 +42,8 @@ const Elements = (() => {
   }
   const num = n => Number(n || 0).toLocaleString("en-GB");
   const pct = (a, b) => (b ? `${Math.round(100 * a / b)}%` : "–");
-  const PLURAL = { DD: "Destroyers", CA: "Cruisers", BB: "Battleships", CV: "Carriers", SS: "Submarines" };
+  const PLURAL = { DD: "Destroyers", CA: "Cruisers", BB: "Battleships", CV: "Carriers", SS: "Submarines",
+    LT: "Light tanks", MT: "Medium tanks", HT: "Heavy tanks", TD: "Tank destroyers", SPG: "SPGs" };
   const ROTATE_MS = 15000;              // the side panel's facts change every 15 s
   const CHAT_FRESH_S = 300;             // chat holds the side panel while someone spoke in the last 5 min
   const BATTLE_CHAT_S = 30;
@@ -49,7 +52,7 @@ const Elements = (() => {
   function classBars(counts) {
     const rows = Object.entries(counts || {});
     const top = Math.max(1, ...rows.map(([, n]) => n));
-    return `<div class="bars">${rows.map(([k, n]) => `<div class="bar"><span>${PLURAL[k] || esc(k)}</span>
+    return `<div class="bars${"TD" in (counts || {}) ? " wide" : ""}">${rows.map(([k, n]) => `<div class="bar"><span>${PLURAL[k] || esc(k)}</span>
       <i style="width:${(100 * n / top).toFixed(1)}%"></i><b>${n}</b></div>`).join("")}</div>`;
   }
   const chips = outs => `<div class="boxes">${outs.map((o, i) => `<span class="${esc(o)}">${{ win: "W", loss: "L", draw: "D" }[o] || "–"}</span>`).join("")}</div>`;
@@ -103,7 +106,7 @@ const Elements = (() => {
       const max = Math.max(1, ...per.top.map(m => m.battles));
       pages.push({ key: `most-${per.key}`, html: `<div class="flat-kicker">Most played<span class="period"> · ${esc(per.label.toLowerCase())}</span></div>
         <div class="list ranked">${per.top.map(m => `<div style="--share:${m.battles * 100 / max}%"><span>${esc(m.name)}</span><b>${num(m.battles)}</b></div>`).join("")}</div>
-        <p>${num(per.battles)} battles in ${num(per.ships)} ${per.ships === 1 ? "ship" : "ships"}</p>` });
+        <p>${num(per.battles)} battles in ${num(per.ships)} ${per.ships === 1 ? words(live).vehicle : words(live).vehicles}</p>` });
     }
     const car = sel && sel.career;
     if (car && car.battles && (car.most_played || []).length) {
@@ -117,7 +120,7 @@ const Elements = (() => {
     }
     if (rs && Object.keys(rs.classes || {}).length) {
       const n = Object.values(rs.classes).reduce((a, b) => a + b, 0);
-      pages.push({ key: "classes", html: `<div class="flat-kicker">Ship types in ${esc(rs.month_label)}</div>
+      pages.push({ key: "classes", html: `<div class="flat-kicker">${esc(cap(words(live).vehicle))} types in ${esc(rs.month_label)}</div>
         <div class="big">${num(n)} battles</div>${classBars(rs.classes)}` });
     }
     if (sel && sel.result && rule !== "pick" && Object.keys(sel.pool_classes || {}).length) {
@@ -151,6 +154,17 @@ const Elements = (() => {
         pages.push({ k: "best", html: `<div class="flat-kicker">Best battle</div><div class="big">${short(best.replay.damage)}<small>${esc((best.ship || {}).name || `Battle ${best.n}`)}</small></div>` });
       }
     }
+    // Tanks: what the damage number leaves out, and Jack's best share of his team's damage
+    const tanks = done.filter(b => b.replay && typeof b.replay.blocked === "number").map(b => b.replay);
+    const sum = k => tanks.reduce((t, r) => t + (r[k] || 0), 0);
+    if (sum("assistance") || sum("blocked")) {
+      const [a, b] = [["assistance", "Assistance"], ["blocked", "Blocked"]].filter(([k]) => sum(k));
+      pages.push({ k: "sup", html: `<div class="flat-kicker">${a[1]} tonight</div><div class="big">${short(sum(a[0]))}${b ? `<small>${short(sum(b[0]))} blocked</small>` : ""}</div>` });
+    }
+    const share = Math.max(0, ...tanks.map(r => r.team_share || 0));
+    if (share) {
+      pages.push({ k: "share", html: `<div class="flat-kicker">Best share of team damage</div><div class="big">${share}%</div>` });
+    }
     const known = done.filter(b => typeof b.survived === "boolean");
     if (known.length > 1) {
       pages.push({ k: "surv", html: `<div class="flat-kicker">Survived</div><div class="big">${known.filter(b => b.survived).length} of ${known.length}</div>` });
@@ -181,6 +195,11 @@ const Elements = (() => {
   function battleStats(b) {
     const r = b.replay || {};
     const n = (v, one, many) => v === 1 ? one : many;
+    if (typeof r.blocked === "number") {               // Tanks: zeros only on the main line
+      return [[r.damage, "damage"], [r.kills, n(r.kills, "kill", "kills")], [r.assistance || null, "assistance"],
+        [r.blocked || null, "blocked"], [r.spotted || null, "spotted"], [r.xp || null, "base XP"]]
+        .filter(([v]) => typeof v === "number").map(([v, w]) => `<b>${short(v)}</b> ${w}`);
+    }
     // assists and captures only when there are some: a row of zeros says nothing (step 2c)
     return [[r.damage, "damage"], [r.kills, n(r.kills, "kill", "kills")], [r.spotting, "spotting"],
       [r.potential, "potential"], [r.assists || null, n(r.assists, "assist", "assists")],
@@ -205,7 +224,7 @@ const Elements = (() => {
     return rows.map(({ b, now }) => b
       ? `<div class="row ${b.outcome || ""}"><div class="n">${b.n}</div><div class="res">${WORD[b.outcome] || "—"}</div>
           ${page && battleStats(b).length ? statsCell(battleStats(b))
-            : `<div class="sh"><div class="l1">${b.ship ? esc(b.ship.name) : ""}${b.survived === true ? '<span class="flat-tag tag">Survived</span>' : ""}</div>${shipSub(b.ship)}</div>`}</div>`
+            : `<div class="sh"><div class="l1">${b.ship ? esc(b.ship.name) : ""}${b.survived === true ? '<span class="flat-tag tag">Survived</span>' : ""}${MASTERY[(b.replay || {}).mastery || 0] ? `<span class="flat-tag tag">${MASTERY[b.replay.mastery]}</span>` : ""}</div>${shipSub(b.ship)}</div>`}</div>`
       : `<div class="row now"><div class="n">${now.n}</div><div class="res">${live.phase === "result" ? "Ended" : "In battle"}</div>
           <div class="sh">${now.ship ? esc(now.ship.name) : ""}</div></div>`).join("");
   }
@@ -329,6 +348,8 @@ const Elements = (() => {
         el.style.height = `${size.h}px`;
         if (list.length) {
           const won = list.filter(b => b.outcome === "win").length;
+          // a Tanks battle left early has no result for a while: it isn't a battle not won
+          const counted = live.title === "wot" ? list.filter(b => b.outcome).length : list.length;
           // two battles at a time, newest first: their ships, then their numbers (if the replays
           // gave any), then the next two (Jack, 11 Dec 2026), round and round
           const all = list.slice().reverse();
@@ -343,7 +364,7 @@ const Elements = (() => {
             ? `<span class="dots">${Array.from({ length: Math.ceil(all.length / TONIGHT_ROWS) }, (_, k) =>
               `<i class="${k * TONIGHT_ROWS === all.indexOf(step.pair[0]) ? "on" : ""}"></i>`).join("")}</span>` : "";
           put(el, `<div class="head"><span class="flat-kicker">Tonight · ${list.length} played</span>${dots}` +
-            `<span class="rate">${pct(won, list.length)} won</span></div>` +
+            `<span class="rate">${pct(won, counted)} won</span></div>` +
             `<div class="rows">${rowsHtml(live, step.pair.map(b => ({ b })), step.page)}` +
             // an odd last page keeps its row the usual height
             `${dots && step.pair.length < TONIGHT_ROWS ? '<div class="row gap"></div>' : ""}</div>`);

@@ -285,6 +285,19 @@
       </div>
 
       <div class="panel stack">
+        <h2>Tanks battles</h2>
+        <p class="soft">Starts and ends battles by itself from the game's log, with the tank you're in, and saves the
+          result from the replay. Leave early and the result fills in when that battle is over. Turn on battle
+          recording in the game's settings. Only random battles count. The hotkeys and buttons still work.</p>
+        <label><input type="checkbox" id="tkOn"> Start and end battles automatically</label>
+        <p id="tkState" class="soft"></p>
+        <div class="kv">
+          <label for="tkFolder">Game folder</label>
+          <div class="row"><input id="tkFolder" class="grow" placeholder="Found automatically"><button class="small" id="tkSave">Save</button></div>
+        </div>
+      </div>
+
+      <div class="panel stack">
         <h2>Warships replays</h2>
         <p class="soft">Starts and ends battles by itself from the game's replays folder, with the ship you're in.
           Turn on “Record replays” in the game's settings. The hotkeys and buttons still work.
@@ -550,7 +563,8 @@ function drawShipRow() {
   const row = $("shipRow");
   if (live.phase === "battle") { row.hidden = true; return; }
   row.hidden = false;
-  if (rule === "pick") { row.innerHTML = '<span class="soft">' + cap(word("vehicles")) + ": my pick. Type the " + word("vehicle") + " in the result.</span>"; return; }
+  if (rule === "pick") { row.innerHTML = '<span class="soft">' + cap(word("vehicles")) + ": my pick. " + (live.title === "wot" && ((live.settings || {}).tanks || {}).enabled
+    ? "The app picks up the tank you play." : "Type the " + word("vehicle") + " in the result.") + "</span>"; return; }
   if (sel.status !== "ready") { row.innerHTML = `<span class="soft">The ship selector isn't running.</span>`; return; }
   const s = selState || {}, card = s.locked || s.result;
   const name = card ? `<b>${esc(card.name)}</b> <span class="muted">${esc(card.tier_roman ? "Tier " + card.tier_roman : "")}</span>` : '<span class="muted">not spun yet</span>';
@@ -585,7 +599,12 @@ function drawResult() {
   const inResult = live.phase === "result";
   $("resultPanel").hidden = !inResult;
   document.querySelector('nav a[data-tab="live"]').innerHTML = "Live" + (inResult ? '<span class="dot"></span>' : "");
-  if (!inResult) return;
+  if (!inResult) {                                    // saved by itself (Tanks): keep a note being typed
+    const saved = lastPhase === "result" && live.battles[live.battles.length - 1], typed = $("note").value.trim();
+    if (saved && typed && !saved.note && saved.replay && live.title === "wot") liveCmd("edit_result", { n: saved.n, note: typed }, "Note saved");
+    if (lastPhase === "result") $("note").value = "";
+    return;
+  }
   const c = live.current;
   if (lastPhase !== "result") {                       // fresh form for a fresh battle
     form.outcome = null; form.survived = null; form.touched = {}; $("note").value = "";
@@ -600,8 +619,9 @@ function drawResult() {
 }
 // The replay's reading is a suggestion: it fills what Jack hasn't picked, and he still saves.
 function fillFromReplay(r) {
-  $("replayLine").hidden = !r;
-  if (!r) return;
+  const waiting = !r && live.title === "wot" && (live.tanks || {}).note || "";
+  $("replayLine").hidden = !r && !waiting;
+  if (!r) { $("replayLine").textContent = waiting; return; }
   for (const key of ["outcome", "survived"]) {
     if (form.touched[key] || r[key] == null) continue;
     form[key] = r[key];
@@ -615,6 +635,12 @@ function fillFromReplay(r) {
 function replayStats(r) {
   if (!r) return "";
   const k = n => n == null ? "–" : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
+  if (r.blocked != null) {                            // Tanks
+    const full = n => Number(n || 0).toLocaleString("en-GB");
+    return [`${full(r.damage)} damage · ${r.kills} ${r.kills === 1 ? "kill" : "kills"}`, r.assistance ? `${full(r.assistance)} assistance` : "",
+      r.blocked ? `${full(r.blocked)} blocked` : "", r.spotted ? `${r.spotted} spotted` : "", r.xp ? `${full(r.xp)} base XP` : "",
+      ["", "3rd Class", "2nd Class", "1st Class", "Ace Tanker"][r.mastery || 0]].filter(Boolean).join(" · ");
+  }
   const more = [r.potential != null ? `${k(r.potential)} potential` : "",
     r.assists != null ? `${r.assists} ${r.assists === 1 ? "assist" : "assists"}` : "",
     r.captures != null ? `${r.captures} ${r.captures === 1 ? "cap" : "caps"}` : ""].filter(Boolean);
@@ -657,12 +683,14 @@ function drawBattles() {
 }
 function replayCell(b) {
   const r = b.replay;
-  if (!r) return "—";
+  if (!r) return b.replay_file && live.title === "wot" ? "Fills in when that battle is over" : "—";
   const label = { win: "Win", loss: "Loss", draw: "Draw" };
   const differs = (r.outcome != null && b.outcome && r.outcome !== b.outcome)
     || (r.survived != null && b.survived != null && r.survived !== b.survived);
   const said = [r.outcome ? label[r.outcome] : "", r.survived == null ? "" : r.survived ? "survived" : word("lost")].filter(Boolean).join(", ");
-  return `${esc(replayStats(r))}${said ? `<br><small${differs ? ' class="warn" title="Differs from the saved result"' : ""}>${esc(said)}</small>` : ""}`;
+  let stats = esc(replayStats(r));
+  if (r.blocked != null) stats = stats.replace(/^(.*?·.*?) · /, "$1<br>");       // Tanks: two lines, like the overlay
+  return `${stats}${said ? `<br><small${differs ? ' class="warn" title="Differs from the saved result"' : ""}>${esc(said)}</small>` : ""}`;
 }
 function drawTonight() {
   const s = live.summary || {};
@@ -731,7 +759,7 @@ function syncWidget(force = false) {
   const inMatch = live.phase === "battle" && live.current;
   $("widgetCaption").textContent = inMatch ? "Preview · current battle" : "Preview · example battle";
   const current = inMatch || (live.title === "wot" ? { n: 3, map: "Siegfried Line", battle_type: "Random",
-    ship: { name: "T 25", tier_roman: "VIII", nation_label: "Germany" } } : { n: 3, map: "Tears of the Desert", battle_type: "Random",
+    ship: { name: "FV4602 Victorious", tier_roman: "X", class_short: "HT", nation_label: "UK" } } : { n: 3, map: "Tears of the Desert", battle_type: "Random",
     ship: { name: "Belfast", tier_roman: "VII", class_short: "CL", nation_label: "UK",
       selection: "Ship spin", objective: "Survive the battle" } });
   const state = { ...live, phase: "battle", current, settings: { ...live.settings, battle_widget: options } };
@@ -961,6 +989,16 @@ function drawReplays() {
       ${(cfg.types || []).includes(t.value) ? "checked" : ""}> ${esc(t.label)}</label>`).join("");
   }
 }
+const tkSet = (body, ok) => liveCmd("settings", { tanks: body }, ok);
+$("tkOn").onchange = () => tkSet({ enabled: $("tkOn").checked }, $("tkOn").checked ? "Automatic start and end on" : "Automatic start and end off");
+$("tkSave").onclick = () => tkSet({ folder: $("tkFolder").value }, "Saved");
+function drawTanks() {
+  const cfg = (live.settings || {}).tanks || {}, st = live.tanks || {};
+  $("tkOn").checked = !!cfg.enabled;
+  if (document.activeElement !== $("tkFolder")) $("tkFolder").value = cfg.folder || "";
+  $("tkFolder").placeholder = st.folder && !cfg.folder ? `Found: ${st.folder}` : "Found automatically";
+  $("tkState").textContent = [st.message, st.note].filter(Boolean).join(" · ");
+}
 let urlsDrawn = false;
 function drawUrls() {
   if (urlsDrawn || !live.sources) return;
@@ -979,7 +1017,7 @@ const HOTKEY_NAMES = { battle_start: "Start battle", battle_end: "End battle", m
   ship_spin: "Spin ship", ship_lock: "Lock in ship", kill: "Chaos kill switch", session: "Chaos start / pause",
   spin: "Chaos roll now", timer: "Chaos timer", dry_run: "Chaos dry run", mode: "Chaos random / chat" };
 function drawSettings() {
-  drawObs(false); drawReplays(); drawUrls();
+  drawObs(false); drawReplays(); drawTanks(); drawUrls();
   const s = live.settings || {};
   $("hud").querySelectorAll("button").forEach(b => b.classList.toggle("sel", b.dataset.v === s.hud));
   $("ticks").querySelectorAll("button").forEach(b => b.classList.toggle("sel", b.dataset.v === s.ticks));

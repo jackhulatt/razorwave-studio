@@ -152,6 +152,7 @@ html.look-soft .frame { border: 0; border-radius: var(--radius); box-shadow: ins
 .bars { display: flex; flex-direction: column; gap: calc(var(--u) * 10); margin-top: calc(var(--u) * 18); }
 .bar { display: grid; grid-template-columns: calc(var(--u) * 170) 1fr calc(var(--u) * 64); align-items: center;
   gap: calc(var(--u) * 12); font: 800 calc(var(--u) * 24)/1 var(--sans); }
+.bars.wide .bar { grid-template-columns: calc(var(--u) * 205) 1fr calc(var(--u) * 64); }   /* "Tank destroyers" */
 .bar span { color: var(--ink-soft); white-space: nowrap; }
 .bar i { display: block; height: calc(var(--u) * 26); background: var(--ink); min-width: calc(var(--u) * 4);
   animation: grow .8s ease-out both; transform-origin: left; }

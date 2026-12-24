@@ -1,5 +1,32 @@
 # Status
 
+## Live T2 handover · automatic Tanks battles · 24 December 2026 Taipei
+
+`codex/live-t2-tanks-battles` starts at T1, `b65ac7d`. Not merged. Details:
+[World of Tanks mode](14-world-of-tanks.md).
+
+- **Battles** · Start and end from `game.log`, or from the growing temporary replay if the log
+  can't be read. The tank is named during the battle. Hotkeys and buttons still work.
+- **Results** · Read from the finished replay and saved without a key press. After leaving early
+  the result reaches its own battle later, by start time.
+- **Shown** · Damage and kills, then assistance, blocked, spotted and base XP. Mastery badge,
+  tonight's assistance and blocked, best share of team damage, most played, maps and tank types.
+- **Settings** · Settings → Tanks battles: on or off, and the game folder (found by itself).
+- **Files** · Read-only in the game folder. Tank names come from Wargaming's list, kept in
+  `data/live/wot-vehicles.json` and refreshed weekly.
+- **Not deployed** · Nothing in this branch, nor T1's `dashboard/studio/research.py` change.
+
+**Tests** · 452 Python tests (24 new) and Ruff passed. The real log and replays put through the
+app's own matching: all 41 battles found the right replay, ten of them late. The tank rule
+found the right tank in all 46 replays. Browser check of the dashboard and overlay parts with
+Jack's real battles. **Not tested: a live battle in the full Windows app with OBS, or the overlay's
+position against the Tanks HUD at 2560×1440.**
+
+**Next** · Jack restarts the live app from this branch and plays Tanks: one battle to the end, one
+left early with another started straight after, and a look at the overlay against the HUD. Then
+one normal Warships battle. T3 (tank spin) after that. Merging also brings in the Studio work up
+to M5, which has its own Windows checks.
+
 ## Live T1 handover · Warships / Tanks switch · 24 December 2026 Taipei
 
 `codex/live-t1-game-switch` starts at the M5 handover `d454a37`. Plan and scope:
@@ -23,7 +50,8 @@ overlay, hotkeys and ship selector running.**
 
 **Next** · Jack tests on Windows: pick the four scenes, press Add missing sources to OBS, go
 between a WOWS and a WOT scene, switch mid-battle, restart in Tanks, then play one Warships
-battle to confirm nothing changed. Merge after that, then start T2.
+battle to confirm nothing changed. Jack confirmed the scenes work (24 December); the mid-battle
+switch and the Warships battle weren't reported.
 
 ## Studio M5 handover · 22 December 2026 Taipei
 

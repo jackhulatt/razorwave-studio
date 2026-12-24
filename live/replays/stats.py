@@ -70,11 +70,15 @@ class ReplayStats:
         return [h for h in self._seen.values() if h and h.get("match_group") in wanted]
 
 
-def summarise(battles: list[dict], now: datetime, name=None) -> dict:
+def summarise(battles: list[dict], now: datetime, name=None, kind=None, order=None) -> dict:
     """Most played this week (from Monday), this month and this year; the maps and classes of this
     month. A period is left out when it has too few battles, or the same battles as a shorter one
     (early in the month, "this month" would only repeat "this week"). `name(ship_id)` gives the
-    selector's proper ship name; the file's own name is the fallback."""
+    selector's proper ship name; the file's own name is the fallback. `kind(battle)` gives its class and
+    `order` the classes' order on the card (Warships' own by default)."""
+    kind = kind or (lambda h: ship_class(h.get("vehicle", "")))
+    order = order or CLASS_LETTERS.values()
+
     def ship_name(h: dict) -> str:
         return (name(h.get("ship_id")) if name else None) or h.get("ship_name") or "Unknown ship"
 
@@ -94,12 +98,12 @@ def summarise(battles: list[dict], now: datetime, name=None) -> dict:
                         "top": [{"name": n, "battles": c} for n, c in top]})
     month = [h for h in battles if starts[1][2] <= h["when"] <= now]
     maps = Counter(h["map"] for h in month if h.get("map")).most_common(TOP)
-    classes = Counter(c for c in (ship_class(h.get("vehicle", "")) for h in month) if c)
+    classes = Counter(c for c in map(kind, month) if c)
     first = min((h["when"] for h in battles), default=None)
     return {
         "periods": periods,
         "maps": [{"name": n, "battles": c} for n, c in maps] if len(month) >= MIN_BATTLES else [],
-        "classes": {k: classes[k] for k in CLASS_LETTERS.values() if classes[k]}
+        "classes": {k: classes[k] for k in order if classes[k]}
                    if len(month) >= MIN_BATTLES else {},
         "month_label": now.strftime("%B"),
         "total": len(battles),

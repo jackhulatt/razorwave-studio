@@ -1,7 +1,8 @@
 // Draws the compact mode widget from the live state. Shared by /overlay and /preview.
 const Widget = (() => {
   const LETTER = { win: "W", loss: "L", draw: "D" };
-  const CLASS = { DD: "destroyer", CA: "cruiser", CL: "cruiser", BB: "battleship", CV: "carrier", SS: "submarine" };
+  const CLASS = { DD: "destroyer", CA: "cruiser", CL: "cruiser", BB: "battleship", CV: "carrier", SS: "submarine",
+    LT: "light tank", MT: "medium tank", HT: "heavy tank", TD: "tank destroyer", SPG: "SPG" };
   const MAX_BOXES = 8;                                   // what fits beside "Tonight" at 430 px
   let stampNext = null;
 

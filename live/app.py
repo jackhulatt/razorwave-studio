@@ -57,6 +57,10 @@ from .replays.watcher import WatcherThread, find_replays_folder
 from .scenes import SceneFollower, SceneWatcher
 from .session import BETWEEN, SHIP_RULES, Session, SessionError
 from .store import StateStore
+from .tanks.replay import read_replay
+from .tanks.stats import TankStats
+from .tanks.vehicles import Vehicles
+from .tanks.watcher import TanksThread, find_game
 from .titles import DEFAULT_TITLE, ROLES, SCENE_KEYS, TITLES, game_title, scene_for, scene_roles
 
 DATA_DIR = Path("data") / "live"
@@ -103,6 +107,8 @@ DEFAULT_SETTINGS = {
     # battles start and end by themselves from the WoWS replays folder (M1b; Q19, Q20). folder "" finds
     # it in the usual install places; types are header matchGroups (live/replays/header.py)
     "replays": {"enabled": True, "folder": "", "defs": "", "types": list(DEFAULT_TYPES)},
+    # the same for World of Tanks, from its log and replays (live/tanks/). folder "" finds the game
+    "tanks": {"enabled": True, "folder": ""},
 }
 HUD_STYLES = ("synthwave", "flat")
 TOPIC_MODES = ("activity", "text")
@@ -127,7 +133,9 @@ def clean_settings(raw: dict, base: dict) -> dict:
            "obs": {**DEFAULT_SETTINGS["obs"],
                    **(base.get("obs") if isinstance(base.get("obs"), dict) else {})},
            "replays": {**DEFAULT_SETTINGS["replays"],
-                       **(base.get("replays") if isinstance(base.get("replays"), dict) else {})}}
+                       **(base.get("replays") if isinstance(base.get("replays"), dict) else {})},
+           "tanks": {**DEFAULT_SETTINGS["tanks"],
+                     **(base.get("tanks") if isinstance(base.get("tanks"), dict) else {})}}
     if not isinstance(raw, dict):
         raise ValueError("Settings must be an object")
     if unknown := set(raw) - set(DEFAULT_SETTINGS):
@@ -182,6 +190,8 @@ def clean_settings(raw: dict, base: dict) -> dict:
         out["topic"] = _clean_topic(raw["topic"], out["topic"])
     if "replays" in raw:
         out["replays"] = _clean_replays(raw["replays"], out["replays"])
+    if "tanks" in raw:
+        out["tanks"] = _clean_tanks(raw["tanks"], out["tanks"])
     if "look" in raw:
         if not isinstance(raw["look"], dict):
             raise ValueError("look must be an object")
@@ -241,6 +251,24 @@ def _clean_replays(raw, base: dict) -> dict:
         if not isinstance(types, list) or any(t not in BATTLE_TYPES for t in types):
             raise ValueError(f"replays.types: any of {', '.join(BATTLE_TYPES)}")
         out["types"] = [t for t in BATTLE_TYPES if t in types]
+    return out
+
+
+def _clean_tanks(raw, base: dict) -> dict:
+    if not isinstance(raw, dict):
+        raise ValueError("tanks must be an object")
+    if unknown := set(raw) - set(DEFAULT_SETTINGS["tanks"]):
+        raise ValueError(f"Unknown tanks setting(s): {', '.join(sorted(unknown))}")
+    out = dict(base)
+    if "enabled" in raw:
+        out["enabled"] = bool(raw["enabled"])
+    if "folder" in raw:
+        folder = str(raw["folder"] or "").strip().strip('"').rstrip("\\/")
+        if len(folder) > 260 or any(c in folder for c in "\0\n\r"):
+            raise ValueError("World of Tanks folder: a folder path, e.g. D:\\Games\\World_of_Tanks_ASIA")
+        if folder.lower().endswith(("\\replays", "/replays")):       # its replays folder is fine too
+            folder = folder[:-len("/replays")]
+        out["folder"] = folder
     return out
 
 
@@ -421,7 +449,7 @@ class LiveApp:
         self.microphone = Microphone()
         self.data_dir = data_dir
         self.notices: list[str] = []
-        self.replay_note = ""
+        self.replay_note = self.tank_note = ""
         self.read_results = read_results          # tests swap in a stub
         self.read_tries, self.read_wait = 4, 2.0   # the game can still be writing the replay
         self.calls: queue.SimpleQueue[_Call | tuple[str, dict]] = queue.SimpleQueue()
@@ -498,6 +526,11 @@ class LiveApp:
         self.replays = WatcherThread(lambda: self.settings["replays"],
                                      lambda kind, h: self.calls.put((f"replay_{kind}", h)),
                                      lambda rec: self.log({"tool": "live", "mode": self.mode_id, **rec}))
+        # World of Tanks: its log and replays (started by the Windows run function)
+        self.vehicles = Vehicles(data_dir / "wot-vehicles.json")
+        self.tanks = TanksThread(lambda: self.settings["tanks"],
+                                 lambda kind, h: self.calls.put((f"tank_{kind}", h)), self.vehicles)
+        self.tank_stats = TankStats()
         # facts across the whole replays folder for the side panel's cards; rescanned at most every
         # STATS_EVERY seconds (only new files are read)
         self.replay_stats_reader = ReplayStats()
@@ -558,17 +591,26 @@ class LiveApp:
             raise ValueError("Pick one of the games")
         if title == self.title_id:
             self.pending_title = None
-        elif self.session.phase in ("battle", "result"):
+        elif not self._can_leave():
             self.pending_title = (title, source)
         else:
             self._switch_title(title, source)
+
+    def _can_leave(self) -> bool:
+        """Between battles. A Tanks battle left early may wait minutes for its result; it's saved as it
+        stands, and the result finds it later."""
+        s = self.session
+        if s.phase == "result" and s.title.late_results and s.game["current"].get("entered"):
+            self._save_result(s, {})
+        return s.phase not in ("battle", "result")
 
     def _switch_title(self, title: str, source: str) -> None:
         settings = {**self.settings, "title": title}
         if not self.store.save_settings(settings):
             raise ValueError(self.store.last_error or "couldn't save the game choice")
         self.settings, self.title_id, self.pending_title = settings, title, None
-        self.replay_note = ""
+        self.replay_note = self.tank_note = ""
+        self._replay_stats_at = float("-inf")        # the cards are about the other game now
         self.session.freshen()
         self.log({"tool": "live", "mode": self.mode_id, "type": "title", "title": title, "source": source})
         self._link_game()
@@ -688,7 +730,7 @@ class LiveApp:
                     self._error(str(exc))
                 except Exception as exc:
                     self._error(f"{item[0]}: {exc!r}")
-        if self.pending_title and self.session.phase not in ("battle", "result"):
+        if self.pending_title and self._can_leave():
             title, source = self.pending_title
             self.pending_title = None
             try:
@@ -744,15 +786,15 @@ class LiveApp:
             self._replay_event(cmd.removeprefix("replay_"), p)
         elif cmd == "replay_results":
             self._replay_results(p)
+        elif cmd.startswith("tank_"):                 # from the watcher
+            self._tank_event(cmd.removeprefix("tank_"), p)
         elif cmd == "replay_reread":
             self._reread(int(p.get("n", 0)))
         elif cmd == "battle_cancel":
             s.cancel_battle()
             self._obs_scene("between")
         elif cmd == "result":
-            s.save_result(p)
-            if s.phase == "finished":
-                self._archive(s.record())
+            self._save_result(s, p)
         elif cmd == "edit_result":
             s.edit_result(int(p.get("n", 0)), p)
         elif cmd == "mark":
@@ -803,6 +845,11 @@ class LiveApp:
         else:
             raise LookupError(f"Unknown command {cmd!r}")
         return {}
+
+    def _save_result(self, s: Session, p: dict) -> None:
+        s.save_result(p)
+        if s.phase == "finished":
+            self._archive(s.record())
 
     def _need_spin(self) -> None:
         if not self.title.spin:
@@ -855,6 +902,109 @@ class LiveApp:
             s.attach_replay(info)
         if kind in ("end", "replay") and h.get("replay_path"):
             self._read_results(h["replay_path"], h["replay_file"])
+
+    # -- World of Tanks (live/tanks/watcher.py) ---------------------------------------------------
+    def _tanks_root(self) -> Path | None:
+        folder = self.settings["tanks"]["folder"]
+        return Path(folder) if folder else self.tanks.found
+
+    def _tank_event(self, kind: str, h: dict) -> None:
+        """A battle started or ended, the app learnt its map or tank, or a replay was saved. Every one
+        says which battle it means, so a late result can't land on the wrong row."""
+        s = self.sessions["wot"]
+        if kind == "unreadable":
+            self.tank_note = f"Couldn't read {h['replay_file']}"
+        elif kind in ("saved", "result"):
+            self._tank_replay(s, h)
+        elif kind == "end":
+            current = s.game["current"]
+            if s.phase == "battle" and current.get("entered") in (None, h["at"]):
+                self._end_battle()
+        elif self.title_id != "wot":
+            if kind == "start":
+                self.tank_note = f"A Tanks battle started, but the app is on {self.title.name}: not counted"
+        else:
+            self._tank_battle(s, kind, h)
+
+    def _tank_battle(self, s: Session, kind: str, h: dict) -> None:
+        ship = self.vehicles.tanks.get(h["tank_id"])      # only a real tank counts
+        info = {"entered": h["at"], "map": self.tank_stats.map_name(self._tanks_root(), h["map_code"])}
+        battle = s.battle_entered(h["at"])
+        if battle is None:
+            if kind != "start":                       # its battle was cancelled
+                return
+            self.tank_note = ""
+            if s.phase == "battle" and s.game["current"].get("entered"):
+                s.end_battle()                        # the app was closed when that one ended
+            if s.phase == "battle":                   # started with the hotkey a moment ago
+                battle = s.game["current"]
+            else:
+                if s.phase == "finished":
+                    return
+                battle = s.start_battle()
+                self._obs_scene("battle")
+        s.know(battle, info, dict(ship) if ship else None)
+        self.broadcast.capture("battle_info", game=s.game["id"], mode=s.mode_id, **battle_info(battle))
+
+    def _tank_replay(self, s: Session, h: dict) -> None:
+        self._replay_stats_at = float("-inf")         # most played and maps have a new battle
+        b = s.battle_for_replay(h["at"], h["replay_file"])
+        if b is None:
+            if h["results"]:
+                self._tank_archived(h)
+            return
+        if b.get("replay"):                           # read before the app restarted
+            return
+        current = b is s.game["current"]
+        if not h["random"]:
+            self.tank_note = "Only random battles count: the last one was another type"
+            if current:
+                s.cancel_battle()
+                self._obs_scene("between")
+            return
+        self._tank_fill(s, b, h)
+        if h["results"] and current:                  # nothing left to ask: save it
+            self.tank_note = ""
+            if s.phase == "battle":                   # it ended while the app was closed
+                self._end_battle()
+            self._save_result(s, {})
+        elif h["results"] and s.phase == "finished":
+            self._archive(s.record())                 # the game was over: update its History entry
+        elif not h["results"]:
+            self.tank_note = "Left early: the result fills in when that battle is over"
+
+    def _tank_fill(self, s: Session, b: dict, h: dict) -> None:
+        s.know(b, {k: h[k] or None for k in ("map", "battle_type", "replay_file")},
+               self.vehicles.card(h["tank_id"], h["vehicle"]))
+        if h["results"]:
+            s.tank_results(b, h["results"])
+
+    def _tank_archived(self, h: dict) -> None:
+        """A result for a battle of a game that has since been replaced: put it in History."""
+        for game in self.store.history(limit=5):
+            if game_title(game) != "wot":
+                continue
+            old = Session(lambda _event: None, self._rules(), title="wot")
+            try:
+                old.restore({"game": game, "mode_state": game.get("mode_state")})
+                b = old.battle_for_replay(h["at"], h["replay_file"])
+            except (SessionError, ValueError, KeyError, TypeError):
+                continue
+            if b is not None:
+                if h["random"] and not b.get("replay"):
+                    self._tank_fill(old, b, h)
+                    self._archive(old.record())
+                return
+
+    def _tank_reread(self, s: Session, b: dict) -> None:
+        root, name = self._tanks_root() or find_game(), b["replay_file"]
+        path = root / "replays" / name if root else None
+        if Path(name).name != name or path is None or not path.is_file():
+            raise ValueError(f"couldn't find {name} in the Tanks replays folder")
+        h = read_replay(path)
+        if not h["results"]:
+            raise ValueError("That battle's results aren't in its replay yet")
+        s.tank_results(b, h["results"])
 
     def _read_results(self, path: str, name: str) -> None:
         """Result, survived, damage, kills and spotting from the finished replay, read off the main
@@ -919,6 +1069,9 @@ class LiveApp:
         name = b.get("replay_file")
         if not name:
             raise ValueError(f"battle {n} has no replay")
+        if self.title_id == "wot":
+            self._tank_reread(self.session, b)
+            return
         path = self._replay_file(name)
         if path is None:
             raise ValueError(f"couldn't find {name} in the replays folder")
@@ -1070,6 +1223,7 @@ class LiveApp:
             "obs": {**self.obs.status, "password_set": bool(getattr(self.obs, "password", ""))},
             "replays": {**self.replays.status, "note": self.replay_note,
                         "types": [{"value": k, "label": v} for k, v in BATTLE_TYPES.items()]},
+            "tanks": {**self.tanks.status, "note": self.tank_note},
             "notices": list(self.notices),
             "save_error": self.store.last_error,
             "hotkeys": {k: h.text for k, h in self.hotkeys.items()},
@@ -1110,13 +1264,17 @@ class LiveApp:
 
     def replay_stats(self) -> dict | None:
         """Most played this week, month and year, and this month's maps and classes, from the replays
-        folder (live/replays/stats.py). None when replays are off or the folder can't be found, and in
-        Tanks (the folder is Warships')."""
-        if self.title_id != DEFAULT_TITLE:
-            return None
+        folder of the game being played (live/replays/stats.py, live/tanks/stats.py). None when replays
+        are off or the folder can't be found."""
         if time.monotonic() - self._replay_stats_at < STATS_EVERY:
             return self._replay_stats
         self._replay_stats_at = time.monotonic()
+        if self.title_id == "wot":
+            root = self._tanks_root()
+            self._replay_stats = None
+            if root is not None and self.settings["tanks"]["enabled"]:
+                self._replay_stats = self.tank_stats.summary(root, self.vehicles, datetime.now())
+            return self._replay_stats
         cfg = self.settings["replays"]
         folder = (cfg.get("folder") or "").strip()
         root = Path(folder) if folder else find_replays_folder()
@@ -1154,6 +1312,7 @@ class LiveApp:
         self.obs.stop()
         self.scenes.stop()
         self.replays.stop()
+        self.tanks.stop()
         for eid in list(self.engine.active):
             self.engine.end(eid, "shutdown")
         for title, session in self.sessions.items():
@@ -1331,6 +1490,7 @@ def _run_windows(profile: Profile, port: int, dry_run: bool, allow_non_admin: bo
     app.obs.start()
     app.scenes.start()
     app.replays.start()
+    app.tanks.start()
     app.engine.emit("session_start", profile=profile.name, dry_run=app.engine.dry_run, headless=False,
                     screen=list(screen), admin=win32.is_admin())
     _banner(app, port)

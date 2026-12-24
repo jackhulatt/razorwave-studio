@@ -37,6 +37,13 @@ BETWEEN = {"panels": "Panels", "selector": "Ship selector only", "nothing": "Not
 
 REPLAY_KEYS = ("outcome", "survived", "damage", "kills", "spotting", "potential", "assists", "captures",
                "finished")
+TANK_KEYS = ("outcome", "survived", "damage", "kills", "assistance", "blocked", "spotted", "xp", "mastery",
+             "team_share")
+# A Tanks replay's clock starts about 10 s after the game's log says we entered the battle
+REPLAY_AFTER = 10.0
+MATCH_SECONDS = 45.0
+MATCH_BY_HAND = 120.0        # the battle was started with a hotkey or button, so its time is rougher
+
 
 class SessionError(ValueError):
     """An action that doesn't make sense right now (the message is shown on the dashboard)."""
@@ -260,6 +267,51 @@ class Session:
             b["ship"] = ship
         self._changed()
         return b
+
+    # -- Tanks: results name their battle by when it started ----------------------------------------
+    def _all(self) -> list[dict]:
+        current = self.game.get("current")
+        return ([current] if current else []) + list(reversed(self.battles))
+
+    def battle_entered(self, at: float) -> dict | None:
+        """The battle the game's log says we entered at this time."""
+        return next((b for b in self._all() if b.get("entered") == at), None)
+
+    def battle_for_replay(self, at: float, replay_file: str) -> dict | None:
+        """The battle a replay belongs to, however late it comes. None when it isn't one of ours."""
+        for b in self._all():
+            if b.get("replay_file") == replay_file:
+                return b
+        near = []
+        for b in self._all():
+            entered = b.get("entered")
+            start = entered if entered is not None else datetime.fromisoformat(b["started"]).timestamp()
+            off = abs(at - REPLAY_AFTER - start)
+            if off <= (MATCH_SECONDS if entered is not None else MATCH_BY_HAND) and not b.get("replay"):
+                near.append((off, b["n"], b))
+        return min(near)[2] if near else None
+
+    def know(self, b: dict, info: dict, ship: dict | None = None) -> None:
+        """What the game's files say about this battle. The tank replaces one the app worked out, never
+        a name Jack typed."""
+        for k in ("entered", "map", "battle_type", "replay_file"):
+            if info.get(k) is not None:
+                b[k] = info[k]
+        if ship and (not b.get("ship") or "ship_id" in b["ship"]):
+            b["ship"] = ship
+        self._changed()
+
+    def tank_results(self, b: dict, results: dict) -> None:
+        """A finished battle's numbers. They fill in the result and survival unless Jack already has."""
+        b["replay"] = {k: results.get(k) for k in TANK_KEYS}
+        filled = [k for k in ("outcome", "survived") if b[k] is None and results.get(k) is not None]
+        for k in filled:
+            b[k] = results[k]
+        if filled and b is not self.game.get("current"):
+            self._event("result_edited", n=b["n"], outcome=b["outcome"], survived=b["survived"])
+        self._event("replay_results", n=b["n"], outcome=results.get("outcome"),
+                    survived=results.get("survived"), kills=results.get("kills"))
+        self._changed()
 
     def attach_results(self, replay_file: str, results: dict) -> dict | None:
         """Numbers read from a finished replay, onto the battle with that replay file (current or

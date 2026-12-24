@@ -1,7 +1,7 @@
 # 14: World of Tanks mode
 
-**Status:** T1 built on `codex/live-t1-game-switch`, 24 December 2026, awaiting Jack's Windows test. T2 to T5
-are still a plan.
+**Status:** T1 built and tried by Jack with his OBS scenes (24 December 2026). T2 built on
+`codex/live-t2-tanks-battles`, awaiting Jack's Windows test. T3 to T5 are still a plan. Neither is merged.
 
 **Goal:** Jack switches the live app between World of Warships (WoWS) and World of Tanks (WoT) from the
 dashboard. The layout, look, OBS sources, chat and battle loop stay the same; the data, wording, spin
@@ -71,19 +71,21 @@ There is no `tempArenaInfo.json`. `game.log` in the install folder gives:
   above, and never copy raw lines into our logs.
 
 ### The tank, during the battle
-The temporary replay holds the tank's ID near the start, as a 4-byte little-endian number straight after
-`01 02 81 00 00 85 82 07`. This matched in both battles tested:
+The opening of the temporary replay lists every tank nearby, each with the marker `01 02 81 00 00 85 82 07`
+followed by its ID (4 bytes, little-endian). So the marker alone isn't enough: Jack's own record is the one
+that follows his name. His name is also at byte 155 (a length byte, then the text). Checked on all 46 saved
+replays by unpacking them: his name came at most 347 bytes before the right marker, the next other tank was
+over 1,600 bytes away, and the right tank was found every time. The app:
+- searches the first 64 KB for his name, then for a marker within 420 bytes;
+- accepts an ID only if there is exactly one answer and it is a real tank in the encyclopaedia;
+- otherwise shows "In battle", and the map if it knows its name;
+- lets the finished replay correct the tank, but never a name Jack typed.
 
-| Tank | ID | Offset |
-|---|---|---|
-| T 25 | 1393 | 7,469 |
-| FV226 Contradictious | 63825 | 6,439 |
+Other players' names in that file are never read out or kept.
 
-The offset moves, so search for the marker. **Not yet proven:** that the marker appears only once per file,
-that it is written within the first second or so, and that it survives game patches. So:
-- accept an ID only if there is exactly one distinct match and it is a real tank in the encyclopaedia;
-- otherwise show the tank locked in by the spin, or just the map and "In battle";
-- the finished replay always has the final say.
+### Map names
+The log only gives a code (`128_last_frontier_v` is Outpost) and the API returned no maps. The app learns names
+from the saved replays' headers. A map not played before has no name until its replay is saved.
 
 ### Results
 Finished `.wotreplay` files hold two plain JSON blocks: the header (tank, map, date) and the results. No
@@ -134,6 +136,16 @@ in Tanks mode. This is enough to stream with.
 - **Accept when:** a full battle starts, names the tank, ends and fills in without a key press; leaving early
   and starting another battle puts both results on the right rows; hotkeys still work if the log can't be read.
 - Check the battle overlay's position against the Tanks HUD at 2560×1440.
+
+**Built:** `live/tanks/` (`replay.py`, `watcher.py`, `vehicles.py`, `stats.py`) and `_tank_*` in `live/app.py`.
+- A result is saved by itself in Tanks. It fills in only what Jack hasn't. A note being typed is kept.
+- Results find their battle by replay file, then by start time (within 45 s, or 120 s if it was started by hand).
+  They reach a saved row, a finished game and a game already in History.
+- Moving to a Warships scene doesn't wait for a late result.
+- Non-random battles are removed once their replay says so; the log doesn't give the type at the start.
+- A Tanks battle played while the app is on Warships isn't counted.
+- Broadcast events keep the deployed format: result, damage and kills are sent. Assistance, blocked, spotted,
+  base XP and mastery stay on this PC until the receiver is extended.
 
 ### T3: tank spin
 Tank data, garage sign-in for ASIA, tank card and presets (light, medium, heavy, tank destroyer, SPG).
