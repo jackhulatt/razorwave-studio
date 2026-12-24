@@ -30,7 +30,7 @@
 <body class="stage-root">
 <div id="stage">
   <div id="banner">
-    <div class="rw-tag"><span class="unskew">SHIP</span></div>
+    <div class="rw-tag"><span class="unskew" id="tag">SHIP</span></div>
     <div class="panel info"><div class="grid"></div>
       <div class="unskew">
         <div class="l1"><span class="tier" id="tier">X</span><span class="rw-outlined" id="name">SHIP</span></div>
@@ -49,6 +49,7 @@ function render(st) {
   if (!st.locked) { b.classList.remove("show"); return; }
   const c = st.locked, m = st.locked_meta || {};
   const key = c.ship_id + "|" + (m.challenge || "");
+  $("tag").textContent = ((st.words || {}).vehicle || "ship").toUpperCase();
   $("tier").textContent = c.tier_roman;
   $("name").textContent = c.name;
   StreamUI.fitText($("name"), 460, 40, 26);

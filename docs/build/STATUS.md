@@ -1,5 +1,28 @@
 # Status
 
+## Live T3 handover · tank spin · 24 December 2026 Taipei
+
+`codex/live-t3-tank-spin` starts at T2, `6b50abb`. Not merged, nothing deployed. Details:
+[World of Tanks mode](14-world-of-tanks.md).
+
+- **Spin** · The Tanks tab has the same spin, pools, filters and hotkeys as Warships, with class
+  presets (light, medium, heavy, tank destroyers, SPGs). Each game keeps its own spin.
+- **Garage** · Exact once Jack signs in on the Tanks tab (his ASIA account). Until then: every tank
+  he has battles in, including sold ones.
+- **Card** · Large picture from the installed game, battles, win rate, average damage and kills.
+- **Battle** · The locked tank is on the battle from the start; a different tank played replaces it.
+- **Bottom bar** · The dividers are 3 px: at 1 px the one by the handles vanished in a scaled-down view.
+- **Existing Tanks game** · Keeps "My pick" until Jack starts a new game with a spin rule.
+
+**Tests** · 470 Python tests (12 new, 1 skipped) and Ruff passed. Two T2 tests failed after 20:00 on 24 December because they
+mixed the real clock with a pretend one; fixed. Throwaway headless app with Jack's public ASIA
+stats: 38 tanks loaded, spin, lock, card, pools and dashboard checked in the browser. The
+Warships selector loaded his stored port (230 ships) unchanged. **Not tested: the ASIA sign-in and
+exact garage list (needs Jack), a spun tank in a live battle, OBS, the full Windows app.**
+
+**Next** · Jack signs in, starts a new Tanks game with "Spin every battle", spins, locks and plays
+it. Then one Warships spin and battle. T4 (chaos) after that.
+
 ## Live T2 handover · automatic Tanks battles · 24 December 2026 Taipei
 
 `codex/live-t2-tanks-battles` starts at T1, `b65ac7d`. Not merged. Details:

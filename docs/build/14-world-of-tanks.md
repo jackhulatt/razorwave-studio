@@ -1,7 +1,8 @@
 # 14: World of Tanks mode
 
 **Status:** T1 built and tried by Jack with his OBS scenes (24 December 2026). T2 built on
-`codex/live-t2-tanks-battles`, awaiting Jack's Windows test. T3 to T5 are still a plan. Neither is merged.
+`codex/live-t2-tanks-battles` and seen working in his battles. T3 built on `codex/live-t3-tank-spin`, awaiting his
+Windows test. T4 and T5 are still a plan. Nothing is merged.
 
 **Goal:** Jack switches the live app between World of Warships (WoWS) and World of Tanks (WoT) from the
 dashboard. The layout, look, OBS sources, chat and battle loop stay the same; the data, wording, spin
@@ -159,6 +160,18 @@ in Tanks mode. This is enough to stream with.
 
 ### T3: tank spin
 Tank data, garage sign-in for ASIA, tank card and presets (light, medium, heavy, tank destroyer, SPG).
+- **Built** (24 December): `live/tanks/spin.py` puts the garage into the existing selector (`selector/`), so the
+  spin, presets, filters, hotkeys and card are the same code for both games. Each title has its own selector;
+  the pages see the one for the game being played (`SharedModule` in `live/feed.py`).
+- Garage: `account/info` with `extra=private.garage`, which should include tanks never played. It needs Jack's sign-in on
+  ASIA (`secrets/wot_token.json`). Without it the spin uses every tank he has battles in, and says so.
+- Player name: `RazorwaveTV`, or `WOT_NICKNAME` in `.env`. Stats, presets and hand fixes are in `data/selector-wot/`.
+- Pictures: Wargaming's public ones are 160x100, too small for the card. The 600x450 ones come out of the
+  installed game's `res/packages/gui*.pkg` (zip files, read-only); all 1,052 tanks on the list had one.
+- The card shows average kills in place of "Last played". There is no Dusty pool, and Recently played goes by the
+  saved replays. Tier XI is written "XI".
+- The locked tank is on the battle from the start. The game's own files still win: a different tank replaces it,
+  with a note on the dashboard.
 - **Accept when:** the spin only offers tanks in Jack's garage and the locked tank carries into the battle.
 - Check picture quality on the large card, and label tier XI properly (the ship code shows 11 as a star).
 

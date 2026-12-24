@@ -87,6 +87,49 @@ class Feed:
             return events, self._seq, dict(self._state_seq), changed
 
 
+class SharedModule:
+    """One module on the pages, several sources behind it: each title has its own selector, and the
+    pages see the one for the game being played. The others keep their state until they're shown."""
+
+    def __init__(self, feed: Feed, name: str, shown: str):
+        self.feed, self.name, self.shown = feed, name, shown
+        self._states: dict[str, dict] = {}
+        self._lock = threading.Lock()
+
+    def source(self, key: str) -> SourceHub:
+        return SourceHub(self, key)
+
+    def show(self, key: str) -> None:
+        with self._lock:
+            if key == self.shown:
+                return
+            self.shown = key
+            self.feed.publish(self.name, {"type": "ship_cleared"})     # a spin on screen is the other game's
+            self.feed.set_state(self.name, self._states.get(key, {}))
+
+
+class SourceHub:
+    """What one of a SharedModule's sources publishes to: the streamui OverlayHub methods."""
+
+    def __init__(self, shared: SharedModule, key: str):
+        self.shared, self.key = shared, key
+
+    def set_state(self, state: dict) -> None:
+        with self.shared._lock:
+            self.shared._states[self.key] = state
+            if self.shared.shown == self.key:
+                self.shared.feed.set_state(self.shared.name, state)
+
+    def publish_event(self, event: dict) -> None:
+        with self.shared._lock:
+            if self.shared.shown == self.key:
+                self.shared.feed.publish(self.shared.name, event)
+
+    def state(self) -> dict:
+        with self.shared._lock:
+            return dict(self.shared._states.get(self.key, {}))
+
+
 class ModuleHub:
     def __init__(self, feed: Feed, module: str):
         self.feed, self.name = feed, module

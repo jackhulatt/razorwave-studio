@@ -124,7 +124,7 @@ def test_each_game_keeps_its_own_session_and_the_choice_survives_a_restart(make_
     drive(app, "title", {"title": "wot"})
     state = app.state()
     assert state["battles"] == [] and state["title"] == "wot" and state["game"].endswith("-wot")
-    assert state["ships"]["rule"] == "pick" and [r["value"] for r in state["ship_rules"]] == ["pick"]
+    assert state["ships"]["rule"] == "spin" and state["can"]["spin"]
     drive(app, "battle_start")
     drive(app, "battle_end")
     drive(app, "result", {"outcome": "loss", "ship_name": "T 25"})
@@ -361,12 +361,12 @@ def test_a_late_warships_replay_still_finds_its_battle(app):
     assert battle["replay_file"] == "late.wowsreplay" and battle["replay"]["damage"] == 5
 
 
-def test_chaos_and_the_spin_are_off_in_tanks(make_app):  # noqa: F811
+def test_chaos_is_off_in_tanks_and_the_ship_spin_stays_behind(make_app):  # noqa: F811
     app = make_app()
     app.chaos_command("start")
     app.step()
     assert app.ctrl.run_state == "running"
-    app.feed.set_state("selector", {"locked": {"name": "Yamato"}})
+    app.selector_feed.source("wows").set_state({"locked": {"name": "Yamato"}})
     drive(app, "title", {"title": "wot"})
     app.step()
     assert app.ctrl.run_state == "killed" and not app.engine.active
@@ -374,9 +374,7 @@ def test_chaos_and_the_spin_are_off_in_tanks(make_app):  # noqa: F811
     app.step()
     assert app.ctrl.run_state == "killed"
     app.chaos_command("kill")                        # always works
-    for refused in (lambda: app.chaos_command("start"), lambda: app.selector_command("spin", {}),
-                    lambda: drive(app, "ship_spin")):
-        with pytest.raises(ValueError):
-            refused()
+    with pytest.raises(ValueError):
+        app.chaos_command("start")
     drive(app, "battle_start")
     assert app.state()["current"]["ship"] is None

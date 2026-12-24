@@ -132,19 +132,22 @@ def make_handler(app, preview_dir: Path = PREVIEW_DIR):
                 self._json(app.feed.state(path.split("/")[1]))
             elif path == "/live/history":
                 self._json(app.history())
+            elif path.startswith("/live/tank-picture/"):
+                self._tank_picture(path.removeprefix("/live/tank-picture/").removesuffix(".png"))
             elif path.startswith("/live/web/"):
                 self._static(WEB_DIR, path[len("/live/web/"):], STATIC_TYPES)
             elif path == "/auth/login":
+                app.signing_in = app.title_id            # the answer goes to this game's account
                 sel = app.selector.app
                 try:
                     if sel is None:
-                        raise ValueError("The ship selector isn't running")
+                        raise ValueError(f"The {app.title.words['vehicle']} spin isn't running")
                     self._send(302, b"", "text/plain", headers={"Location": sel.login_url()})
                 except ValueError as exc:
                     self._send(400, auth_page(False, str(exc)), "text/html; charset=utf-8")
             elif path == "/auth/callback":
-                sel = app.selector.app
-                ok, message = (False, "The ship selector isn't running") if sel is None \
+                sel = app.selectors[app.signing_in or app.title_id].app
+                ok, message = (False, "The spin isn't running") if sel is None \
                     else sel.auth_callback(query)
                 self._send(200 if ok else 400, auth_page(ok, message), "text/html; charset=utf-8")
             elif path == "/preview/scenarios":
@@ -170,6 +173,19 @@ def make_handler(app, preview_dir: Path = PREVIEW_DIR):
             file = base / Path(name).name           # by file name only: no climbing out of the folder
             if file.suffix.lower() in types and file.is_file():
                 self._send(200, file.read_bytes(), types[file.suffix.lower()])
+            else:
+                self._send(404, b"not found", "text/plain")
+
+        def _tank_picture(self, tank_id: str):
+            """The game's own large picture, or Wargaming's small public one if it can't be read."""
+            tank = app.vehicles.rows.get(int(tank_id)) if tank_id.isdecimal() else None
+            if tank is None:
+                self._send(404, b"not found", "text/plain")
+            elif body := app.tank_pictures.get(tank["tag"]):
+                self._send(200, body, "image/png")
+            elif icon := (tank.get("images") or {}).get("big_icon"):
+                icon = icon.replace("http://", "https://", 1)
+                self._send(302, b"", "text/plain", headers={"Location": icon})
             else:
                 self._send(404, b"not found", "text/plain")
 

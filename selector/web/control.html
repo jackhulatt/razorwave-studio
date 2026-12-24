@@ -64,31 +64,31 @@
     <button data-cmd="clear">CLEAR BANNER</button>
     <button data-cmd="new_session" title="Forget this session's picks: no-repeat starts over">NEW SESSION</button>
   </div>
-  <div class="box" style="margin-top:12px"><div id="result">–<small>spin to pick a ship</small></div></div>
+  <div class="box" style="margin-top:12px"><div id="result">–<small>spin to pick a <span data-w="vehicle">ship</span></small></div></div>
   <div id="msg"></div>
 
   <h1>PRESETS</h1>
   <div class="row" id="presets"></div>
   <p class="note" id="poolHelp"></p>
 
-  <h1>SHIPS</h1>
+  <h1 data-w="VEHICLES">SHIPS</h1>
   <div class="box">
     <div class="row" style="justify-content:space-between">
-      <div><span class="src" id="src">…</span> <b id="ownedCount">–</b> owned ships</div>
+      <div><span class="src" id="src">…</span> <b id="ownedCount">–</b> owned <span data-w="vehicles">ships</span></div>
       <div class="row">
-        <button class="small" data-cmd="refresh" title="Reload the owned list (and your port, if signed in)">REFRESH</button>
-        <button class="small" data-cmd="refresh_snapshot" title="Store fresh stats from Wargaming first (before a stream)">REFRESH + NEW STATS</button>
+        <button class="small" data-cmd="refresh" title="Reload the owned list (exact, if signed in)">REFRESH</button>
+        <button class="small" id="newStats" data-cmd="refresh_snapshot" title="Store fresh stats from Wargaming first (before a stream)">REFRESH + NEW STATS</button>
         <a href="/auth/login" id="signin"><button class="small">SIGN IN WITH WARGAMING</button></a>
       </div>
     </div>
     <p class="note" id="ownedNote"></p>
     <p class="note warn" id="problems"></p>
     <p class="note" id="dataNote"></p>
-    <p class="note">Fix the list by hand in <code>data/selector/owned.toml</code> (add / remove ship names), then Refresh.</p>
+    <p class="note">Fix the list by hand in <code id="ownedFile">data/selector/owned.toml</code> (add / remove <span data-w="vehicle">ship</span> names), then Refresh.</p>
   </div>
 
   <h1>THIS SESSION</h1>
-  <table><thead><tr><th>Time</th><th>Ship</th><th>Preset</th><th>By</th><th></th></tr></thead><tbody id="history"></tbody></table>
+  <table><thead><tr><th>Time</th><th data-w="Vehicle">Ship</th><th>Preset</th><th>By</th><th></th></tr></thead><tbody id="history"></tbody></table>
 </div>
 
 <div>
@@ -98,8 +98,8 @@
       <label>Pool<select id="pool"></select></label>
       <label>Keep (ranked pools)<input type="number" id="count" min="1" max="200"></label>
       <label>Odds<select id="weighting">
-        <option value="uniform">equal</option><option value="worse">worse ships likelier</option>
-        <option value="fewer_battles">fewer battles likelier</option><option value="older">longer unplayed likelier</option></select></label>
+        <option value="uniform">equal</option><option value="worse">worse ones likelier</option>
+        <option value="fewer_battles">fewer battles likelier</option><option value="older" id="older">longer unplayed likelier</option></select></label>
       <label>Tier from<input type="number" id="tier_min" min="1" max="11"></label>
       <label>Tier to<input type="number" id="tier_max" min="1" max="11"></label>
       <label>Min battles<input type="number" id="min_battles" min="0" placeholder="any"></label>
@@ -110,7 +110,7 @@
     <label>Nations (none = all)</label><div class="chips" id="nations"></div>
     <div class="row">
       <label class="inline"><input type="checkbox" id="no_repeat"> no repeats this session</label>
-      <label class="inline"><input type="checkbox" id="include_test_ships"> include [test] ships</label>
+      <label class="inline" id="testShips"><input type="checkbox" id="include_test_ships"> include [test] ships</label>
     </div>
     <div class="fields" style="margin-top:10px; grid-template-columns: 1fr 1fr">
       <label>On-screen label<input type="text" id="label" maxlength="40"></label>
@@ -129,11 +129,13 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const CLASSES = [["Destroyer", "DD"], ["Cruiser", "CA"], ["Battleship", "BB"], ["AirCarrier", "CV"], ["Submarine", "SS"]];
+const SHIPS = { vehicle: "ship", vehicles: "ships", classes: [], no_dates: false };
+const words = () => (st && st.words) || SHIPS;
 const KINDS = ["tech tree", "premium", "special"];
 const NATIONS = { usa: "USA", uk: "UK", ussr: "USSR", pan_asia: "Pan-Asia", pan_america: "Pan-America",
   commonwealth: "Commonwealth", europe: "Europe", netherlands: "Netherlands", japan: "Japan", germany: "Germany",
-  france: "France", italy: "Italy", spain: "Spain" };
+  france: "France", italy: "Italy", spain: "Spain",
+  china: "China", czech: "Czechoslovakia", poland: "Poland", sweden: "Sweden" };
 let st = null, editing = false, editTimer = null;
 
 function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
@@ -189,13 +191,26 @@ function fillForm(p) {
   $("min_battles").value = f.min_battles ?? ""; $("max_battles").value = f.max_battles ?? "";
   $("no_repeat").checked = p.no_repeat; $("include_test_ships").checked = f.include_test_ships;
   $("label").value = p.label; $("challenge").value = p.challenge;
-  chips("classes", CLASSES, f.classes, () => { editing = true; sendUpdate(); });
+  chips("classes", words().classes, f.classes, () => { editing = true; sendUpdate(); });
   chips("kinds", KINDS.map(k => [k, k]), f.kinds, () => { editing = true; sendUpdate(); });
   chips("nations", st.nations.map(n => [n, NATIONS[n] || n]), f.nations, () => { editing = true; sendUpdate(); });
 }
 
+let titled = "";
+function name() {                                  // Warships or Tanks: the same page, in its own words
+  const w = words();
+  if (titled === w.vehicle) return;
+  titled = w.vehicle;
+  const up = x => x.charAt(0).toUpperCase() + x.slice(1);
+  const text = { vehicle: w.vehicle, vehicles: w.vehicles, Vehicle: up(w.vehicle), VEHICLES: w.vehicles.toUpperCase() };
+  document.querySelectorAll("[data-w]").forEach(el => el.textContent = text[el.dataset.w]);
+  $("ownedFile").textContent = `data/selector${w.vehicle === "ship" ? "" : "-wot"}/owned.toml`;
+  for (const id of ["newStats", "older", "testShips"]) $(id).style.display = w.vehicle === "ship" ? "" : "none";
+  editing = false;
+}
 function render() {
   const s = st;
+  name();
   $("state").textContent = s.state.toUpperCase(); $("state").className = s.state;
   $("spinBtn").firstChild.textContent = s.state === "result" ? "REROLL" : "SPIN";
   $("spinBtn").disabled = s.state === "spinning";
@@ -206,7 +221,7 @@ function render() {
     $("result").innerHTML = `${esc(c.name)}<small>tier ${c.tier} ${esc(c.class_label)} · ${esc(c.nation_label)} · ${esc(c.kind)} · ${wr}` +
       (c.score != null ? ` · score ${c.score}` : "") + ` · ${esc(m.label || "")}${s.state === "locked" ? " · LOCKED IN" : ""}</small>`;
   } else if (s.state === "spinning") $("result").innerHTML = "…<small>spinning</small>";
-  else $("result").innerHTML = "–<small>spin to pick a ship</small>";
+  else $("result").innerHTML = `–<small>spin to pick a ${esc(words().vehicle)}</small>`;
 
   $("presets").innerHTML = Object.entries(s.presets).map(([n, l]) =>
     `<button class="small${n === s.preset.name ? " on" : ""}" data-p="${esc(n)}">${esc(l)}</button>`).join("");
@@ -220,11 +235,11 @@ function render() {
   $("problems").textContent = (o.problems || []).join(" · ");
   $("signin").style.display = o.source === "token" ? "none" : "";
   const d = s.data || {};
-  $("dataNote").textContent = d.snapshot_at ? `stats from ${String(d.snapshot_at).replace("T", " ").slice(0, 16)} UTC (${d.snapshot_kind})` : "no stats snapshot yet";
+  $("dataNote").textContent = d.snapshot_at ? `stats from ${String(d.snapshot_at).replace("T", " ").slice(0, 16)} UTC${d.snapshot_kind ? ` (${d.snapshot_kind})` : ""}` : "no stats snapshot yet";
 
-  $("poolCount").textContent = `${s.pool_size} ships`;
+  $("poolCount").textContent = `${s.pool_size} ${words().vehicles}`;
   $("preview").textContent = s.pool_preview.join(" · ") + (s.pool_size > s.pool_preview.length ? ` … +${s.pool_size - s.pool_preview.length} more` : "")
-    || "no ships match these filters";
+    || `no ${words().vehicles} match these filters`;
   $("history").innerHTML = s.history.slice().reverse().map(h =>
     `<tr><td>${esc(h.at.slice(11, 16))}</td><td>${esc(h.ship)}</td><td>${esc(h.label)}</td><td>${esc(h.source)}</td><td>${h.locked ? "✔" : h.reroll ? "reroll" : ""}</td></tr>`).join("");
   if (!editing) fillForm(s.preset);

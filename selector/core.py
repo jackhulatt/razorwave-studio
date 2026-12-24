@@ -9,7 +9,8 @@ from datetime import datetime
 
 from .ships import Ship
 
-CLASSES = ("Destroyer", "Cruiser", "Battleship", "AirCarrier", "Submarine")
+CLASSES = ("Destroyer", "Cruiser", "Battleship", "AirCarrier", "Submarine",
+           "lightTank", "mediumTank", "heavyTank", "AT-SPG", "SPG")      # the last five: live/tanks/spin.py
 KINDS = ("tech tree", "premium", "special")
 WEIGHTS = ("uniform", "worse", "fewer_battles", "older")
 

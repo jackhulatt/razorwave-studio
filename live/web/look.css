@@ -72,6 +72,8 @@ html.look-combined {
   width: 9px; height: 9px; background: #566170; border-radius: 6px; border: 0; }
 .look-combined .sidefacts .dots i.on, .look-combined .tonight .head .dots i.on { width: 24px; background: var(--ink); }
 .look-combined .topic > div { border-color: var(--divider); padding-inline: calc(var(--u) * 30); }
+/* 1 px vanishes when OBS shows the stream at half size or less (Jack, 24 Dec 2026) */
+.look-combined .topic > div + div { border-left-width: 3px; }
 .look-combined .topic .big { font-size: calc(var(--u) * 56); letter-spacing: -.04em; }
 .look-combined .topic .where .big { font-size: calc(var(--u) * 41); line-height: 1.11; }
 .look-combined .topic .flat-kicker { font-size: calc(var(--u) * 26); }

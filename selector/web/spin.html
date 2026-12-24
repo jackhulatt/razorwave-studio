@@ -57,7 +57,7 @@
 <body class="stage-root">
 <div id="stage">
   <div id="wrap">
-    <div class="head"><div class="rw-tag"><span class="unskew">SHIP ROLL</span></div><div class="pool"><span class="unskew" id="pool">ANY SHIP</span></div></div>
+    <div class="head"><div class="rw-tag"><span class="unskew" id="tag">SHIP ROLL</span></div><div class="pool"><span class="unskew" id="pool">ANY SHIP</span></div></div>
     <div class="panel" id="reel"><div class="grid"></div><div class="window unskew"><div id="strip"></div></div>
       <div class="arrow l"></div><div class="arrow r"></div></div>
     <div id="wheelBox"><div id="pointer"></div><svg id="wheel" viewBox="-320 -320 640 640"></svg><div id="hub">ROLL</div></div>
@@ -145,7 +145,8 @@ es.addEventListener("selector", e => {
   if (ev.type === "ship_spin_start") {
     spinning = true; show();
     $("pool").textContent = ev.label;
-    $("whoText").innerHTML = (ev.reroll ? "REROLL · " : "") + `rolled by <b>${esc(ev.source)}</b> · ${ev.pool_size} ships`;
+    $("whoText").innerHTML = (ev.reroll ? "REROLL · " : "") + `rolled by <b>${esc(ev.source)}</b> · ${ev.pool_size} ${ev.vehicles || "ships"}`;
+    $("tag").textContent = `${(ev.vehicle || "ship").toUpperCase()} ROLL`;
     (ev.mode === "wheel" ? spinWheel : spinReel)(ev);
   } else if (ev.type === "ship_cleared" || ev.type === "ship_session_reset") {
     if (!spinning) hide(0);

@@ -22,7 +22,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .core import POOL_HELP, Filters, Preset, candidates, pick
-from .ships import CLASS_NAMES, Ship
+from .ships import SHIP_WORDS, Ship, Words
 
 WHEEL_MAX = 12           # pools this size or smaller spin on a wheel; bigger ones on a reel
 REEL_LENGTH = 34         # names that scroll past before the winner
@@ -46,6 +46,7 @@ class SelectorController:
     now: Callable[[], datetime] = datetime.now
     spin_seconds: float = 6.0
     card_seconds: float = 15.0
+    words: Words = SHIP_WORDS
 
     def __post_init__(self):
         self.ships: dict[int, Ship] = {}
@@ -116,8 +117,9 @@ class SelectorController:
             return False
         pool = self.candidates()
         if not pool:
-            self.emit({"type": "ship_error", "error": "No ships match: loosen the filters, pick another "
-                       "pool, or start a new session (no-repeat skips ships already picked)"})
+            self.emit({"type": "ship_error", "error": f"No {self.words.vehicles} match: loosen the filters, "
+                       f"pick another pool, or start a new session (no-repeat skips {self.words.vehicles} "
+                       "already picked)"})
             return False
         reroll = self.state == "result"
         winner = pick(pool, self.preset.weighting, self.rng, self.now())
@@ -134,6 +136,7 @@ class SelectorController:
         self.state, self.result, self._pending = "spinning", None, (winner, meta)
         self._spin_end = self.clock() + self.spin_seconds
         self.emit({"type": "ship_spin_start", **meta, "pool_size": len(pool), "mode": mode, "names": names,
+                   "vehicle": self.words.vehicle, "vehicles": self.words.vehicles,
                    "winner_index": index, "duration": self.spin_seconds})
         return True
 
@@ -171,6 +174,13 @@ class SelectorController:
         self.state, self.result, self.locked, self._pending = "idle", None, None, None
         self.emit({"type": "ship_session_reset"})
 
+    def pool_help(self) -> dict[str, str]:
+        out = {k: v.replace("ship", self.words.vehicle) for k, v in POOL_HELP.items()}
+        if self.words.no_dates:                       # can't tell "not lately" from "not known"
+            del out["stale"]
+            out["recent"] = "in your saved replays from the last 30 days"
+        return out
+
     # --- state for the pages -------------------------------------------------------------------
     def snapshot(self) -> dict:
         pool = self.candidates()
@@ -179,10 +189,11 @@ class SelectorController:
             "state": self.state,
             "preset": {"name": self.preset.name, **self.preset.to_dict()},
             "presets": {n: p.label for n, p in self.presets.items()},
-            "pool_help": POOL_HELP,
+            "pool_help": self.pool_help(),
+            "words": self.words.page(),
             "pool_size": len(pool),
-            "pool_classes": class_counts(pool),
-            "owned_classes": class_counts(self.owned),
+            "pool_classes": class_counts(pool, self.words),
+            "owned_classes": class_counts(self.owned, self.words),
             "career": self.career,
             "pool_preview": [s.name for s in sorted(pool, key=lambda s: (-s.tier, s.name))[:60]],
             "owned": self.owned_info | {"count": len(self.owned_ids)},
@@ -197,11 +208,12 @@ class SelectorController:
         }
 
 
-def class_counts(ships: Iterable[Ship]) -> dict[str, int]:
+def class_counts(ships: Iterable[Ship], words: Words = SHIP_WORDS) -> dict[str, int]:
     """How many of each class (DD, CA, BB, CV, SS), in that order, for the stream's pool chart."""
-    counts = {k: 0 for k in CLASS_NAMES.values()}
+    names = dict(words.classes)
+    counts = {k: 0 for k in names.values()}
     for s in ships:
-        k = CLASS_NAMES.get(s.type)
+        k = names.get(s.type)
         if k:
             counts[k] += 1
     return {k: n for k, n in counts.items() if n}

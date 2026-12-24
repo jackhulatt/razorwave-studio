@@ -119,7 +119,7 @@ class Session:
         if self.game and self.phase in ("battle", "result"):
             raise SessionError("Finish the current battle first (End battle, then save the result)")
         clean = cls.check_options(self.rules[mode], options or {})
-        # no spin in this title yet: Jack picks
+        # no spin in this title: Jack picks
         ship_rule = clean_ships(ships if self.title.spin else {"rule": "pick"})
         shown = clean_between(between or (self.game or {}).get("between"))
         previous = self.record() if archive and self.game and self.battles else None
@@ -297,7 +297,10 @@ class Session:
         for k in ("entered", "map", "battle_type", "replay_file"):
             if info.get(k) is not None:
                 b[k] = info[k]
-        if ship and (not b.get("ship") or "ship_id" in b["ship"]):
+        now = b.get("ship") or {}
+        if ship and now.get("ship_id") == ship["ship_id"] is not None:
+            b["ship"] = {**now, **ship}                       # as spun: keep how it was chosen
+        elif ship and (not now or "ship_id" in now):
             b["ship"] = ship
         self._changed()
 

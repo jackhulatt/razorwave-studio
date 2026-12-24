@@ -73,7 +73,7 @@ function lastPlayed(iso) {
 function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
 
 function render(c, meta) {
-  $("pool").textContent = meta.label || "SHIP ROLL";
+  $("pool").textContent = meta.label || "NEXT UP";
   $("tierline").textContent = `TIER ${c.tier_roman} · ${c.class_label.toUpperCase()}`;
   $("name").textContent = c.name;
   StreamUI.fitText($("name"), c.image ? 360 : 560, 76, 40);
@@ -83,7 +83,7 @@ function render(c, meta) {
   const wr = c.win_rate == null ? "–" : `${Math.round(c.win_rate)}%`;
   const dmg = c.avg_damage == null ? "–" : c.avg_damage >= 1000 ? `${Math.round(c.avg_damage / 1000)}K` : c.avg_damage;
   $("stats").innerHTML = [
-    ["BATTLES", c.battles], ["WIN RATE", wr], ["AVG DMG", dmg], ["LAST PLAYED", lastPlayed(c.last_battle)],
+    ["BATTLES", c.battles], ["WIN RATE", wr], ["AVG DMG", dmg], c.fourth ? [c.fourth[0].toUpperCase(), c.fourth[1]] : ["LAST PLAYED", lastPlayed(c.last_battle)],
   ].map(([k, v]) => `<div class="stat"><div class="v">${esc(v)}</div><div class="k">${k}</div></div>`).join("");
   $("stats").querySelectorAll(".v").forEach(v => StreamUI.fitText(v, 120, 34, 20));
   $("who").innerHTML = meta.source ? `picked by <b>${esc(meta.source)}</b>` + (c.battles ? "" : " · random battles: none yet") : "";

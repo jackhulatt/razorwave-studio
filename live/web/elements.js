@@ -48,11 +48,13 @@ const Elements = (() => {
   const CHAT_FRESH_S = 300;             // chat holds the side panel while someone spoke in the last 5 min
   const BATTLE_CHAT_S = 30;
 
+  const TANK_CLASSES = ["LT", "MT", "HT", "TD", "SPG"];     // longer names than the ships' classes
+
   // a bar per class, longest = the most common class
   function classBars(counts) {
     const rows = Object.entries(counts || {});
     const top = Math.max(1, ...rows.map(([, n]) => n));
-    return `<div class="bars${"TD" in (counts || {}) ? " wide" : ""}">${rows.map(([k, n]) => `<div class="bar"><span>${PLURAL[k] || esc(k)}</span>
+    return `<div class="bars${Object.keys(counts || {}).some(k => TANK_CLASSES.includes(k)) ? " wide" : ""}">${rows.map(([k, n]) => `<div class="bar"><span>${PLURAL[k] || esc(k)}</span>
       <i style="width:${(100 * n / top).toFixed(1)}%"></i><b>${n}</b></div>`).join("")}</div>`;
   }
   const chips = outs => `<div class="boxes">${outs.map((o, i) => `<span class="${esc(o)}">${{ win: "W", loss: "L", draw: "D" }[o] || "–"}</span>`).join("")}</div>`;
@@ -82,6 +84,7 @@ const Elements = (() => {
   }
 
   const words = live => live.words || { vehicle: "ship", vehicles: "ships" };
+  const count = (n, live) => `${num(n)} ${n === 1 ? words(live).vehicle : words(live).vehicles}`;
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
   const RULE_TEXT = { spin: "A spin picks the ship before every battle", keep: "One spin picks the ship for the night",
     pick: "" };                                       // "Ships picked by hand", in the title's words
@@ -124,8 +127,8 @@ const Elements = (() => {
         <div class="big">${num(n)} battles</div>${classBars(rs.classes)}` });
     }
     if (sel && sel.result && rule !== "pick" && Object.keys(sel.pool_classes || {}).length) {
-      pages.push({ key: "pool", html: `<div class="flat-kicker">Ship pool${sel.preset && sel.preset.label ? ` · ${esc(sel.preset.label)}` : ""}</div>
-        <div class="big">${num(sel.pool_size)} ships</div>${classBars(sel.pool_classes)}` });
+      pages.push({ key: "pool", html: `<div class="flat-kicker">${cap(words(live).vehicle)} pool${sel.preset && sel.preset.label ? ` · ${esc(sel.preset.label)}` : ""}</div>
+        <div class="big">${count(sel.pool_size, live)}</div>${classBars(sel.pool_classes)}` });
     }
     return pages;
   }
@@ -249,7 +252,7 @@ const Elements = (() => {
   function spinStale(sp) {
     return !sp || performance.now() - sp.t0 > Math.max(500, (sp.duration || 6) * 1000) + LAND_HOLD + 4000;
   }
-  function spinCard(el, sel) {
+  function spinCard(el, live, sel) {
     const sp = spinNow, label = sp ? sp.label : (sel.preset || {}).label;
     const n = sp ? sp.pool_size : sel.pool_size;
     const names = (sp && sp.names) || [];
@@ -259,7 +262,7 @@ const Elements = (() => {
       `<div class="rn${i === win ? " win" : ""}">${esc(nm)}</div>`).join("");
     const fresh = put(el, `<div class="pnl shipcard spinning">
       <div class="top"><span class="flat-kicker">Spinning${label ? ` · ${esc(label)}` : ""}</span>
-        ${n ? `<span class="tier">${num(n)} ships</span>` : ""}</div>
+        ${n ? `<span class="tier">${count(n, live)}</span>` : ""}</div>
       <div class="reel">${sp ? `<div class="strip">${strip}</div>` : `<div class="nm">…</div>`}</div></div>`);
     if (!sp) return;
     const reelEl = el.querySelector(".reel"), stripEl = el.querySelector(".strip");
@@ -282,7 +285,7 @@ const Elements = (() => {
       if (t < 1) { reel = requestAnimationFrame(step); return; }
       reel = 0;
       el.querySelector(".shipcard").classList.add("landed");
-      el.querySelector(".flat-kicker").textContent = "Next ship";
+      el.querySelector(".flat-kicker").textContent = `Next ${words(live).vehicle}`;
       setTimeout(() => { if (spinNow === sp) { spinNow = null; if (el._redraw) el._redraw(); } }, LAND_HOLD);
     };
     reel = requestAnimationFrame(step);
@@ -317,7 +320,7 @@ const Elements = (() => {
         el.className = "pnl scaled info";
         el.innerHTML = (kicker ? `<div class="flat-kicker">${esc(kicker)}</div>` : "") +
           `<h1>${esc(finished ? "Final score" : (live.mode_name || "Free play"))}</h1>` +
-          (next ? `<div class="next"><span class="flat-label">Next ship</span><div class="ship">${shipLine(locked)}</div></div>` : "") +
+          (next ? `<div class="next"><span class="flat-label">Next ${esc(words(live).vehicle)}</span><div class="ship">${shipLine(locked)}</div></div>` : "") +
           (played ? `<div class="score">${["wins", "losses", "draws"].map(k =>
             `<div><b>${s[k] || 0}</b><span>${{ wins: "Won", losses: "Lost", draws: "Drawn" }[k]}</span></div>`).join("")}</div>` : "");
       },
@@ -585,7 +588,7 @@ const Elements = (() => {
         el.className = "fill";
         el.style.setProperty("--u", `${Math.min(size.w / 568, size.h / 469)}px`);
         if (spinStale(spinNow)) spinNow = null;
-        if (sel.state === "spinning" || spinNow) { spinCard(el, sel); return; }
+        if (sel.state === "spinning" || spinNow) { spinCard(el, live, sel); return; }
         stopReel();
         if (!c) {                    // nothing spun yet: what the spin picks from (or the whole port)
           const pick = (live.ships || {}).rule === "pick";
@@ -593,18 +596,18 @@ const Elements = (() => {
           const n = pick ? (sel.owned || {}).count : sel.pool_size;
           if (!n || !Object.keys(counts || {}).length) return false;
           put(el, `<div class="pnl shipcard pool">
-            <div class="top"><span class="flat-kicker">${pick ? "In port" : `Ship pool${sel.preset && sel.preset.label ? ` · ${esc(sel.preset.label)}` : ""}`}</span></div>
-            <div class="nm">${num(n)} ships</div>${classBars(counts)}</div>`);
+            <div class="top"><span class="flat-kicker">${pick ? `In ${esc(words(live).port || "port")}` : `${cap(words(live).vehicle)} pool${sel.preset && sel.preset.label ? ` · ${esc(sel.preset.label)}` : ""}`}</span></div>
+            <div class="nm">${count(n, live)}</div>${classBars(counts)}</div>`);
           return;
         }
         const meta = sel.result_meta || {};
         const wr = c.win_rate == null ? "–" : `${Math.round(c.win_rate)}%`;
         const dmg = c.avg_damage == null ? "–" : c.avg_damage >= 1000 ? `${Math.round(c.avg_damage / 1000)}k` : c.avg_damage;
-        const stats = [["Battles", c.battles ?? 0], ["Win rate", wr], ["Avg dmg", dmg], ["Last played", lastPlayed(c.last_battle)]];
+        const stats = [["Battles", c.battles ?? 0], ["Win rate", wr], ["Avg dmg", dmg], c.fourth || ["Last played", lastPlayed(c.last_battle)]];
         const cls0 = CLASS[c.class_short] || c.class_label || "";
         const cls = cls0.charAt(0).toUpperCase() + cls0.slice(1);
         if (!put(el, `<div class="pnl shipcard">
-          <div class="top"><span class="flat-kicker">${sel.state === "locked" ? "Playing next" : esc(meta.label || "Next ship")}</span>
+          <div class="top"><span class="flat-kicker">${sel.state === "locked" ? "Playing next" : esc(meta.label || `Next ${words(live).vehicle}`)}</span>
             <span class="tier">Tier ${esc(c.tier_roman || c.tier)}</span></div>
           <div class="nm">${esc(c.name)}</div>
           <div class="sub">${esc([cls, c.nation_label].filter(Boolean).join(" · "))}</div>

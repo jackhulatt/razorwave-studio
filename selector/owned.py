@@ -29,7 +29,7 @@ from pathlib import Path
 
 from wows.client import WGClient, WGError
 
-from .ships import Ship, find_by_name
+from .ships import SHIP_WORDS, Ship, Words, find_by_name
 
 log = logging.getLogger(__name__)
 
@@ -139,7 +139,8 @@ remove = []
 """
 
 
-def apply_overrides(ids: set[int], ships: dict[int, Ship], ov: Overrides) -> tuple[set[int], list[str]]:
+def apply_overrides(ids: set[int], ships: dict[int, Ship], ov: Overrides,
+                    words: Words = SHIP_WORDS) -> tuple[set[int], list[str]]:
     """Return (owned ids, problems). Ambiguous or unknown names are reported, never guessed."""
     ids, problems = set(ids), []
     for names, adding in ((ov.add, True), (ov.remove, False)):
@@ -147,7 +148,8 @@ def apply_overrides(ids: set[int], ships: dict[int, Ship], ov: Overrides) -> tup
             found = find_by_name(ships, name)
             exact = [s for s in found if s.name.lower() == name.strip().lower()] or found
             if len(exact) != 1:
-                what = "no ship called" if not exact else "more than one ship matches"
+                what = (f"no {words.vehicle} called" if not exact
+                        else f"more than one {words.vehicle} matches")
                 problems.append(f"owned.toml: {what} {name!r}"
                                 + (f" ({', '.join(s.name for s in exact[:5])})" if exact else ""))
                 continue
@@ -182,6 +184,8 @@ class OwnedStore:
     account_id: int
     post: Callable[[str, dict], dict] = _post_json
     clock: Callable[[], float] = time.time
+    fetch_ids: Callable[[WGClient, Token], set[int]] = fetch_port
+    words: Words = SHIP_WORDS
 
     def _cache(self) -> tuple[set[int], float] | None:
         try:
@@ -198,7 +202,8 @@ class OwnedStore:
     def ensure_overrides_file(self) -> None:
         if not self.overrides_path.exists():
             self.overrides_path.parent.mkdir(parents=True, exist_ok=True)
-            self.overrides_path.write_text(OVERRIDES_TEMPLATE, encoding="utf-8")
+            text = OVERRIDES_TEMPLATE.replace("Ship ", f"{self.words.vehicle.title()} ")
+            self.overrides_path.write_text(text.replace("ships", self.words.vehicles), encoding="utf-8")
 
     def resolve(self, ships: dict[int, Ship], public_ids: set[int], client: WGClient | None,
                 fetch: bool = True) -> Owned:
@@ -213,10 +218,10 @@ class OwnedStore:
                 if token.days_left(now) < RENEW_WHEN_DAYS_LEFT:
                     token = renew(token, self.application_id, self.region, self.post, now)
                     save_token(self.token_path, token)
-                ids = fetch_port(client, token)
+                ids = self.fetch_ids(client, token)
                 if ids:
                     self._save_cache(ids)
-                    owned = Owned(ids, "token", "exact port list from Wargaming",
+                    owned = Owned(ids, "token", f"exact {self.words.place} list from Wargaming",
                                   token_days_left=token.days_left(now), fetched_at=now)
             except (WGError, OSError) as exc:
                 log.warning("Owned ships via token failed: %s", exc)
@@ -229,12 +234,14 @@ class OwnedStore:
                 why = ("sign in again to refresh it" if token is None
                        else "press Refresh to update it" if not fetch or client is None
                        else "Wargaming didn't answer")
-                owned = Owned(ids, "cache", f"port list from {age:.0f} day(s) ago ({why})",
+                owned = Owned(ids, "cache", f"{self.words.place} list from {age:.0f} day(s) ago ({why})",
                               token_days_left=token.days_left(now) if token else None, fetched_at=at)
         if owned is None:
-            note = ("no Wargaming sign-in: every ship you have stats for (includes sold ships, "
-                    "misses never-played ones)")
+            v = self.words
+            note = (f"no Wargaming sign-in: every {v.vehicle} you have stats for (includes sold "
+                    f"{v.vehicles}, misses never-played ones)")
             owned = Owned(set(public_ids), "public", note)
-        owned.ids, owned.problems = apply_overrides(owned.ids, ships, Overrides.load(self.overrides_path))
+        owned.ids, owned.problems = apply_overrides(owned.ids, ships, Overrides.load(self.overrides_path),
+                                                    self.words)
         owned.ids &= set(ships)                     # only ships still in the encyclopedia
         return owned

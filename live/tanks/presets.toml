@@ -1,0 +1,63 @@
+# Tank spin presets. The keys are explained in selector/presets.toml. Your own saved presets live in
+# data/selector-wot/presets.json and win over these on a name clash.
+# Wargaming doesn't say when each tank was last played, so there is no "dusty" pool here.
+# Classes: lightTank, mediumTank, heavyTank, AT-SPG (tank destroyer), SPG
+
+[any]
+label = "ANY TANK"
+pool = "all"
+
+[light]
+label = "LIGHT TANKS"
+[light.filters]
+classes = ["lightTank"]
+
+[medium]
+label = "MEDIUM TANKS"
+[medium.filters]
+classes = ["mediumTank"]
+
+[heavy]
+label = "HEAVY TANKS"
+[heavy.filters]
+classes = ["heavyTank"]
+
+[td]
+label = "TANK DESTROYERS"
+[td.filters]
+classes = ["AT-SPG"]
+
+[spg]
+label = "SPGs"
+[spg.filters]
+classes = ["SPG"]
+
+[worst]
+label = "WORST TANKS"
+pool = "worst"
+count = 10
+
+[comfort]
+label = "COMFORT TANKS"
+pool = "comfort"
+count = 5
+
+[least_played]
+label = "LEAST PLAYED"
+pool = "least_played"
+count = 15
+weighting = "fewer_battles"
+
+[never_won]
+label = "NEVER WON IN"
+pool = "never_won"
+
+[recent]
+label = "RECENTLY PLAYED"
+pool = "recent"
+
+[tier_x]
+label = "TIER X ONLY"
+[tier_x.filters]
+tier_min = 10
+tier_max = 10

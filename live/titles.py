@@ -36,7 +36,7 @@ TITLES = {t.id: t for t in (
     Title("wot", "Tanks",
           {"vehicle": "tank", "vehicles": "tanks", "port": "garage", "lost": "destroyed"},
           scene_prefix="wot_", id_suffix="-wot", programs=("worldoftanks.exe",),
-          auto_battles=True, late_results=True),
+          auto_battles=True, spin=True, late_results=True),
 )}
 DEFAULT_TITLE = "wows"           # and what sessions saved before the switch belong to
 ROLES = ("battle", "between")

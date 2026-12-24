@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -20,7 +21,8 @@ def fetch_vehicles() -> dict:
     from wows.client import WGClient
     from wows.config import get_wg_settings
     client = WGClient(get_wg_settings().application_id, API, retries=1)
-    return client.call("encyclopedia/vehicles", fields="tank_id,name,tier,type,nation,tag",
+    return client.call("encyclopedia/vehicles", fields="tank_id,name,tier,type,nation,tag,is_premium,"
+                       "images.big_icon",
                        language="en")["data"]
 
 
@@ -34,16 +36,23 @@ class Vehicles:
         self.path, self.fetch = path, fetch
         self.tanks: dict[int, dict] = {}
         self.tags: dict[str, dict] = {}
+        self.rows: dict[int, dict] = {}              # as Wargaming sends them, for the spin
+        self._lock = threading.Lock()                # the watcher and the spin both load it
 
     def load(self) -> str | None:
         """Read the saved list, and fetch a new one when it's missing or old. Returns a problem, if any."""
+        with self._lock:
+            return self._load()
+
+    def _load(self) -> str | None:
         age = None
         try:
             self._use(json.loads(self.path.read_text(encoding="utf-8")))
             age = time.time() - self.path.stat().st_mtime
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             pass
-        if self.tanks and age is not None and age < MAX_AGE:
+        full = all("is_premium" in t for t in self.rows.values())      # saved before the spin needed it?
+        if self.tanks and full and age is not None and age < MAX_AGE:
             return None
         try:
             rows = {k: v for k, v in self.fetch().items() if v}
@@ -69,6 +78,7 @@ class Vehicles:
         if not tanks:
             raise ValueError("empty tank list")
         self.tanks, self.tags = tanks, tags
+        self.rows = {int(k): t for k, t in rows.items()}
 
     def card(self, tank_id: int | None = None, tag: str = "") -> dict | None:
         """What the overlay shows. A tank the list doesn't have is named from the replay, or not at all."""

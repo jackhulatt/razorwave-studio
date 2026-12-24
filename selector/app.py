@@ -18,7 +18,7 @@ from . import data, owned
 from .controller import SelectorController, filters_from_form, load_presets
 from .hotkeys import HotkeyThread, describe
 from .server import start_server
-from .ships import load_records
+from .ships import SHIP_WORDS, load_records
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +51,8 @@ def console_line(e: dict) -> None:
 
 
 class SelectorApp:
+    words = SHIP_WORDS
+
     def __init__(self, port: int = PORT, seed: int | None = None, log=None, hub=None, quiet: bool = False):
         """``log`` / ``hub``: share another app's event log and live feed (the live app does);
         by default the selector keeps its own, as when it runs on its own."""
@@ -132,25 +134,25 @@ class SelectorApp:
             token = owned.token_from_callback(query, self.account_id)
         except ValueError as exc:
             return False, str(exc)
-        owned.save_token(TOKEN_PATH, token)
+        owned.save_token(self.store.token_path, token)
         self.emit({"type": "ship_auth", "nickname": token.nickname, "days": round(token.days_left(), 1)})
         try:
             ev = self.refresh(fetch=True)
         except Exception as exc:
-            return True, f"Signed in as {token.nickname}, but loading the port failed: {exc}"
-        return True, (f"Signed in as {token.nickname}. The selector now uses your exact port "
-                      f"({ev['owned_count']} ships, source: {ev['owned_source']}).")
+            return True, f"Signed in as {token.nickname}, but loading the {self.words.place} failed: {exc}"
+        return True, (f"Signed in as {token.nickname}. The spin now uses your exact {self.words.place} "
+                      f"({ev['owned_count']} {self.words.vehicles}, source: {ev['owned_source']}).")
 
     # --- commands ------------------------------------------------------------------------------
     def command(self, cmd: str, payload: dict) -> dict:
         if cmd in ("refresh", "refresh_snapshot"):
             ev = self.refresh(fetch=True, snapshot=cmd == "refresh_snapshot")
-            return {"message": f"{ev['owned_count']} owned ships ({ev['owned_source']})"
+            return {"message": f"{ev['owned_count']} owned {self.words.vehicles} ({ev['owned_source']})"
                     + (f". {ev['note']}" if ev["note"] else "")}
         with self.lock:
             if cmd == "spin":
                 if not self.ctl.spin(payload.get("source") or "Jack (control panel)"):
-                    raise ValueError("Can't spin right now (already spinning, or no ships match)")
+                    raise ValueError("Can't spin right now (already spinning, or nothing matches)")
             elif cmd == "lock":
                 if not self.ctl.lock():
                     raise ValueError("Nothing to lock in: spin first")

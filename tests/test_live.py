@@ -39,9 +39,10 @@ def effects(profile):
 def make_app(tmp_path, profile):
     apps = []
 
-    def make(selector_factory=None, data_dir=None):
+    def make(selector_factory=None, data_dir=None, tank_selector_factory=None):
         app = LiveApp(profile, data_dir=data_dir or tmp_path / "live", headless=True,
                       chaos_settings_path=None, regions={}, selector_factory=selector_factory,
+                      tank_selector_factory=tank_selector_factory,
                       content_dirs=(CONTENT_DIR, None))
         apps.append(app)
         return app

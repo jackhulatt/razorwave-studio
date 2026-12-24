@@ -19,11 +19,11 @@ from tests.test_live import FakeObsSwitcher, drive, make_app, play, profile  # n
 
 T0 = datetime(2026, 12, 24, 20, 0, 0).timestamp()
 LIST = {"65617": {"tank_id": 65617, "name": "FV4602 Victorious", "tier": 10, "type": "heavyTank",
-                  "nation": "uk", "tag": "GB159_FV4602_Victorious"},
+                  "nation": "uk", "tag": "GB159_FV4602_Victorious", "is_premium": False},
         "1393": {"tank_id": 1393, "name": "Škoda T 25", "tier": 6, "type": "mediumTank", "nation": "czech",
-                 "tag": "Cz08_T_25"},
+                 "tag": "Cz08_T_25", "is_premium": False},
         "289": {"tank_id": 289, "name": "M3 Stuart", "tier": 3, "type": "lightTank", "nation": "usa",
-                "tag": "A03_M3_Stuart"}}
+                "tag": "A03_M3_Stuart", "is_premium": True}}
 VEHICLE = {65617: "uk-GB159_FV4602_Victorious", 1393: "czech-Cz08_T_25", 289: "usa-A03_M3_Stuart"}
 
 
@@ -261,6 +261,7 @@ class Night:
         for s in app.sessions.values():
             s.clock = lambda: game.now
             s.now = lambda: datetime.fromtimestamp(game.now).astimezone()
+            s.freshen()                              # the game started on this clock, not the real one
         self.w.poll()
 
     def run(self, seconds=1, grow=None):

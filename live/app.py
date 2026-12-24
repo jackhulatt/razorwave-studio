@@ -29,6 +29,7 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 from chaos import settings as chaos_settings
@@ -44,7 +45,7 @@ from chaos.triggers import RandomTimer, Wheel
 from . import layout
 from .broadcast import MARKERS, Broadcast, battle_info
 from .content import Content, ContentError, chaos_effect_info, load_content
-from .feed import Feed
+from .feed import Feed, SharedModule
 from .games import GameWatcher, title_to_pick
 from .microphone import Microphone
 from .modes import MODE_CLASSES
@@ -58,11 +59,12 @@ from .replays.watcher import WatcherThread, find_replays_folder
 from .scenes import SceneFollower, SceneWatcher
 from .session import BETWEEN, SHIP_RULES, Session, SessionError
 from .store import StateStore
+from .tanks.pictures import Pictures
 from .tanks.replay import read_replay
 from .tanks.stats import TankStats
 from .tanks.vehicles import Vehicles
 from .tanks.watcher import TanksThread, find_game
-from .titles import DEFAULT_TITLE, ROLES, SCENE_KEYS, TITLES, game_title, scene_for, scene_roles
+from .titles import DEFAULT_TITLE, ROLES, SCENE_KEYS, TITLES, Title, game_title, scene_for, scene_roles
 
 DATA_DIR = Path("data") / "live"
 PORT = 8765
@@ -354,13 +356,13 @@ class _Call:
 
 
 class SelectorWorker(threading.Thread):
-    """Starts the ship selector off the main loop and ticks its spin. If it can't start (no account
+    """Starts a title's selector off the main loop and ticks its spin. If it can't start (no account
     yet, no database, Wargaming down) the rest of the app carries on and the Ships tab says why."""
 
     def __init__(self, factory: Callable[..., object] | None, port: int, log: Callable[[dict], None],
-                 feed: Feed):
-        super().__init__(name="live-selector", daemon=True)
-        self.factory, self.port, self.log, self.feed = factory, port, log, feed
+                 hub, title: Title):
+        super().__init__(name=f"live-selector-{title.id}", daemon=True)
+        self.factory, self.port, self.log, self.hub, self.title = factory, port, log, hub, title
         self.app = None
         self.status = "off" if factory is None else "starting"
         self.error: str | None = None
@@ -373,7 +375,7 @@ class SelectorWorker(threading.Thread):
         if self.factory is None:
             return
         try:
-            app = self.factory(port=self.port, log=self.log, hub=self.feed.module("selector"), quiet=True)
+            app = self.factory(port=self.port, log=self.log, hub=self.hub, quiet=True)
         except SystemExit as exc:            # SelectorApp's "no account yet" message
             self.status, self.error = "unavailable", str(exc)
             return
@@ -385,11 +387,13 @@ class SelectorWorker(threading.Thread):
         try:
             app.refresh(fetch=True)
         except Exception as exc:
-            self.error = f"couldn't ask Wargaming for the port ({exc}); using stored data"
+            self.error = (f"couldn't ask Wargaming for the {self.title.words['port']} ({exc}); "
+                          "using stored data")
             try:
                 app.refresh(fetch=False)
             except Exception as exc2:
-                self.status, self.error = "unavailable", f"couldn't load ships: {exc2}"
+                self.status = "unavailable"
+                self.error = f"couldn't load your {self.title.words['vehicles']}: {exc2}"
                 return
         self.status = "ready"
         while not self._halt.wait(0.1):
@@ -408,7 +412,8 @@ class SelectorWorker(threading.Thread):
 
     def command(self, cmd: str, payload: dict) -> dict:
         if self.app is None or self.status not in ("ready", "loading"):
-            raise ValueError(f"The ship selector isn't available ({self.error or self.status})")
+            raise ValueError(f"The {self.title.words['vehicle']} spin isn't available "
+                             f"({self.error or self.status})")
         return self.app.command(cmd, payload)
 
     def hotkey(self, action: str) -> None:
@@ -444,6 +449,7 @@ class LiveApp:
                  regions=None, chaos_settings_path: Path | None = chaos_settings.SETTINGS_FILE,
                  content_dirs: tuple[Path, Path | None] | None = None,
                  selector_factory: Callable[..., object] | None = None,
+                 tank_selector_factory: Callable[..., object] | None = None,
                  clock: Callable[[], float] = time.monotonic, rng: random.Random | None = None,
                  log: EventLog | None = None, obs: ObsSwitcher | None = None):
         self.profile, self.port, self.headless = profile, port, headless
@@ -510,9 +516,18 @@ class LiveApp:
             self.marker_hotkeys = self.hotkeys
         self._last_marker_key = ("", -1.0)
 
-        # selector
-        self.selector = SelectorWorker(selector_factory, port,
-                                       lambda rec: self.log({**rec, "mode": self.mode_id}), self.feed)
+        # one selector per title; the pages see the one for the game being played
+        self.vehicles = Vehicles(data_dir / "wot-vehicles.json")
+        self.tank_pictures = Pictures(self._tanks_folder)
+        if tank_selector_factory is not None:
+            tank_selector_factory = partial(tank_selector_factory, vehicles=self.vehicles,
+                                            root=self._tanks_folder)
+        self.selector_feed = SharedModule(self.feed, "selector", self.title_id)
+        self.selectors = {
+            tid: SelectorWorker(factory, port, lambda rec: self.log({**rec, "mode": self.mode_id}),
+                                self.selector_feed.source(tid), TITLES[tid])
+            for tid, factory in (("wows", selector_factory), ("wot", tank_selector_factory))}
+        self.signing_in = ""                         # the title whose Wargaming sign-in is under way
 
         # OBS scenes (started by the run functions, like the selector)
         self.obs = obs or ObsSwitcher(os.environ.get("OBS_WEBSOCKET_PASSWORD", ""), self._obs_status)
@@ -532,7 +547,6 @@ class LiveApp:
                                      lambda kind, h: self.calls.put((f"replay_{kind}", h)),
                                      lambda rec: self.log({"tool": "live", "mode": self.mode_id, **rec}))
         # World of Tanks: its log and replays (started by the Windows run function)
-        self.vehicles = Vehicles(data_dir / "wot-vehicles.json")
         self.tanks = TanksThread(lambda: self.settings["tanks"],
                                  lambda kind, h: self.calls.put((f"tank_{kind}", h)), self.vehicles)
         self.tank_stats = TankStats()
@@ -543,6 +557,10 @@ class LiveApp:
         self._replay_stats_at = float("-inf")
         self._stop = threading.Event()
         self.publish()
+
+    @property
+    def selector(self) -> SelectorWorker:
+        return self.selectors[self.title_id]
 
     # -- setup helpers -------------------------------------------------------------------------
     def _load_content(self) -> Content:
@@ -614,6 +632,7 @@ class LiveApp:
         if not self.store.save_settings(settings):
             raise ValueError(self.store.last_error or "couldn't save the game choice")
         self.settings, self.title_id, self.pending_title = settings, title, None
+        self.selector_feed.show(title)
         self.replay_note = self.tank_note = ""
         self._replay_stats_at = float("-inf")        # the cards are about the other game now
         self.session.freshen()
@@ -934,6 +953,10 @@ class LiveApp:
         folder = self.settings["tanks"]["folder"]
         return Path(folder) if folder else self.tanks.found
 
+    def _tanks_folder(self) -> Path | None:
+        """For other threads: the same, looking for the game if the watcher hasn't yet."""
+        return self._tanks_root() or find_game()
+
     def _tank_event(self, kind: str, h: dict) -> None:
         """A battle started or ended, the app learnt its map or tank, or a replay was saved. Every one
         says which battle it means, so a late result can't land on the wrong row."""
@@ -967,10 +990,19 @@ class LiveApp:
             else:
                 if s.phase == "finished":
                     return
-                battle = s.start_battle()
+                # the spun tank until the game's own files say which one it is
+                battle = s.start_battle(None if self._ship_rule() == "pick" else self._locked_ship())
                 self._obs_scene("battle")
+        self._check_locked(battle.get("ship") or {}, ship, fresh=kind == "start")
         s.know(battle, info, dict(ship) if ship else None)
         self.broadcast.capture("battle_info", game=s.game["id"], mode=s.mode_id, **battle_info(battle))
+
+    def _check_locked(self, locked: dict, played: dict | None, fresh: bool) -> None:
+        """A different vehicle from the spun one is a notice, never a block."""
+        if fresh:
+            self.notices[:] = [n for n in self.notices if not n.startswith("Locked ")]
+        if played and locked.get("selection") and locked.get("ship_id") != played["ship_id"]:
+            self.notices.append(f"Locked {locked.get('name')}, but you're in {played['name']}")
 
     def _tank_replay(self, s: Session, h: dict) -> None:
         self._replay_stats_at = float("-inf")         # most played and maps have a new battle
@@ -1123,7 +1155,7 @@ class LiveApp:
         if locked and locked.get("ship_id") == ship_id:
             ship = locked
         else:
-            app = self.selector.app
+            app = self.selectors[DEFAULT_TITLE].app
             if app is not None and ship_id is not None:
                 try:
                     with app.lock:
@@ -1167,7 +1199,8 @@ class LiveApp:
             return
         if ships.get("preset"):
             if problem := self._selector_quiet("preset", {"name": ships["preset"]}):
-                self.notices.append(f"Ship pool not set ({problem}). The game has started anyway.")
+                self.notices.append(f"{self.title.words['vehicle'].title()} pool not set ({problem}). "
+                                    "The game has started anyway.")
 
     def _obs_scene(self, role: str) -> None:
         """Battle started or ended: ask OBS for the title's matching scene. Never blocks, never raises.
@@ -1229,7 +1262,7 @@ class LiveApp:
         if self._ship_rule() != "pick":
             # Keep the method and challenge with this battle even if the selector changes later.
             meta = state.get("locked_meta") or {}
-            ship["selection"] = "Ship spin"
+            ship["selection"] = f"{self.title.words['vehicle'].title()} spin"
             if meta.get("challenge"):
                 ship["objective"] = meta["challenge"]
         return ship
@@ -1245,9 +1278,11 @@ class LiveApp:
             "settings": self.settings,
             "content": self.content.summary(),
             "modes": mode_list(self.content),
-            "ship_rules": [{"value": k, "label": v} for k, v in SHIP_RULES.items()
+            "ship_rules": [{"value": k, "label": v.replace("ship", self.title.words["vehicle"])}
+                           for k, v in SHIP_RULES.items()
                            if self.title.spin or k == "pick"],
-            "between_options": [{"value": k, "label": v} for k, v in BETWEEN.items()],
+            "between_options": [{"value": k, "label": v.replace("Ship", self.title.words["vehicle"].title())}
+                                for k, v in BETWEEN.items()],
             "selector": self.selector.info(),
             "obs": {**self.obs.status, "password_set": bool(getattr(self.obs, "password", ""))},
             "replays": {**self.replays.status, "note": self.replay_note,
@@ -1319,7 +1354,7 @@ class LiveApp:
         return self._replay_stats
 
     def _ship_name(self, ship_id) -> str | None:
-        app = self.selector.app
+        app = self.selectors[DEFAULT_TITLE].app
         if app is None or ship_id is None:
             return None
         try:
@@ -1337,7 +1372,8 @@ class LiveApp:
         self.monitor.stop.set()
         self.filt.clear()
         self.microphone.shutdown()
-        self.selector.stop()
+        for worker in self.selectors.values():
+            worker.stop()
         self.obs.stop()
         self.scenes.stop()
         self.games.stop()
@@ -1371,6 +1407,16 @@ def _selector_factory(enabled: bool):
     def make(**kwargs):
         from selector.app import SelectorApp
         return SelectorApp(**kwargs)
+    return make
+
+
+def _tank_selector_factory(enabled: bool):
+    if not enabled:
+        return None
+
+    def make(**kwargs):
+        from .tanks.spin import TankSelector
+        return TankSelector(**kwargs)
     return make
 
 
@@ -1434,7 +1480,8 @@ def _make(profile: Profile, **kwargs) -> LiveApp | None:
 def _run_headless(profile: Profile, port: int, selector: bool) -> int:
     from .server import start_server
 
-    app = _make(profile, port=port, headless=True, selector_factory=_selector_factory(selector))
+    app = _make(profile, port=port, headless=True, selector_factory=_selector_factory(selector),
+                tank_selector_factory=_tank_selector_factory(selector))
     if app is None:
         return 2
     try:
@@ -1443,7 +1490,8 @@ def _run_headless(profile: Profile, port: int, selector: bool) -> int:
         print(f"Couldn't start the server on port {port}: {exc}")
         app.shutdown()
         return 2
-    app.selector.start()
+    for worker in app.selectors.values():
+        worker.start()
     app.obs.start()
     app.engine.emit("session_start", profile=profile.name, dry_run=True, headless=True)
     _banner(app, port)
@@ -1476,7 +1524,8 @@ def _run_windows(profile: Profile, port: int, dry_run: bool, allow_non_admin: bo
         return 2
     screen = win32.primary_screen_size()
     app = _make(profile, port=port, dry_run=dry_run, start=start, screen=screen,
-                focus=win32.foreground_process, selector_factory=_selector_factory(selector))
+                focus=win32.foreground_process, selector_factory=_selector_factory(selector),
+                tank_selector_factory=_tank_selector_factory(selector))
     if app is None:
         return 2
     try:
@@ -1516,7 +1565,8 @@ def _run_windows(profile: Profile, port: int, dry_run: bool, allow_non_admin: bo
     if profile.chat.post_messages:
         ctrl.post = chat.post
     chat.start()
-    app.selector.start()
+    for worker in app.selectors.values():
+        worker.start()
     app.obs.start()
     app.games.start()
     app.scenes.start()

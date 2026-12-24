@@ -40,6 +40,23 @@ def norm_name(name: str) -> str:
 
 
 @dataclass(frozen=True)
+class Words:
+    """What the pages and messages call the vehicles being spun, and the classes they come in."""
+    vehicle: str = "ship"
+    vehicles: str = "ships"
+    place: str = "port"                       # where Jack keeps them
+    classes: tuple[tuple[str, str], ...] = tuple(CLASS_NAMES.items())
+    no_dates: bool = False                    # the API doesn't say when each was last played
+
+    def page(self) -> dict:
+        return {"vehicle": self.vehicle, "vehicles": self.vehicles, "place": self.place,
+                "classes": [list(c) for c in self.classes], "no_dates": self.no_dates}
+
+
+SHIP_WORDS = Words()
+
+
+@dataclass(frozen=True)
 class Ship:
     ship_id: int
     name: str
