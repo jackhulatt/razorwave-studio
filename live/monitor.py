@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 from .obs import ObsConnection
 from .platforms import Twitch, YouTube
+from .titles import scene_roles
 
 GRACE = 30
 
@@ -197,7 +198,7 @@ class Monitor:
         self.stream = health
         if scene and scene != self.scene:
             self.scene = scene
-            role = next((r for r in ("break", "battle", "between") if cfg[r + "_scene"] == scene), "other")
+            role = "break" if scene == cfg["break_scene"] else scene_roles(cfg).get(scene, (None, "other"))[1]
             b.capture("scene", scene=role)
             if (role == "break" and not b.paused) or (role != "break" and b.summary.scene_break):
                 b.command("break", {}, automatic=True)

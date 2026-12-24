@@ -63,7 +63,7 @@ input[type=checkbox] { accent-color: var(--go); }
 .pill.result { background: #fff1c2; color: #6b5300; }
 .pill.finished { background: #e6e0fb; color: #4a3a96; }
 .pill.running { background: #dff3e7; color: var(--ok); }
-#micBadge[hidden] { display: none; }
+.pill[hidden], header [hidden] { display: none; }
 #micBadge { text-decoration: none; white-space: nowrap; }
 #micError { color: var(--stop); }
 #micMeter { width: 125px; }

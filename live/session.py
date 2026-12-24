@@ -20,6 +20,7 @@ from collections.abc import Callable
 from datetime import datetime
 
 from .modes import MODE_CLASSES, Mode
+from .titles import DEFAULT_TITLE, TITLES, game_title
 
 OUTCOMES = ("win", "loss", "draw")
 STATE_VERSION = 1
@@ -66,8 +67,9 @@ def _iso(dt: datetime) -> str:
 class Session:
     def __init__(self, emit: Callable[[dict], None], rules: dict[str, dict],
                  now: Callable[[], datetime] = lambda: datetime.now().astimezone(),
-                 clock: Callable[[], float] = time.time):
+                 clock: Callable[[], float] = time.time, title: str = DEFAULT_TITLE):
         self.emit = emit
+        self.title = TITLES[title]            # every game of this session belongs to it
         self.rules = rules                    # mode id → rules dict (from the mode files)
         self.now = now
         self.clock = clock
@@ -110,7 +112,8 @@ class Session:
         if self.game and self.phase in ("battle", "result"):
             raise SessionError("Finish the current battle first (End battle, then save the result)")
         clean = cls.check_options(self.rules[mode], options or {})
-        ship_rule = clean_ships(ships)
+        # no spin in this title yet: Jack picks
+        ship_rule = clean_ships(ships if self.title.spin else {"rule": "pick"})
         shown = clean_between(between or (self.game or {}).get("between"))
         previous = self.record() if archive and self.game and self.battles else None
         if previous and self.phase != "finished":
@@ -120,7 +123,8 @@ class Session:
         self.mode = cls(self.rules[mode], clean)
         self.game = {
             "version": STATE_VERSION,
-            "id": start.strftime("%Y%m%d-%H%M%S"),
+            "id": start.strftime("%Y%m%d-%H%M%S") + self.title.id_suffix,
+            "title": self.title.id,
             "mode": mode,
             "mode_name": cls.name,
             "options": clean,
@@ -137,6 +141,14 @@ class Session:
             self._event("game_start", mode=mode, options=clean, ships=ship_rule)
         self._changed()
         return previous
+
+    def freshen(self) -> None:
+        """Jack came to this title: a game nothing has happened in yet starts now, not days ago."""
+        if self.phase == "intermission" and not self.battles and not self.game["marks"]:
+            start = self.now()
+            self.game["id"] = start.strftime("%Y%m%d-%H%M%S") + self.title.id_suffix
+            self.game["started"] = _iso(start)
+            self._changed()
 
     def end_game(self) -> dict:
         self._need("intermission", doing="end the game")
@@ -290,7 +302,11 @@ class Session:
         if shown is not None:
             shown.pop("t0", None)
         return {
-            "game": g["id"], "mode": g["mode"], "mode_name": g["mode_name"], "options": g["options"],
+            "game": g["id"], "title": self.title.id, "words": self.title.words,
+            "can": {"auto_battles": self.title.auto_battles, "spin": self.title.spin,
+                    "chaos": self.title.chaos},
+            "mode": g["mode"], "mode_name": g["mode_name"],
+            "options": g["options"],
             "ships": g.get("ships") or dict(DEFAULT_SHIPS),
             "between": g.get("between") or "panels",
             "phase": g["phase"], "started": g["started"], "ended": g["ended"],
@@ -311,6 +327,8 @@ class Session:
         game = data.get("game")
         if not isinstance(game, dict) or game.get("version") != STATE_VERSION:
             raise SessionError("saved game is from another version")
+        if game_title(game) != self.title.id:
+            raise SessionError("saved game belongs to the other game")
         mode = game.get("mode")
         cls = MODE_CLASSES.get(mode)
         if cls is None or mode not in self.rules:
@@ -325,6 +343,7 @@ class Session:
             game["ships"] = dict(DEFAULT_SHIPS)
         if game.get("between") not in BETWEEN:
             game["between"] = "panels"                         # games saved before the option
+        game["title"] = self.title.id                          # games saved before the switch
         self.game = game
         if game["current"] is not None and not isinstance(game["current"].get("t0"), (int, float)):
             game["current"]["t0"] = self.clock()     # wall-clock seconds, so it survives a restart

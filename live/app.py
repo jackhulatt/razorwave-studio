@@ -54,8 +54,10 @@ from .replays.reader import ReadError, read_results
 from .replays.stats import ReplayStats
 from .replays.stats import summarise as summarise_replays
 from .replays.watcher import WatcherThread, find_replays_folder
+from .scenes import SceneFollower, SceneWatcher
 from .session import BETWEEN, SHIP_RULES, Session, SessionError
 from .store import StateStore
+from .titles import DEFAULT_TITLE, ROLES, SCENE_KEYS, TITLES, game_title, scene_for, scene_roles
 
 DATA_DIR = Path("data") / "live"
 PORT = 8765
@@ -95,7 +97,8 @@ DEFAULT_SETTINGS = {
     # OBS scene switching (Jack, 9 Dec: bigger facecam between battles). Off until Jack picks the scenes.
     # The password is OBS_WEBSOCKET_PASSWORD in .env, never here.
     # Each overlay element is its own OBS browser source (live/layout.py), placed in OBS by Jack.
-    "obs": {"enabled": False, "host": "localhost", "port": 4455, "battle_scene": "", "between_scene": "",
+    # Each title has its own two scenes (live/titles.py); being on one also picks the title.
+    "obs": {"enabled": False, "host": "localhost", "port": 4455, **dict.fromkeys(SCENE_KEYS, ""),
             "follow": False, "sample": False, "break_scene": "", "stream_preset": ""},
     # battles start and end by themselves from the WoWS replays folder (M1b; Q19, Q20). folder "" finds
     # it in the usual install places; types are header matchGroups (live/replays/header.py)
@@ -267,7 +270,7 @@ def _clean_obs(raw, base: dict) -> dict:
         if not 1 <= port <= 65535:
             raise ValueError("OBS port must be between 1 and 65535")
         out["port"] = port
-    for key in ("battle_scene", "between_scene", "break_scene", "stream_preset"):
+    for key in (*SCENE_KEYS, "break_scene", "stream_preset"):
         if key in raw:
             out[key] = str(raw[key] or "").strip()[:100]
     return out
@@ -454,12 +457,20 @@ class LiveApp:
             settings=chaos_settings.load(chaos_settings_path) if chaos_settings_path else None,
             settings_path=chaos_settings_path, start=start)
 
-        # the game (battle loop); a saved game comes back, chaos effects never do
-        self.session = Session(self._session_event, self._rules())
-        self._restore()
         settings, problem = self.store.load_settings()
         if problem:
             self.notices.append(problem)
+        # one game (battle loop) per title, so their results never mix; `session` is the current title's.
+        # A saved game comes back, chaos effects never do
+        self.sessions = {t: Session(lambda e, t=t: self._session_event(e, t), self._rules(), title=t)
+                         for t in TITLES}
+        saved = (settings or {}).get("title")
+        self.title_id = saved if saved in TITLES else DEFAULT_TITLE
+        self.pending_title: tuple[str, str] | None = None     # (title, "obs" | "dashboard"), after a battle
+        self.follower = SceneFollower(clock)
+        self._uncounted = False                      # a Warships battle played while on another title
+        for t in TITLES:
+            self._restore(t)
         try:
             # saved settings are the base, not a change: keys an older version saved are dropped
             self.settings = clean_settings({}, {**DEFAULT_SETTINGS, **(settings or {})})
@@ -480,6 +491,9 @@ class LiveApp:
         self.obs.configure(self.settings["obs"]["host"], self.settings["obs"]["port"])
         if self.settings["obs"]["enabled"]:          # new run, maybe new page code: refresh OBS's sources
             self.obs.refresh_pages(port, self.settings["obs"]["battle_scene"] if not headless else "")
+        # the live OBS scene picks the title (started by the Windows run function)
+        self.scenes = SceneWatcher(self._scene_address, getattr(self.obs, "password", ""),
+                                   lambda scene: self.calls.put(("obs_live_scene", {"scene": scene})))
         # the replays folder (started by the run functions, like the selector)
         self.replays = WatcherThread(lambda: self.settings["replays"],
                                      lambda kind, h: self.calls.put((f"replay_{kind}", h)),
@@ -503,18 +517,21 @@ class LiveApp:
     def _rules(self) -> dict[str, dict]:
         return {mid: m.raw for mid, m in self.content.modes.items()}
 
-    def _restore(self) -> None:
-        data, problem = self.store.load()
+    def _restore(self, title: str) -> None:
+        session = self.sessions[title]
+        data, problem = self.store.load(title)
         if problem:
             self.notices.append(problem)
         if not data:
             return
         try:
-            self.session.restore(data)
+            session.restore(data)
         except SessionError as exc:
             self.notices.append(f"saved game not restored: {exc}")
             return
-        g = self.session.game
+        if title != self.title_id:
+            return
+        g = session.game
         where = {"battle": "a battle was in progress", "result": "a result was waiting to be saved"}
         self.notices.append(f"Restored game {g['id']} ({g['mode_name']}, {len(g['battles'])} battles"
                             + (f"; {where[g['phase']]}" if g["phase"] in where else "") + ")")
@@ -522,9 +539,55 @@ class LiveApp:
                   "phase": g["phase"], "battles": len(g["battles"])})
 
     @property
+    def title(self):
+        return TITLES[self.title_id]
+
+    @property
+    def session(self) -> Session:
+        return self.sessions[self.title_id]
+
+    @property
     def mode_id(self) -> str:
-        session = getattr(self, "session", None)
-        return session.mode_id if session is not None else "freeplay"
+        return self.session.mode_id if hasattr(self, "sessions") else "freeplay"
+
+    # -- the title (Warships or Tanks) -----------------------------------------------------------
+    def _set_title(self, title: str, source: str) -> None:
+        """Jack chose a title ("dashboard") or went to one of its scenes ("obs"). During a battle, or
+        while a result is waiting, it's remembered and applied afterwards."""
+        if title not in TITLES:
+            raise ValueError("Pick one of the games")
+        if title == self.title_id:
+            self.pending_title = None
+        elif self.session.phase in ("battle", "result"):
+            self.pending_title = (title, source)
+        else:
+            self._switch_title(title, source)
+
+    def _switch_title(self, title: str, source: str) -> None:
+        settings = {**self.settings, "title": title}
+        if not self.store.save_settings(settings):
+            raise ValueError(self.store.last_error or "couldn't save the game choice")
+        self.settings, self.title_id, self.pending_title = settings, title, None
+        self.replay_note = ""
+        self.session.freshen()
+        self.log({"tool": "live", "mode": self.mode_id, "type": "title", "title": title, "source": source})
+        self._link_game()
+        if source == "dashboard":                    # from OBS, Jack is on the scene he wants
+            self._obs_scene("battle" if self.session.phase == "battle" else "between")
+
+    def _scene_address(self) -> tuple[str, int] | None:
+        """Where to read the live scene, or None when it can't tell the titles apart."""
+        cfg = self.settings["obs"]
+        titles = {title for title, _role in scene_roles(cfg).values() if title}
+        return (cfg["host"], cfg["port"]) if cfg["enabled"] and titles == set(TITLES) else None
+
+    def _live_scene(self, scene: str) -> None:
+        settled = self.follower.see(scene)
+        if settled is None or self._scene_address() is None:
+            return
+        title, _role = scene_roles(self.settings["obs"]).get(settled, (None, ""))
+        if title:                                    # break and other scenes leave the title alone
+            self._set_title(title, "obs")
 
     # -- events ----------------------------------------------------------------------------------
     def _broadcast_effect(self, event):
@@ -534,18 +597,20 @@ class LiveApp:
                                    platform=event.get("platform"), voters=event.get("voters"),
                                    decided_by=event.get("decided_by"))
 
-    def _session_event(self, event: dict) -> None:
-        self.log({"tool": "live", "mode": self.mode_id, **event})
+    def _session_event(self, event: dict, title: str | None = None) -> None:
+        """`title`: the session it came from (a late replay result can belong to the other one)."""
+        session = self.sessions[title or self.title_id]
+        self.log({"tool": "live", "mode": session.mode_id, **event})
         self.feed.publish("live", event)
         console_line(event)
         if self.broadcast.active:
-            fields = {**event, "mode": self.mode_id}
+            fields = {**event, "mode": session.mode_id}
             n = event.get("n", event.get("battle"))
             if n is not None:
                 fields["n"] = n
-                current = self.session.game.get("current")
+                current = session.game.get("current")
                 battle = current if current and current["n"] == n else next(
-                    (b for b in reversed(self.session.battles) if b["n"] == n), None)
+                    (b for b in reversed(session.battles) if b["n"] == n), None)
                 if battle:
                     fields.update(battle_info(battle))
                     if event["type"] == "replay_results":
@@ -567,12 +632,16 @@ class LiveApp:
         return c.reply or {}
 
     def chaos_command(self, cmd: str) -> None:
+        if not self.title.chaos and cmd != "kill":
+            raise ValueError(f"Chaos is off in {self.title.name}")
         self.ctrl.command(cmd)
 
     def chaos_settings(self, raw: dict) -> None:
         self.ctrl.update_settings(raw)
 
     def selector_command(self, cmd: str, payload: dict) -> dict:
+        if not self.title.spin:
+            raise ValueError(f"There's no {self.title.words['vehicle']} spin yet")
         return self.selector.command(cmd, payload)
 
     def on_hotkey(self, name: str) -> None:
@@ -585,7 +654,7 @@ class LiveApp:
                 self.calls.put(("marker", {"category": name[7:]}))
         elif name in LIVE_HOTKEYS:
             self.calls.put((name, {}))
-        else:
+        elif self.title.chaos or name == "kill":
             self.ctrl.command(name)
 
     # -- main loop -------------------------------------------------------------------------------
@@ -595,6 +664,8 @@ class LiveApp:
             self.monitor.tick(self.settings["obs"])
         except (ValueError, TypeError, KeyError):
             self.monitor.status = "Tracking error · check settings"
+        if not self.title.chaos and (self.engine.active or self.ctrl.run_state in ("running", "paused")):
+            self.ctrl.command("kill")                 # clears everything and hides the overlay
         self.feed.set_state("chaos", self.ctrl.step())
         while True:
             try:
@@ -617,10 +688,18 @@ class LiveApp:
                     self._error(str(exc))
                 except Exception as exc:
                     self._error(f"{item[0]}: {exc!r}")
-        if self.session.dirty:
-            self.session.dirty = False
-            if not self.store.save(self.session.to_dict()):
-                self._error(self.store.last_error or "couldn't save the game")
+        if self.pending_title and self.session.phase not in ("battle", "result"):
+            title, source = self.pending_title
+            self.pending_title = None
+            try:
+                self._switch_title(title, source)
+            except ValueError as exc:
+                self._error(str(exc))
+        for title, session in self.sessions.items():
+            if session.dirty:
+                session.dirty = False
+                if not self.store.save(session.to_dict(), title):
+                    self._error(self.store.last_error or "couldn't save the game")
         self.filt.hotkeys = self.marker_hotkeys if self.broadcast.active else self.hotkeys
         self.publish()
 
@@ -650,9 +729,15 @@ class LiveApp:
             self.broadcast.command(action, p)
             if action == "start":
                 self._link_game()
+        elif cmd == "title":
+            self.follower.settle()
+            self._set_title(str(p.get("title", "")), "dashboard")
+            return {"title": self.title_id, "pending": bool(self.pending_title)}
+        elif cmd == "obs_live_scene":
+            self._live_scene(p["scene"])
         elif cmd == "battle_start":
             s.start_battle(None if self._ship_rule() == "pick" else self._locked_ship())
-            self._obs_scene("battle_scene")
+            self._obs_scene("battle")
         elif cmd == "battle_end":
             self._end_battle()
         elif cmd in ("replay_start", "replay_end", "replay_replay"):
@@ -663,7 +748,7 @@ class LiveApp:
             self._reread(int(p.get("n", 0)))
         elif cmd == "battle_cancel":
             s.cancel_battle()
-            self._obs_scene("between_scene")
+            self._obs_scene("between")
         elif cmd == "result":
             s.save_result(p)
             if s.phase == "finished":
@@ -694,39 +779,55 @@ class LiveApp:
             self.obs.configure(self.settings["obs"]["host"], self.settings["obs"]["port"])
         elif cmd == "obs_scene":                    # dashboard "Switch now" buttons
             which = str(p.get("which", ""))
-            if which not in ("battle_scene", "between_scene"):
-                raise ValueError("which: battle_scene or between_scene")
+            if which not in SCENE_KEYS:
+                raise ValueError(f"which: any of {', '.join(SCENE_KEYS)}")
             if not self.settings["obs"][which]:
                 raise ValueError("Pick that OBS scene first")
-            self.obs.switch(self.settings["obs"][which])
+            self.obs.switch(self.settings["obs"][which])   # like clicking it in OBS: it picks the title too
         elif cmd == "reload_content":
             try:
                 self.content = self._load_content()
             except ContentError as exc:
                 raise ValueError(str(exc)) from None
-            self.session.rules = self._rules()
+            for session in self.sessions.values():
+                session.rules = self._rules()
             return {"message": "Content reloaded", "summary": self.content.summary()}
         elif cmd == "dismiss_notices":
             self.notices.clear()
         elif cmd == "ship_spin":
+            self._need_spin()
             self.selector.hotkey("spin")
         elif cmd == "ship_lock":
+            self._need_spin()
             self.selector.hotkey("lock")
         else:
             raise LookupError(f"Unknown command {cmd!r}")
         return {}
 
+    def _need_spin(self) -> None:
+        if not self.title.spin:
+            raise ValueError(f"There's no {self.title.words['vehicle']} spin yet")
+
     def _end_battle(self) -> None:
         self.session.end_battle()
         if self._ship_rule() == "spin":             # the ship is on the battle already; spin afresh
             self._selector_quiet("clear")
-        self._obs_scene("between_scene")
+        self._obs_scene("between")
 
     def _replay_event(self, kind: str, h: dict) -> None:
         """From the replays folder. Whichever comes first, hotkey or replay, starts or ends the battle;
         the other only adds what it knows (map, replay file). Battle types Jack hasn't ticked are
-        left alone."""
-        s = self.session
+        left alone. The folder is Warships': in another title no battle starts, but a replay the game
+        finishes late still goes to its own battle."""
+        s = self.sessions[DEFAULT_TITLE]
+        if self.title_id != DEFAULT_TITLE and kind == "start":
+            self.replay_note = f"A Warships battle started, but the app is on {self.title.name}: not counted"
+            self._uncounted = True
+            return
+        if kind == "start":
+            self._uncounted = False
+        elif self._uncounted:                         # its end and replay belong to no battle here
+            return
         info = {"map": h.get("map"), "battle_type": h.get("battle_type"), "replay_file": h.get("replay_file")}
         if h.get("match_group") not in self.settings["replays"]["types"]:
             self.replay_note = (f"{h.get('battle_type')} battle on {h.get('map')}: "
@@ -739,7 +840,7 @@ class LiveApp:
             ship = self._ship_from_game(h)
             if s.phase in ("intermission", "result"):
                 s.start_battle(ship)
-                self._obs_scene("battle_scene")
+                self._obs_scene("battle")
             battle = s.attach_replay(info, ship)
             if battle:
                 self.broadcast.capture("battle_info", game=s.game["id"], mode=s.mode_id,
@@ -830,8 +931,9 @@ class LiveApp:
             self.log({"tool": "live", "mode": self.mode_id, "type": "replay_results_failed",
                       "file": payload.get("replay_file"), "error": payload["error"]})
             return
-        if self.session.game is not None:
-            self.session.attach_results(payload["replay_file"], payload.get("results") or {})
+        session = self.sessions[DEFAULT_TITLE]        # only Warships replays are read so far
+        if session.game is not None:
+            session.attach_results(payload["replay_file"], payload.get("results") or {})
 
     def _ship_from_game(self, h: dict) -> dict:
         """The ship Jack is actually in. The selector's list gives the full card; the file's own name
@@ -879,6 +981,8 @@ class LiveApp:
     def _set_up_selector(self, ships: dict) -> None:
         """New game: point the selector at the chosen pool. Only here, so changes Jack makes on
         the Ships tab during the game are left alone. "My pick" takes the old ship off screen."""
+        if not self.title.spin:
+            return
         if ships["rule"] == "pick":
             self._selector_quiet("clear")
             return
@@ -886,20 +990,22 @@ class LiveApp:
             if problem := self._selector_quiet("preset", {"name": ships["preset"]}):
                 self.notices.append(f"Ship pool not set ({problem}). The game has started anyway.")
 
-    def _obs_scene(self, which: str) -> None:
-        """Battle started or ended: ask OBS for the matching scene. Never blocks, never raises."""
+    def _obs_scene(self, role: str) -> None:
+        """Battle started or ended: ask OBS for the title's matching scene. Never blocks, never raises.
+        Left alone when Jack has already gone to the other title's scene."""
         cfg = self.settings["obs"]
-        if cfg["enabled"] and cfg[which]:
-            self.obs.switch(cfg[which])
+        scene = scene_for(cfg, self.title, role)
+        if cfg["enabled"] and scene and not (self.pending_title and self.pending_title[1] == "obs"):
+            self.follower.switching(scene)
+            self.obs.switch(scene)
 
     def _obs_status(self, status: dict) -> None:
         """From the OBS thread: a failed switch becomes one dashboard notice (not one per battle)."""
         if not self.settings["obs"]["follow"] and status.get("state") == "ok" and status.get("scene"):
-            for role in ("battle", "between"):
-                if role != self._last_scene and status["scene"] == self.settings["obs"][role + "_scene"]:
-                    self._last_scene = role
-                    self.broadcast.capture("scene", scene=role)
-                    break
+            _title, role = scene_roles(self.settings["obs"]).get(status["scene"], (None, None))
+            if role and role != self._last_scene:
+                self._last_scene = role
+                self.broadcast.capture("scene", scene=role)
         if status.get("state") == "error":
             text = f"OBS: {status.get('error')}"
             self.notices[:] = [n for n in self.notices if not n.startswith("OBS: ")] + [text]
@@ -913,12 +1019,13 @@ class LiveApp:
         (live/layout.py), and hide the old whole-screen page there. Never moves or deletes a source.
         Runs on the server thread; waits on OBS only."""
         cfg = self.settings["obs"]
-        scenes = {which: cfg[f"{which}_scene"] for which in layout.SCENES if cfg[f"{which}_scene"]}
+        scenes = dict.fromkeys((cfg[t.scene_key(role)], role) for t in TITLES.values() for role in ROLES
+                               if cfg[t.scene_key(role)])
         if not scenes:
             raise ValueError("Pick your OBS scenes first")
         base = f"http://localhost:{self.port}"
         added, hidden = [], []
-        for which, scene_name in scenes.items():
+        for scene_name, which in scenes:
             done = self.obs.add_sources(scene_name, which, base)
             added += [f"{name} ({scene_name})" for name in done["added"]]
             hidden += [f"{name} ({scene_name})" for name in done["hidden"]]
@@ -929,6 +1036,8 @@ class LiveApp:
         return {"message": " ".join(parts), "added": added, "hidden": hidden}
 
     def _locked_ship(self) -> dict | None:
+        if not self.title.spin:
+            return None
         state = self.feed.state("selector")
         locked = state.get("locked")
         if not isinstance(locked, dict):
@@ -946,12 +1055,16 @@ class LiveApp:
     def state(self) -> dict:
         return {
             **self.session.snapshot(),
+            "titles": [{"id": t.id, "name": t.name, "battle": t.scene_key("battle"),
+                        "between": t.scene_key("between")} for t in TITLES.values()],
+            "pending_title": self.pending_title[0] if self.pending_title else None,
             "broadcast": self.broadcast.state(),
             "monitor": self.monitor.state(),
             "settings": self.settings,
             "content": self.content.summary(),
             "modes": mode_list(self.content),
-            "ship_rules": [{"value": k, "label": v} for k, v in SHIP_RULES.items()],
+            "ship_rules": [{"value": k, "label": v} for k, v in SHIP_RULES.items()
+                           if self.title.spin or k == "pick"],
             "between_options": [{"value": k, "label": v} for k, v in BETWEEN.items()],
             "selector": self.selector.info(),
             "obs": {**self.obs.status, "password_set": bool(getattr(self.obs, "password", ""))},
@@ -989,13 +1102,18 @@ class LiveApp:
         Cached on the history folder's file names, so publishing stays cheap."""
         d = self.store.history_dir
         names = tuple(sorted(p.name for p in d.glob("*.json"))) if d.is_dir() else ()
-        if getattr(self, "_last_stream_key", None) != names:
-            self._last_stream_key, self._last_stream = names, summarise_game(self.store.history(limit=10))
+        key = (self.title_id, names)
+        if getattr(self, "_last_stream_key", None) != key:
+            games = [g for g in self.store.history() if game_title(g) == self.title_id]
+            self._last_stream_key, self._last_stream = key, summarise_game(games)
         return self._last_stream
 
     def replay_stats(self) -> dict | None:
         """Most played this week, month and year, and this month's maps and classes, from the replays
-        folder (live/replays/stats.py). None when replays are off or the folder can't be found."""
+        folder (live/replays/stats.py). None when replays are off or the folder can't be found, and in
+        Tanks (the folder is Warships')."""
+        if self.title_id != DEFAULT_TITLE:
+            return None
         if time.monotonic() - self._replay_stats_at < STATS_EVERY:
             return self._replay_stats
         self._replay_stats_at = time.monotonic()
@@ -1034,11 +1152,13 @@ class LiveApp:
         self.microphone.shutdown()
         self.selector.stop()
         self.obs.stop()
+        self.scenes.stop()
         self.replays.stop()
         for eid in list(self.engine.active):
             self.engine.end(eid, "shutdown")
-        if self.session.dirty:
-            self.store.save(self.session.to_dict())
+        for title, session in self.sessions.items():
+            if session.dirty:
+                self.store.save(session.to_dict(), title)
         self.engine.emit("session_end")
         self.broadcast.close()
         self.log.close()
@@ -1209,6 +1329,7 @@ def _run_windows(profile: Profile, port: int, dry_run: bool, allow_non_admin: bo
     chat.start()
     app.selector.start()
     app.obs.start()
+    app.scenes.start()
     app.replays.start()
     app.engine.emit("session_start", profile=profile.name, dry_run=app.engine.dry_run, headless=False,
                     screen=list(screen), admin=win32.is_admin())

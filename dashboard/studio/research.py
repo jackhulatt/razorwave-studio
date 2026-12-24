@@ -205,7 +205,8 @@ def research(settings, demo):
                 con,
                 """SELECT session_id, at_utc, payload->>'ship' AS ship
                 FROM live_events_v1 WHERE kind='marker' AND (payload->>'category')='Community insight'
-                AND (payload->>'ship') IS NOT NULL ORDER BY at_utc DESC""",
+                AND (payload->>'ship') IS NOT NULL
+                AND coalesce(payload->>'game', '') NOT LIKE '%-wot' ORDER BY at_utc DESC""",
             ):
                 signals[marker["ship"]].append(marker)
         for entry in entries:

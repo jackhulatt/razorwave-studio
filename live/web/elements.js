@@ -78,14 +78,16 @@ const Elements = (() => {
     return `Chaos: ${every}${chaos.mode === "chat" ? ", chat votes on each one" : ""}`;
   }
 
+  const words = live => live.words || { vehicle: "ship", vehicles: "ships" };
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
   const RULE_TEXT = { spin: "A spin picks the ship before every battle", keep: "One spin picks the ship for the night",
-    pick: "Ships picked by hand" };
+    pick: "" };                                       // "Ships picked by hand", in the title's words
 
   // the side panel's facts, one page at a time: only pages with something real to say
   function factPages(live, sel, chaos) {
     const pages = [];
     const limit = live.battle_limit || 0, rule = (live.ships || {}).rule;
-    const how = [RULE_TEXT[rule], limit ? `${limit} battles` : "", chaosLine(chaos)].filter(Boolean);
+    const how = [rule === "pick" ? `${cap(words(live).vehicles)} picked by hand` : RULE_TEXT[rule], limit ? `${limit} battles` : "", chaosLine(chaos)].filter(Boolean);
     pages.push({ key: "how", html: `<div class="flat-kicker">How tonight works</div>
       <div class="big">${esc(live.mode_name || "Free play")}</div>${how.map(t => `<p>${esc(t)}</p>`).join("")}` });
     const spins = ((sel && sel.history) || []).slice(-6).reverse();
@@ -638,7 +640,8 @@ const Elements = (() => {
       const size = { w: innerWidth / k, h: innerHeight / k };
       root.style.cssText = "";
       root.hidden = false;
-      const shown = def.draw(root, live, sel, size, chat, chaos) !== false;
+      // the selector only knows ships: in a title without a spin its card and numbers stay off
+      const shown = def.draw(root, live, live.can?.spin === false ? null : sel, size, chat, chaos) !== false;
       root.hidden = !shown;
       if (!def.fill) root.style.transform = `scale(${k})`;
     }

@@ -1,4 +1,5 @@
-"""Saved state on disk: data/live/state.json (the current game) and data/live/history/ (finished games).
+"""Saved state on disk: data/live/state.json (the current game; state-wot.json for Tanks) and
+data/live/history/ (finished games of both).
 
 - Saves are atomic (write a temp file, then replace), so a crash mid-save never leaves half a file.
 - A save that fails (disk full, file locked by a virus scanner) is reported, never raised: the main loop
@@ -14,6 +15,8 @@ import os
 import time
 from datetime import datetime
 from pathlib import Path
+
+from .titles import DEFAULT_TITLE
 
 SAVE_RETRIES = 3
 
@@ -41,15 +44,19 @@ class StateStore:
         self.last_error: str | None = None
 
     # -- current game ------------------------------------------------------------------------------
-    def load(self) -> tuple[dict | None, str | None]:
-        """(state, problem). A missing file is (None, None); an unreadable one is moved aside."""
-        return self._load(self.path)
+    def state_path(self, title: str = DEFAULT_TITLE) -> Path:
+        return self.path if title == DEFAULT_TITLE else self.directory / f"state-{title}.json"
 
-    def save(self, state: dict) -> bool:
+    def load(self, title: str = DEFAULT_TITLE) -> tuple[dict | None, str | None]:
+        """(state, problem). A missing file is (None, None); an unreadable one is moved aside."""
+        return self._load(self.state_path(title))
+
+    def save(self, state: dict, title: str = DEFAULT_TITLE) -> bool:
+        path = self.state_path(title)
         try:
-            write_json_atomic(self.path, state)
+            write_json_atomic(path, state)
         except OSError as exc:
-            self.last_error = f"couldn't save {self.path}: {exc}"
+            self.last_error = f"couldn't save {path}: {exc}"
             return False
         self.last_error = None
         return True

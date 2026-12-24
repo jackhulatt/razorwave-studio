@@ -11,12 +11,14 @@
 <body>
 <header>
   <span id="conn" title="Connection to the app"></span>
+  <div class="seg small" id="title" role="group" aria-label="Game"></div>
+  <span class="soft" id="titleNote" role="status"></span>
   <span class="title" id="mode">…</span>
   <span class="pill" id="phase">…</span>
   <span class="soft" id="count"></span>
   <span class="grow"></span>
   <a href="#settings" id="micBadge" class="pill" hidden></a>
-  <span class="soft">Chaos</span>
+  <span class="soft" id="chaosLabel">Chaos</span>
   <span class="pill" id="chaosState">…</span>
   <span class="pill dry" id="dry" hidden>Dry run</span>
   <button class="small" id="chaosGo">Start</button>
@@ -124,8 +126,8 @@
           <div class="seg" id="outcome"><button data-v="win">Win</button><button data-v="loss">Loss</button><button data-v="draw">Draw</button></div></div>
         <div class="field"><span>Survived</span>
           <div class="seg" id="survived"><button data-v="true">Yes</button><button data-v="false">No</button></div></div>
-        <div class="field"><span>Ship</span>
-          <input id="shipName" list="recentShips" maxlength="60" placeholder="The ship you played">
+        <div class="field"><span data-word="vehicle">Ship</span>
+          <input id="shipName" list="recentShips" maxlength="60" placeholder="What you played">
           <datalist id="recentShips"></datalist></div>
         <div class="field"><span>Note</span><input id="note" maxlength="200" placeholder="Optional"></div>
         <div class="row" style="margin-top:6px"><button class="primary" id="saveResult">Save result</button>
@@ -135,7 +137,7 @@
 
       <div class="panel">
         <h2>Battles this game</h2>
-        <div class="tablewrap"><table><thead><tr><th style="width:40px">#</th><th>Ship</th><th>Result</th>
+        <div class="tablewrap"><table><thead><tr><th style="width:40px">#</th><th data-word="vehicle">Ship</th><th>Result</th>
           <th>Survived</th><th>From replay</th><th>Length</th><th>Note</th></tr></thead>
           <tbody id="battles"></tbody></table></div>
         <p class="muted" id="noBattles" style="margin:8px 0 0">No battles yet. Press Start battle (Ctrl+Alt+F1) when the battle loads.</p>
@@ -233,7 +235,7 @@
 <!-- ============================== HISTORY ============================== -->
 <section id="t-history">
   <div class="panel"><h2>Past games</h2>
-    <table><thead><tr><th>Started</th><th>Mode</th><th>Battles</th><th>Won</th><th>Lost</th><th>Drawn</th><th></th></tr></thead>
+    <table><thead><tr><th>Started</th><th>Game</th><th>Mode</th><th>Battles</th><th>Won</th><th>Lost</th><th>Drawn</th><th></th></tr></thead>
       <tbody id="history"></tbody></table>
     <p class="muted" id="noHistory">No finished games yet.</p></div>
 </section>
@@ -269,16 +271,13 @@
       <div class="panel stack">
         <h2>OBS scenes</h2>
         <p class="soft">Switches OBS to your in-battle scene when a battle starts, and back when it ends.
+          Going to one of a game's scenes yourself also switches the app to that game, after about two seconds.
           Needs OBS → Tools → WebSocket Server Settings → Enable, and the password in <code>.env</code>
           as <code>OBS_WEBSOCKET_PASSWORD</code>.</p>
         <div class="row"><button id="obsCheck">Check OBS</button><span id="obsState" class="soft"></span></div>
         <label><input type="checkbox" id="obsOn"> Switch scenes automatically</label>
-        <div class="kv">
-          <label for="obsBattle">In battle</label>
-          <div class="row"><select id="obsBattle" class="grow"></select><button class="small" data-obs-now="battle_scene">Switch now</button></div>
-          <label for="obsBetween">Between battles</label>
-          <div class="row"><select id="obsBetween" class="grow"></select><button class="small" data-obs-now="between_scene">Switch now</button></div>
-        </div>
+        <div class="kv" id="obsScenes"></div>
+        <p class="muted" style="margin:0">Until Tanks has its own scenes it uses the Warships ones, and only the switch at the top changes the game.</p>
         <details><summary class="soft">Connection</summary>
           <div class="row" style="margin-top:8px"><label>Host <input id="obsHost" style="width:140px"></label>
             <label>Port <input id="obsPort" type="number" min="1" max="65535" style="width:90px"></label>
@@ -286,7 +285,7 @@
       </div>
 
       <div class="panel stack">
-        <h2>Replays</h2>
+        <h2>Warships replays</h2>
         <p class="soft">Starts and ends battles by itself from the game's replays folder, with the ship you're in.
           Turn on “Record replays” in the game's settings. The hotkeys and buttons still work.
           After each battle the result form is filled in from the replay for you to check.</p>
@@ -305,7 +304,7 @@
       <div class="panel stack">
         <h2>Overlay sources</h2>
         <p class="soft">Each part of the overlay is its own OBS browser source. Move and resize them in OBS.
-          Add the missing ones to your two scenes in one go:</p>
+          Add the missing ones to the scenes you picked above in one go:</p>
         <div class="row"><button class="primary" id="obsAdd">Add missing sources to OBS</button></div>
         <p id="obsAddMsg" class="soft"></p>
         <details><summary class="soft">Addresses, to add one by hand</summary>
@@ -355,6 +354,9 @@ async function act(module, cmd, body, ok) {
 }
 const liveCmd = (cmd, body, ok) => act("live", cmd, body, ok);
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const word = k => ((live && live.words) || {})[k] || { vehicle: "ship", vehicles: "ships", lost: "sunk" }[k];
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const can = k => !live || !live.can || live.can[k] !== false;
 const mins = s => s ? Math.max(1, Math.round(s / 60)) + " min" : "";
 
 // ---- tabs ---------------------------------------------------------------------------------------
@@ -468,7 +470,29 @@ function drawTracking(b) {
   const last = b.last_sent ? "Last receipt " + new Date(b.last_sent).toLocaleTimeString() : "";
   $("trackingState").textContent = [target, delivery, last, b.error].filter(Boolean).join(" · ");
 }
+let titlesDrawn = "";
+$("title").onclick = ev => {
+  const b = ev.target.closest("button");
+  if (b) liveCmd("title", { title: b.dataset.v });
+};
+function drawTitle() {
+  const titles = live.titles || [], pending = titles.find(t => t.id === live.pending_title);
+  const key = JSON.stringify([titles, live.title, live.pending_title]);
+  if (key === titlesDrawn) return;
+  titlesDrawn = key;
+  $("title").innerHTML = titles.map(t => `<button data-v="${esc(t.id)}" aria-pressed="${t.id === live.title}"
+    class="${t.id === live.title ? "sel" : ""}">${esc(t.name)}</button>`).join("");
+  $("titleNote").textContent = pending ? `${pending.name} once this battle is saved` : "";
+  document.querySelectorAll("[data-word]").forEach(el => el.textContent = cap(word(el.dataset.word)));
+  for (const [tab, on] of [["ships", can("spin")], ["effects", can("chaos")]]) {
+    document.querySelector(`nav a[data-tab="${tab}"]`).hidden = !on;
+    if (!on && location.hash === "#" + tab) location.hash = "#live";
+  }
+  $("chaosState").hidden = $("chaosGo").hidden = !can("chaos");
+  $("chaosLabel").textContent = can("chaos") ? "Chaos" : "Chaos off";
+}
 function drawTop() {
+  drawTitle();
   drawTracking(live.broadcast);
   $("mode").textContent = live.mode_name;
   const p = $("phase");
@@ -483,7 +507,7 @@ function drawChaos() {
   st.textContent = { running: "Running", paused: "Paused", stopped: "Ready", killed: "Killed" }[chaos.run_state] || chaos.run_state;
   st.className = "pill " + chaos.run_state;
   $("chaosGo").textContent = chaos.run_state === "running" ? "Pause" : chaos.run_state === "paused" ? "Resume" : "Start";
-  $("dry").hidden = !chaos.dry_run;
+  $("dry").hidden = !chaos.dry_run || !can("chaos");
 }
 
 // ---- live: now ----------------------------------------------------------------------------------
@@ -526,7 +550,7 @@ function drawShipRow() {
   const row = $("shipRow");
   if (live.phase === "battle") { row.hidden = true; return; }
   row.hidden = false;
-  if (rule === "pick") { row.innerHTML = '<span class="soft">Ships: my pick. Type the ship in the result.</span>'; return; }
+  if (rule === "pick") { row.innerHTML = '<span class="soft">' + cap(word("vehicles")) + ": my pick. Type the " + word("vehicle") + " in the result.</span>"; return; }
   if (sel.status !== "ready") { row.innerHTML = `<span class="soft">The ship selector isn't running.</span>`; return; }
   const s = selState || {}, card = s.locked || s.result;
   const name = card ? `<b>${esc(card.name)}</b> <span class="muted">${esc(card.tier_roman ? "Tier " + card.tier_roman : "")}</span>` : '<span class="muted">not spun yet</span>';
@@ -615,7 +639,7 @@ $("battles").addEventListener("change", ev => {
   const i = ev.target.closest("input[data-note]");
   if (i) liveCmd("edit_result", { n: Number(i.dataset.note), note: i.value }, "Note saved");
   const sh = ev.target.closest("input[data-ship]");
-  if (sh) liveCmd("edit_result", { n: Number(sh.dataset.ship), ship_name: sh.value }, "Ship saved");
+  if (sh) liveCmd("edit_result", { n: Number(sh.dataset.ship), ship_name: sh.value }, cap(word("vehicle")) + " saved");
 });
 function drawBattles() {
   const typing = document.activeElement && document.activeElement.dataset;
@@ -637,7 +661,7 @@ function replayCell(b) {
   const label = { win: "Win", loss: "Loss", draw: "Draw" };
   const differs = (r.outcome != null && b.outcome && r.outcome !== b.outcome)
     || (r.survived != null && b.survived != null && r.survived !== b.survived);
-  const said = [r.outcome ? label[r.outcome] : "", r.survived == null ? "" : r.survived ? "survived" : "sunk"].filter(Boolean).join(", ");
+  const said = [r.outcome ? label[r.outcome] : "", r.survived == null ? "" : r.survived ? "survived" : word("lost")].filter(Boolean).join(", ");
   return `${esc(replayStats(r))}${said ? `<br><small${differs ? ' class="warn" title="Differs from the saved result"' : ""}>${esc(said)}</small>` : ""}`;
 }
 function drawTonight() {
@@ -706,9 +730,10 @@ function syncWidget(force = false) {
     ? " Hides the line when unavailable." : "");
   const inMatch = live.phase === "battle" && live.current;
   $("widgetCaption").textContent = inMatch ? "Preview · current battle" : "Preview · example battle";
-  const current = inMatch || { n: 3, map: "Tears of the Desert", battle_type: "Random",
+  const current = inMatch || (live.title === "wot" ? { n: 3, map: "Siegfried Line", battle_type: "Random",
+    ship: { name: "T 25", tier_roman: "VIII", nation_label: "Germany" } } : { n: 3, map: "Tears of the Desert", battle_type: "Random",
     ship: { name: "Belfast", tier_roman: "VII", class_short: "CL", nation_label: "UK",
-      selection: "Ship spin", objective: "Survive the battle" } };
+      selection: "Ship spin", objective: "Survive the battle" } });
   const state = { ...live, phase: "battle", current, settings: { ...live.settings, battle_widget: options } };
   if (!inMatch) Object.assign(state, { battle_limit: 0, battles: [{n:1, outcome:"win"}, {n:2, outcome:"loss"}],
     summary: { battles: 2, wins: 1, losses: 1 } });
@@ -764,21 +789,23 @@ function drawSetup(force) {
     return "";
   }).join("");
 }
-let shipDrawn = "";
+let shipDrawn = "", shipTitle = null;
 function drawShipSetup(force) {
   const rules = live.ship_rules || [], cur = live.ships || {};
   const presets = (selState && selState.presets) || {};
-  const key = JSON.stringify([rules, Object.keys(presets), (live.selector || {}).status]);
+  const key = JSON.stringify([live.title, rules, Object.keys(presets), (live.selector || {}).status]);
   if (!force && key === shipDrawn) return;
-  const keepRule = $("shipRule") ? $("shipRule").value : cur.rule;
-  const keepPool = $("shipPool") ? $("shipPool").value : (cur.preset || "");
+  const same = shipTitle === live.title;            // another game: start from its own rule
+  shipTitle = live.title;
+  const keepRule = same && $("shipRule") ? $("shipRule").value : cur.rule;
+  const keepPool = same && $("shipPool") ? $("shipPool").value : (cur.preset || "");
   shipDrawn = key;
   const ready = (live.selector || {}).status === "ready";
-  $("shipSetup").innerHTML = `<div><label>Ships <select id="shipRule">${rules.map(r =>
+  $("shipSetup").innerHTML = `<div><label>${cap(word("vehicles"))} <select id="shipRule">${rules.map(r =>
       `<option value="${esc(r.value)}" ${r.value === keepRule ? "selected" : ""}>${esc(r.label)}</option>`).join("")}</select></label></div>
     <div id="poolRow"><label>Ship pool <select id="shipPool"><option value="">Keep the selector's current pool</option>${
       Object.entries(presets).map(([n, label]) => `<option value="${esc(n)}" ${n === keepPool ? "selected" : ""}>${esc(label)}</option>`).join("")}</select></label></div>
-    ${ready ? "" : '<p class="muted">The ship selector isn\'t running, so the pool can\'t be set now. My pick always works.</p>'}`;
+    ${ready || !can("spin") ? "" : '<p class="muted">The ship selector isn\'t running, so the pool can\'t be set now. My pick always works.</p>'}`;
   const sync = () => { $("poolRow").hidden = $("shipRule").value === "pick"; };
   $("shipRule").onchange = sync; sync();
 }
@@ -796,7 +823,7 @@ $("endGame").onclick = () => { if (confirm("End this game now?")) liveCmd("end_g
 function drawGameInfo() {
   const s = live.summary || {}, rule = ((live.ship_rules || []).find(r => r.value === (live.ships || {}).rule) || {}).label;
   $("gameInfo").textContent = `${live.mode_name}, started ${String(live.started || "").replace("T", " ").slice(0, 16)}. `
-    + `${plural(s.battles || 0, "battle")} played${rule ? `. Ships: ${rule}` : ""}.`;
+    + `${plural(s.battles || 0, "battle")} played${rule ? `. ${cap(word("vehicles"))}: ${rule}` : ""}.`;
   $("endGame").disabled = live.phase === "finished";
 }
 
@@ -804,7 +831,8 @@ function drawGameInfo() {
 async function loadHistory() {
   const games = await fetch("/live/history").then(r => r.json()).catch(() => []);
   $("history").innerHTML = games.map(g => { const s = g.summary || {};
-    return `<tr><td>${esc((g.started || "").replace("T", " ").slice(0, 16))}</td><td>${esc(g.mode_name)}</td>
+    return `<tr><td>${esc((g.started || "").replace("T", " ").slice(0, 16))}</td>
+      <td>${esc(((live && live.titles || []).find(t => t.id === (g.title || "wows")) || { name: "Warships" }).name)}</td><td>${esc(g.mode_name)}</td>
       <td>${(g.battles || []).length}</td><td>${s.wins ?? ""}</td><td>${s.losses ?? ""}</td><td>${s.draws ?? ""}</td>
       <td class="muted">${g.finished ? "" : "ended early"}</td></tr>`; }).join("");
   $("noHistory").hidden = games.length > 0;
@@ -825,10 +853,12 @@ $("reload").onclick = async () => {
 let obsScenes = null;
 const obsSet = (body, ok) => liveCmd("settings", { obs: body }, ok);
 $("obsOn").onchange = () => obsSet({ enabled: $("obsOn").checked }, $("obsOn").checked ? "Scene switching on" : "Scene switching off");
-$("obsBattle").onchange = () => obsSet({ battle_scene: $("obsBattle").value }, "Saved");
-$("obsBetween").onchange = () => obsSet({ between_scene: $("obsBetween").value }, "Saved");
+$("obsScenes").onchange = ev => obsSet({ [ev.target.dataset.scene]: ev.target.value }, "Saved");
+$("obsScenes").onclick = ev => {
+  const b = ev.target.closest("[data-obs-now]");
+  if (b) liveCmd("obs_scene", { which: b.dataset.obsNow }, "Sent to OBS");
+};
 $("obsSaveConn").onclick = () => obsSet({ host: $("obsHost").value, port: Number($("obsPort").value) }, "Saved");
-document.querySelectorAll("[data-obs-now]").forEach(b => b.onclick = () => liveCmd("obs_scene", { which: b.dataset.obsNow }, "Sent to OBS"));
 let micBusy = false, micShown = "";
 async function microphone(action = "status") {
   if (micBusy || LiveBus.preview) return;
@@ -892,16 +922,19 @@ function drawObs(force) {
   $("obsOn").checked = !!o.enabled;
   if (document.activeElement !== $("obsHost")) $("obsHost").value = o.host || "";
   if (document.activeElement !== $("obsPort")) $("obsPort").value = o.port || "";
-  const key = JSON.stringify([obsScenes, o.battle_scene, o.between_scene]);
+  const picks = (live.titles || []).flatMap(t => [[t.battle, `${t.name} in battle`], [t.between, `${t.name} between battles`]]);
+  const key = JSON.stringify([obsScenes, picks.map(([k]) => o[k])]);
   if (force || key !== obsDrawn) {
     obsDrawn = key;
-    for (const [id, cur] of [["obsBattle", o.battle_scene], ["obsBetween", o.between_scene]]) {
-      const names = [...new Set([...(obsScenes || []), ...(cur ? [cur] : [])])];
-      $(id).innerHTML = `<option value="">Choose a scene</option>` + names.map(n =>
-        `<option value="${esc(n)}" ${n === cur ? "selected" : ""}>${esc(n)}${obsScenes && !obsScenes.includes(n) ? " (not in OBS)" : ""}</option>`).join("");
-    }
+    $("obsScenes").innerHTML = picks.map(([k, label]) => {
+      const cur = o[k], names = [...new Set([...(obsScenes || []), ...(cur ? [cur] : [])])];
+      return `<label for="obs-${k}">${esc(label)}</label><div class="row"><select id="obs-${k}" data-scene="${k}" class="grow">
+        <option value="">Choose a scene</option>${names.map(n =>
+        `<option value="${esc(n)}" ${n === cur ? "selected" : ""}>${esc(n)}${obsScenes && !obsScenes.includes(n) ? " (not in OBS)" : ""}</option>`).join("")}</select>
+        <button class="small" data-obs-now="${k}">Switch now</button></div>`;
+    }).join("");
   }
-  $("obsAdd").disabled = !(o.battle_scene || o.between_scene);
+  $("obsAdd").disabled = !picks.some(([k]) => o[k]);
   const st = live.obs || {};
   if (!$("obsState").textContent || st.at) {
     $("obsState").textContent = st.state === "error" ? st.error
@@ -959,6 +992,7 @@ function drawSettings() {
 }
 function drawShipsTab() {
   const sd = $("shipsDown"), sel = live.selector || {};
+  if (!can("spin")) return;
   const down = sel.status === "unavailable" || sel.status === "off";
   sd.hidden = !down;
   sd.innerHTML = down ? `<b>The ship selector isn't running.</b><p class="muted">${esc(sel.error || "Started with the selector off.")}</p>` : "";

@@ -27,6 +27,7 @@ This folder is the complete plan for the next big piece of work in `razorwave-st
 | `11-replays.md` | Reading the WoWS replays folder: automatic battle start/end, results and stats (milestone M1b) |
 | `12-stream-layout.md` | Stream overlay layout: facecam frame, chat, alerts, chaos HUD slots and scenes (plan) |
 | `13-overlay-panels.md` | Overlay panels by mode, Jack's own text and choices, a new look (plan) |
+| `14-world-of-tanks.md` | World of Tanks mode: the game switch (T1, built), then battles, tank spin, chaos and challenges (plan) |
 | `seed/objectives.md` | Starting objective pools (from the paper bingo cards) |
 | `reference/bingo-card.html` | The approved card design as a working HTML/CSS reference |
 | `reference/*.png` | Rendered paper cards (the approved look) |

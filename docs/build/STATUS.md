@@ -1,5 +1,30 @@
 # Status
 
+## Live T1 handover · Warships / Tanks switch · 24 December 2026 Taipei
+
+`codex/live-t1-game-switch` starts at the M5 handover `d454a37`. Plan and scope:
+[World of Tanks mode](14-world-of-tanks.md). Tanks battles are manual until T2.
+
+- **Switch** · Warships / Tanks in the dashboard header, or go to one of that game's OBS
+  scenes for two seconds. A change during a battle waits until its result is saved.
+- **Sessions** · One per game. Warships keeps `state.json`, Tanks uses `state-wot.json`.
+  Older saves count as Warships. The choice is kept in `settings.json`.
+- **Scenes** · Settings → OBS scenes has two pickers per game. Tanks borrows the Warships
+  scenes until its own are picked, and scenes can't choose the game until then.
+- **Off in Tanks** · Chaos (the kill switch still works), ship spin, Warships replays and
+  replay statistics. The ship card's space on the between-battles scene is empty until T3.
+- **Studio** · Markers from Tanks games are left out of ship research signals. This one-line
+  change in `dashboard/studio/research.py` is not deployed.
+
+**Tests** · 428 Python tests (17 new) and Ruff passed. Headless Chrome-engine walkthrough of
+the dashboard and overlay parts in both games. The app, scene watcher and scene switcher ran
+together against the fake OBS server. **Not tested against real OBS, or with the Windows
+overlay, hotkeys and ship selector running.**
+
+**Next** · Jack tests on Windows: pick the four scenes, press Add missing sources to OBS, go
+between a WOWS and a WOT scene, switch mid-battle, restart in Tanks, then play one Warships
+battle to confirm nothing changed. Merge after that, then start T2.
+
 ## Studio M5 handover · 22 December 2026 Taipei
 
 `codex/studio-m5` starts at M4 handover `1bd18fc`. [Insights](../STUDIO.md#insights)
