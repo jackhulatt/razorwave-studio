@@ -88,6 +88,16 @@ def read_replay(path: Path) -> dict:
     return out
 
 
+def _bonus(mine: dict) -> int:
+    """What the tank gets on top if Jack uses one of his daily bonuses on the results screen. The replay is
+    saved before that. Matched the garage in all five battles measured on 25 December 2026."""
+    factor = int(mine.get("additionalXPFactor10") or 10) / 10
+    if factor <= 1:
+        return 0
+    first_win = int(mine.get("dailyXPFactor10") or 10) > 10
+    return round(int(mine.get("subtotalXP") or 0) * (factor if first_win else factor - 1))
+
+
 def _results(block) -> tuple[int, dict]:
     battle = block[0] if isinstance(block, list) else block
     mine = next(v for k, v in battle["personal"].items() if k != "avatar" and "damageDealt" in v)
@@ -100,6 +110,7 @@ def _results(block) -> tuple[int, dict]:
         "blocked": int(mine.get("damageBlockedByArmor") or 0), "spotted": int(mine.get("spotted") or 0),
         "xp": int(mine.get("originalXP") or 0),           # before boosters and events
         "xp_total": int(mine.get("xp") or 0),              # what the tank gets: every bonus, no free XP
+        "xp_bonus": _bonus(mine),
         "mastery": int(mine.get("markOfMastery") or 0),    # 1 to 3: 3rd to 1st Class, 4: Ace Tanker
         "team_share": round(float(mine.get("percentFromTotalTeamDamage") or 0)),
     }

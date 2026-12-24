@@ -1198,7 +1198,25 @@ class LiveApp:
         elif kind == "counts":
             self.grinds.battle_counts(p["counts"])
         elif kind == "modules":
-            self.grinds.module_costs(p["costs"])
+            self.grinds.module_paths(p["paths"])
+        elif kind == "log":                           # exact XP, research and bonuses from the game's log
+            for u in p["updates"]:
+                self.grinds.update(u)
+                if u["bonus"]:
+                    self._tank_bonus(next(iter(u["xp"])), u["at"])
+
+    def _tank_bonus(self, tank_id: int, at: float) -> None:
+        """Jack used a bonus on the results screen: it goes on his last battle in that tank, once."""
+        s = self.sessions["wot"]
+        fought = [b for b in s.battles if (b.get("ship") or {}).get("ship_id") == tank_id
+                  and b.get("replay") and (b.get("entered") or float("inf")) < at]
+        b = max(fought, key=lambda b: b["entered"], default=None)
+        if b is None or "bonus_xp" in b or not b["replay"].get("xp_bonus"):
+            return
+        b["bonus_xp"] = b["replay"]["xp_bonus"]
+        if b.get("grind"):
+            b["grind"] = {**b["grind"], "after": b["grind"]["after"] + b["bonus_xp"]}
+        s.dirty = True
 
     def grind_tanks(self) -> list[dict]:
         """For the dashboard's list (HTTP thread)."""
@@ -1236,7 +1254,9 @@ class LiveApp:
                 "last": [{"at": b["card_at"], "ship": b.get("ship") or {}, "map": b.get("map"),
                           "outcome": b["outcome"], "grind": b.get("grind"),
                           **{k: b["replay"].get(k) for k in ("damage", "kills", "assistance", "blocked",
-                                                             "spotted", "xp_total")}} for b in shown]}
+                                                             "spotted")},
+                          "xp_total": (b["replay"].get("xp_total") or 0) + b.get("bonus_xp", 0)}
+                         for b in shown]}
 
     def _tank_archived(self, h: dict) -> None:
         """A result for a battle of a game that has since been replaced: put it in History."""

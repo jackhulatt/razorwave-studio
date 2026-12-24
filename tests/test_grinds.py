@@ -6,11 +6,12 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 
-from live.tanks.grinds import ASK_AGAIN, ASK_EVERY, Grinds, GrindThread, module_cost
+from live.tanks.grinds import ASK_AGAIN, ASK_EVERY, Grinds, GrindThread, module_cost, module_path, read_update
 from live.tanks.vehicles import Vehicles
 from tests.test_live import drive, make_app, profile  # noqa: F401 - fixtures
 from tests.test_tanks import LIST, T0, game, night, replay  # noqa: F401 - fixtures
@@ -36,7 +37,7 @@ def test_a_battle_counts_once_and_only_if_it_came_after_the_typed_xp(grinds):
     target(grinds)
     assert grinds.rows()[0] | {"choices": 0} == {
         "tank_id": SKODA, "name": "Škoda T 25", "next_id": T17, "next": "Škoda T 17",
-        "need": 50750, "xp": 10000, "ready": False,
+        "need": 50750, "xp": 10000, "ready": False, "researched": False,
         "in_battle": False, "auto": False, "check": False, "missing": 0, "choices": 0}
     assert grinds.count(SKODA, 500, 900, 9999) is None               # already on the tank
     first = grinds.count(SKODA, 800, 1100, 6232)                     # left early, over after he typed it
@@ -140,7 +141,109 @@ def test_the_modules_before_a_tank():
             "2": {"is_default": False, "price_xp": 5500, "next_modules": [3], "next_tanks": None},
             "3": {"is_default": False, "price_xp": 5050, "next_modules": None, "next_tanks": [T17]},
             "4": {"is_default": False, "price_xp": 900, "next_modules": None, "next_tanks": None}}
+    assert module_path(tree, T17) == {2: 5500, 3: 5050}
     assert module_cost(tree, T17) == 10550 and module_cost(tree, KON) is None and module_cost({}, 1) is None
+
+
+def log_line(at, text):
+    stamp = datetime.fromtimestamp(at).strftime("%Y-%m-%d %H:%M:%S")
+    return f"[{stamp}.250] [INFO] [Main] [SCRIPT] [gui] onClientUpdate: diff = {text}\n".encode()
+
+
+def said(at, xp=None, unlocks=(), bonus=False):
+    return {"at": at, "xp": {SKODA: xp} if xp is not None else {}, "unlocks": list(unlocks), "bonus": bonus}
+
+
+def test_what_the_log_says_about_xp():
+    u = read_update(log_line(T0, "{'vehTypeXP': {1393: 30536}, 'applyAdditionalWoTPlusXPCount': 1}"))
+    assert u == {"at": T0 + 0.25, "xp": {SKODA: 30536}, "unlocks": [], "bonus": True}
+    u = read_update(log_line(T0, "{'stats': {'unlocks': set([513124, 7L]), 'vehTypeXP': {1393: None}}}"))
+    assert u["xp"] == {SKODA: 0} and u["unlocks"] == [513124, 7] and not u["bonus"]
+    midnight = "{'vehTypeXP': {1393: 5}, 'applyAdditionalXPCount': 0}"        # the daily count starts again
+    assert not read_update(log_line(T0, midnight))["bonus"]
+    assert read_update(log_line(T0, "{'stats': {'vehTypeXP': {1393: 305")) is None         # cut short
+    assert read_update(b"[junk] onClientUpdate: diff = {'vehTypeXP': {1: 2}}\n") is None
+    assert read_update(log_line(T0, "{'credits': 5}")) is None
+
+
+def test_the_bar_takes_the_games_own_number(grinds):
+    target(grinds)
+    grinds.count(SKODA, 1100, 1200, 6000)
+    grinds.update(said(1225, 19500))                             # with a bonus the replay doesn't have
+    assert grinds.rows()[0]["xp"] == 19500
+    grinds.update(said(1225, 19500))
+    grinds.update(said(1100, 3))                                 # older: read again after a restart
+    assert grinds.rows()[0]["xp"] == 19500
+    grinds.count(SKODA, 1300, 1400, 1000)                        # not in the log's number: added
+    assert grinds.rows()[0]["xp"] == 20500
+    grinds.update(said(1999, 23500))
+    after = grinds.count(SKODA, 1900, 2000, 3000)                # its number came first: not added twice
+    assert grinds.rows()[0]["xp"] == 23500 and (after["before"], after["after"]) == (20500, 23500)
+    grinds.update(said(999, 1))                                  # before Jack typed his number
+    assert Grinds(grinds.vehicles, json.loads(json.dumps(grinds.to_dict()))).rows() == grinds.rows()
+
+
+def test_catching_up_in_the_wrong_order(grinds):
+    target(grinds)
+    grinds.count(SKODA, 1100, 1200, 6000)
+    grinds.count(SKODA, 1300, 1400, 1000)
+    grinds.update(said(1201, 17000))
+    assert grinds.rows()[0]["xp"] == 18000                       # the later battle stays on top
+
+
+def test_a_module_in_the_target_comes_off_what_is_needed(grinds):
+    grinds.module_paths({f"{SKODA}-{T17}": {2: 5500, 3: 5050}})
+    target(grinds, need=61300)
+    grinds.update(said(1100, 4500, [2, 77]))
+    assert (grinds.rows()[0]["xp"], grinds.rows()[0]["need"]) == (4500, 55800)
+    grinds.set({"tank_id": SKODA, "next_id": T17, "need": 55800})     # saved as shown: nothing changes
+    assert grinds.rows()[0]["need"] == 55800
+    grinds.update(said(1200, None, [3]))
+    assert grinds.rows()[0]["need"] == 50750                     # the tank itself
+    target(grinds, need=50750)                                   # a target without the modules stays put
+    grinds.update(said(1300, 100, [2]))
+    assert grinds.rows()[0]["need"] == 50750 and not grinds.rows()[0]["researched"]
+    grinds.update(said(1400, 50, [T17]))
+    row = grinds.rows()[0]
+    assert row["researched"] and not row["ready"] and row["need"] == 50750
+    grinds.played(T17, 1500)
+    assert grinds.rows()[0]["name"] == "Škoda T 17" and not grinds.rows()[0]["researched"]
+
+
+def test_an_exact_number_settles_missing_battles(grinds):
+    target(grinds)
+    grinds.time = 5000
+    for n in (10, 12, 12):
+        grinds.battle_counts({SKODA: n})
+    assert grinds.rows()[0]["missing"] == 2
+    grinds.update(said(5001, 15000))
+    grinds.battle_counts({SKODA: 12})
+    assert grinds.rows()[0]["missing"] == 0 and grinds.rows()[0]["xp"] == 15000
+
+
+def test_the_thread_reads_the_log_once_and_again_when_targets_change(game):  # noqa: F811
+    wanted = {"changes": 1, "since": T0, "log_since": T0, "tanks": [SKODA], "again": False, "modules": []}
+    got = []
+    log = game.root / "game.log"
+    log.write_bytes(log_line(T0 - 99, "{'vehTypeXP': {1393: 1}}")
+                    + log_line(T0 + 5, "{'vehTypeXP': {1393: 2}}"))
+    th = GrindThread(lambda: wanted, lambda: game.root, lambda k, d: got.append((k, d)), lambda: None)
+    xp = lambda: [u["xp"][SKODA] for k, d in got if k == "log" for u in d["updates"]]  # noqa: E731
+    th.tick(1)
+    th.tick(2)
+    assert xp() == [2]
+    line = log_line(T0 + 9, "{'vehTypeXP': {1393: 3}}")
+    for part in (line[:60], line[60:]):                          # half a line waits for the rest
+        with log.open("ab") as fh:
+            fh.write(part)
+        th.tick(3)
+    assert xp() == [2, 3]
+    log.write_bytes(line.replace(b": 3}", b": 4}"))              # the game started a new log
+    th.tick(4)
+    assert xp() == [2, 3, 4]
+    wanted["changes"] = 2
+    th.tick(5)
+    assert xp() == [2, 3, 4, 4]
 
 
 def test_the_thread_catches_up_and_asks_wargaming(game):  # noqa: F811
@@ -209,6 +312,25 @@ def test_overlapping_battles_each_move_their_own_target(grind_night):
     assert g["last"][0]["grind"] == {"next": "Škoda T 17", "before": 10000, "after": 12140, "need": 50750}
 
 
+def test_a_bonus_on_the_results_screen_goes_on_that_battle_once(grind_night):
+    n = grind_night
+    won = {"xp": 13689, "subtotalXP": 1175, "additionalXPFactor10": 30, "dailyXPFactor10": 20}
+    a = n.battle(tank=SKODA)
+    n.leave()
+    finish(n, "a.wotreplay", a, SKODA, **won)
+    b = n.battle(tank=PREMIUM)
+    n.leave()
+    finish(n, "b.wotreplay", b, PREMIUM, **won | {"dailyXPFactor10": 10})
+    bonus = [{"at": n.game.now, "xp": {SKODA: 27214}, "unlocks": [], "bonus": True},
+             {"at": n.game.now, "xp": {PREMIUM: 99}, "unlocks": [], "bonus": True}]
+    for _ in range(2):
+        drive(n.app, "grinds_log", {"updates": bonus})
+    last = n.app.state()["grinds"]["last"]
+    assert [x["xp_total"] for x in last] == [13689 + 3525, 13689 + 2350]
+    assert last[0]["grind"]["after"] == 27214 == rows(n)["Škoda T 25"]["xp"]
+    assert last[1]["grind"] is None
+
+
 def test_a_tank_without_a_target_still_gets_its_last_battle(grind_night):
     n = grind_night
     at = n.battle(tank=PREMIUM)
@@ -261,6 +383,21 @@ def test_a_broken_targets_file_is_moved_aside(grind_night, tmp_path):
     app.grinds_path.write_text("{oops", encoding="utf-8")
     assert app._read_grinds() is None and not app.grinds_path.exists()
     assert "grind targets" in app.notices[-1]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_how_a_row_reads_on_stream():
+    page = (Path(__file__).parents[1] / "live/web/elements.js").read_text(encoding="utf-8")
+    row = page[page.index("function grindRow"):page.index("function lastCard")]
+    script = ("const esc = x => x, num = x => String(x), share = () => 50;" + row +
+              "for (const r of [{researched: true, xp: 281, need: 900}, {ready: true, xp: 900, need: 900},"
+              "{xp: 1, need: 900}]) "
+              "console.log(grindRow({name: 'A', next: 'B', ...r}).replace(/\\s+/g, ' '));")
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, encoding="utf-8",
+                         check=True)
+    done, ready, going = out.stdout.splitlines()
+    assert ">Researched<" in done and "width:100" in done and ">Ready to research<" in ready
+    assert ">899 XP to go<" in going and "${" not in out.stdout
 
 
 def test_the_dashboards_list_only_has_tanks_that_lead_somewhere(grind_night):

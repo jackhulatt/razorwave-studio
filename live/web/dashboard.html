@@ -815,7 +815,7 @@ function drawGrinds() {
   drawGrindModules();
   const spin = (live.ships || {}).rule !== "pick";
   $("grHelp").textContent = (spin ? "The spin has the corner in this game, so the grind cards are off. " : "")
-    + "Every battle in a tank adds its XP by itself, also when the app is closed. Correct the XP after researching something you hadn't planned, or using free XP.";
+    + "Every battle in a tank adds its XP by itself, also when the app is closed. It also follows the game's own figure whenever the game logs one, such as after research or a bonus on the results screen. Correct it here if it's ever off.";
   $("grAdd").hidden = g.rows.length >= 4;
   $("grUndo").hidden = !g.undo;
   if (g.undo && $("grUndo").dataset.text !== g.undo) {
@@ -827,8 +827,8 @@ function drawGrinds() {
   if (key === grDrawn || $("grRows").contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
   grDrawn = key;
   $("grRows").innerHTML = g.rows.map(r => `<div class="grind"><div class="row"><b>${esc(r.name)}</b><span class="grow"></span>
-      <span class="soft">${r.in_battle ? "In battle" : r.ready ? "Ready to research" : r.need ? Math.floor(100 * r.xp / r.need) + "%" : ""}</span></div>
-    ${r.need ? `<progress max="${r.need}" value="${Math.min(r.xp, r.need)}" aria-label="${esc(r.name)} progress"></progress>` : ""}
+      <span class="soft">${r.in_battle ? "In battle" : r.researched ? "Researched" : r.ready ? "Ready to research" : r.need ? Math.floor(100 * r.xp / r.need) + "%" : ""}</span></div>
+    ${r.need ? `<progress max="${r.need}" value="${r.researched ? r.need : Math.min(r.xp, r.need)}" aria-label="${esc(r.name)} progress"></progress>` : ""}
     <div class="row"><span class="soft">${r.next ? "to " + esc(r.next) : `${full(r.xp)} XP so far. What's next?`}</span><span class="grow"></span>
       <button class="link" data-gr="remove" data-id="${r.tank_id}">Remove</button></div>
     ${r.check ? '<p class="warn">You had played this tank before, so check the XP on it.</p>' : ""}

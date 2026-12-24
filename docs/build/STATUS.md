@@ -10,6 +10,10 @@
   any spin with "My pick", until that battle is over or the spin is cleared.
 - **XP** · Every finished replay adds its total XP after bonuses, never free XP. Also for battles
   played while the app was closed; those stay out of tonight's stats and Last battle.
+- **Exact XP** · Added 25 December. The bars also follow the game's own figure from `game.log` when it logs one, so
+  results-screen bonuses, research and free XP correct them. Replays fill the gaps. A used bonus also goes on the Last
+  battle card. Run in memory on Jack's real log: Škoda T 25 went from 27,011 to 30,536, and the Type 3 Chi-Nu's next tank
+  shows as researched. Not yet seen in the running app: a bonus used live.
 - **Moving up** · The first battle in the next tank finishes its target and starts the next one.
 - **Dashboard** · Live tab → Grinds, only in Tanks. Set, correct, remove and undo targets.
 - **Files** · Targets in `data/live/grinds.json`. Wargaming's tank list is fetched again once,
@@ -30,7 +34,7 @@
   (`live/web/bus.js`). In a throwaway Firefox, closed for 72 and 92 seconds:
   10 and 20 seconds before, 0.3 after. Not yet tried in Jack's own Firefox.
 
-**Tests** · 511 Python tests and Ruff passed. Throwaway headless app with Wargaming's real tank
+**Tests** · 519 Python tests and Ruff passed. Throwaway headless app with Wargaming's real tank
 list and simulated battles: both cards, the queue, moving up, undo and the Grinds box checked in the
 browser, and no Grinds box in Warships. One real battle proved the XP rule in the garage. **Not
 tested: a live battle with these cards, the missing-battles check against Jack's account in the

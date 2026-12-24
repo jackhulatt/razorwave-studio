@@ -4,6 +4,9 @@ Wargaming doesn't publish the XP on a tank, so Jack types it once. After that ev
 tank adds its total XP (after bonuses, never free XP: checked against the garage on 24 December 2026), also
 for battles played while the app was closed. Wargaming's own battle count says when a replay is missing.
 
+The game's log often has the exact XP on a tank: after about half of the battles, after research, and after a
+bonus on the results screen (which no replay has). Whenever it does, the target takes that number.
+
 `Grinds` belongs to the main loop. `GrindThread` reads the replays folder and asks Wargaming, and hands what
 it finds to the main loop. Read-only in the game folder.
 """
@@ -11,9 +14,11 @@ it finds to the main loop. Read-only in the game folder.
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
 from .replay import TankReplayError, read_replay
@@ -27,20 +32,49 @@ SETTLING = 900.0                 # Wargaming's count can trail for a few minutes
 SCAN_EVERY = 60.0
 ASK_EVERY = 600.0                # Wargaming's battle counts
 ASK_AGAIN = 120.0                # sooner when replays seem to be missing: twice before saying so
+LOG_LAG = 10.0                   # a battle's replay is saved up to a few seconds after the log has its XP
+LOG_BACK = 24 * 3600.0           # research before the first battle in a tank that moved up
+MAX_LOG = 256 * 1024 * 1024      # the log is about 10 MB a day; never read more than this at once
+
+TANK_XP = re.compile(rb"'vehTypeXP': \{([^{}]*)\}")
+UNLOCKS = re.compile(rb"'unlocks': set\(\[([\dL, ]*)\]\)")
+BONUS = re.compile(rb"'applyAdditional(?:WoTPlus)?XPCount': [1-9]")
+
+
+def module_path(tree: dict, target: int) -> dict[int, int] | None:
+    """The modules that must be researched before `target` → their XP, starting from a stock tank."""
+    nodes = {int(k): v for k, v in (tree or {}).items()}
+
+    def path(i: int, seen: frozenset) -> dict[int, int]:
+        if nodes[i].get("is_default"):
+            return {}
+        parents = [p for p, n in nodes.items() if i in (n.get("next_modules") or []) and p not in seen]
+        before = min((path(p, seen | {i}) for p in parents), key=lambda m: sum(m.values()), default={})
+        return {**before, i: int(nodes[i].get("price_xp") or 0)}
+    return min((path(i, frozenset()) for i, n in nodes.items() if target in (n.get("next_tanks") or [])),
+               key=lambda m: sum(m.values()), default=None)
 
 
 def module_cost(tree: dict, target: int) -> int | None:
-    """XP for the modules that must be researched before `target`, starting from a stock tank."""
-    nodes = {int(k): v for k, v in (tree or {}).items()}
+    path = module_path(tree, target)
+    return None if path is None else sum(path.values())
 
-    def cost(i: int, seen: frozenset) -> int:
-        if nodes[i].get("is_default"):
-            return 0
-        parents = [p for p, n in nodes.items() if i in (n.get("next_modules") or []) and p not in seen]
-        before = min((cost(p, seen | {i}) for p in parents), default=0)
-        return int(nodes[i].get("price_xp") or 0) + before
-    return min((cost(i, frozenset()) for i, n in nodes.items() if target in (n.get("next_tanks") or [])),
-               default=None)
+
+def read_update(line: bytes) -> dict | None:
+    """What a line of the game's log says about XP: the exact XP on tanks, anything researched, and whether
+    a results-screen bonus was used. Only these numbers are kept. The game cuts very long lines short."""
+    if b"onClientUpdate: diff" not in line:
+        return None
+    xp = {int(k): 0 if v == b"None" else int(v) for m in TANK_XP.finditer(line)
+          for k, v in re.findall(rb"(\d+): (\d+|None)", m[1])}
+    unlocks = [int(i) for m in UNLOCKS.finditer(line) for i in re.findall(rb"\d+", m[1])]
+    if not xp and not unlocks:
+        return None
+    try:
+        at = datetime.strptime(line[1:24].decode(), "%Y-%m-%d %H:%M:%S.%f").timestamp()
+    except ValueError:
+        return None
+    return {"at": at, "xp": xp, "unlocks": unlocks, "bonus": len(xp) == 1 and bool(BONUS.search(line))}
 
 
 def battle_key(at: float, tank_id: int) -> str:
@@ -64,6 +98,7 @@ class Grinds:
         self.targets: list[dict] = []
         self.undo: dict | None = None             # the last target that moved up by itself
         self.modules: dict[str, int] = {}         # "from-to" → XP for the modules needed first
+        self.paths: dict[str, dict[int, int]] = {}      # "from-to" → those modules and the XP for each
         self.lookups: list[tuple[int, int]] = []  # asked for by the dashboard's form
         self.dirty = False
         self.changes = 0                          # goes up when the thread should look again from scratch
@@ -73,6 +108,8 @@ class Grinds:
             if isinstance(undo, dict) and self._sound(undo.get("target")):
                 self.undo = undo
             self.modules = {str(k): int(v) for k, v in (saved.get("modules") or {}).items()}
+            self.paths = {str(k): {int(i): int(x) for i, x in v.items()}
+                          for k, v in (saved.get("paths") or {}).items()}
 
     @staticmethod
     def _sound(t) -> bool:
@@ -80,7 +117,8 @@ class Grinds:
                 and isinstance(t.get("since"), int | float) and isinstance(t.get("counted"), dict))
 
     def to_dict(self) -> dict:
-        return {"version": VERSION, "targets": self.targets, "undo": self.undo, "modules": self.modules}
+        return {"version": VERSION, "targets": self.targets, "undo": self.undo, "modules": self.modules,
+                "paths": self.paths}
 
     def _changed(self, rescan: bool = False) -> None:
         self.dirty = True
@@ -102,10 +140,23 @@ class Grinds:
     def total(t: dict) -> int:
         return t["base"] + sum(t["counted"].values())
 
+    def need(self, t: dict) -> int | None:
+        """What the target costs from here: modules it includes come off once they're researched."""
+        if not t["next_id"] or not t["need"]:
+            return None
+        path = self.paths.get(f"{t['tank_id']}-{t['next_id']}") or {}
+        spent = sum(path.get(i, 0) for i in t.get("unlocked") or [])
+        tank = self.next_tanks(t["tank_id"]).get(t["next_id"], 0)
+        return max(min(t["need"], tank), t["need"] - spent)
+
+    @staticmethod
+    def researched(t: dict) -> bool:
+        return bool(t["next_id"]) and t["next_id"] in (t.get("unlocked") or [])
+
     def _new(self, tank_id: int, next_id: int | None, need: int | None, base: int, since: float) -> dict:
         return {"tank_id": tank_id, "next_id": next_id, "need": need, "base": base, "since": since,
                 "counted": {}, "battles0": None, "missing": 0, "missing_now": 0, "auto": False,
-                "check": False, "stay": False}
+                "check": False, "stay": False, "unlocked": [], "log_at": 0.0, "exact_at": 0.0, "saved": {}}
 
     # -- Jack's changes ------------------------------------------------------------------------------
     def set(self, p: dict) -> None:
@@ -131,13 +182,16 @@ class Grinds:
             if typed:
                 fresh = self._new(tank_id, next_id, need, _whole(p["xp"], 0, "XP on the tank"), self.clock())
                 t.update(fresh)
+            same = t["next_id"] == next_id and need == self.need(t)
             if t["next_id"] != next_id:
                 t["stay"] = False
             t["next_id"] = next_id
             if t["auto"] and not typed and not p.get("need"):      # only picking where it goes next
                 self._price(t)
             else:                                     # Jack has looked at the numbers: they're right
-                t.update(need=need, auto=False, check=False, battles0=None, missing=0, missing_now=0)
+                t.update(auto=False, check=False, battles0=None, missing=0, missing_now=0)
+                if not same:                          # what's researched already is in the number he typed
+                    t.update(need=need, unlocked=[], log_at=self.clock())
         self._changed(rescan=True)
 
     def remove(self, tank_id: int) -> None:
@@ -193,15 +247,40 @@ class Grinds:
         if key not in t["counted"]:
             if saved_at < t["since"]:                  # its XP was on the tank when Jack typed it
                 return None
-            before = self.total(t)
             t["counted"][key] = int(xp)
+            t.setdefault("saved", {})[key] = saved_at
+            if saved_at <= t.get("exact_at", 0) + LOG_LAG:     # the log's number has this battle in it
+                t["base"] -= int(xp)
             self._changed()
-        else:
-            before = self.total(t) - t["counted"][key]
-        if not t["next_id"] or not t["need"]:
+        need, after = self.need(t), self.total(t)
+        if need is None or self.researched(t):
             return None
-        return {"next": self._name(t["next_id"]), "before": before, "after": before + t["counted"][key],
-                "need": t["need"]}
+        return {"next": self._name(t["next_id"]), "before": max(0, after - t["counted"][key]), "after": after,
+                "need": need}
+
+    def update(self, u: dict) -> None:
+        """What the game's log said (read_update), once per target."""
+        for t in self.targets:
+            if u["at"] <= t.get("log_at", 0) or u["at"] < t["since"] - (LOG_BACK if t["auto"] else 0):
+                continue
+            path = self.paths.get(f"{t['tank_id']}-{t['next_id']}")
+            new = [i for i in u["unlocks"] if i not in t.setdefault("unlocked", [])
+                   and (path is None or i in path or i == t["next_id"])]
+            exact = u["xp"].get(t["tank_id"]) if u["at"] >= t["since"] else None
+            if not new and exact is None:
+                continue
+            t["unlocked"] += new
+            t["log_at"] = u["at"]
+            if exact is not None:
+                saved = t.get("saved") or {}
+                later = sum(x for k, x in t["counted"].items() if saved.get(k, 0) > u["at"] + LOG_LAG)
+                t["base"] = exact + later - sum(t["counted"].values())
+                t["exact_at"] = u["at"]
+                t["check"] = False
+                if t["missing_now"]:                  # battles without a replay are in this number too
+                    t["battles0"] += t["missing_now"]
+                    t["missing"] = t["missing_now"] = 0
+            self._changed()
 
     def battle_counts(self, counts: dict[int, int]) -> None:
         """Wargaming's own count of battles in each tank. More than the replays: some weren't counted.
@@ -221,9 +300,10 @@ class Grinds:
                 t["missing_now"], t["missing"] = missing, shown
                 self._changed()
 
-    def module_costs(self, costs: dict[str, int]) -> None:
-        if new := {k: v for k, v in costs.items() if self.modules.get(k) != v}:
-            self.modules.update(new)
+    def module_paths(self, paths: dict[str, dict[int, int]]) -> None:
+        if new := {k: v for k, v in paths.items() if self.paths.get(k) != v}:
+            self.paths.update(new)
+            self.modules.update({k: sum(v.values()) for k, v in new.items()})
             for t in self.targets:
                 self._price(t)
             self._changed()
@@ -238,10 +318,11 @@ class Grinds:
         """`waiting`: tanks in a battle, or whose result hasn't come yet."""
         out = []
         for t in self.targets:
-            total, need = self.total(t), t["need"] if t["next_id"] else None
+            total, need, done = self.total(t), self.need(t), self.researched(t)
             out.append({"tank_id": t["tank_id"], "name": self._name(t["tank_id"]), "next_id": t["next_id"],
                         "next": self._name(t["next_id"]) if t["next_id"] else None, "need": need, "xp": total,
-                        "ready": need is not None and total >= need, "in_battle": t["tank_id"] in waiting,
+                        "ready": need is not None and total >= need and not done, "researched": done,
+                        "in_battle": t["tank_id"] in waiting,
                         "auto": t["auto"], "check": t["check"], "missing": t["missing"],
                         "choices": [{"id": i, "name": self._name(i), "xp": x}
                                     for i, x in self.next_tanks(t["tank_id"]).items()]})
@@ -267,10 +348,12 @@ class Grinds:
         pairs = [(t["tank_id"], n) for t in self.targets for n in
                  ([t["next_id"]] if t["next_id"] else self.next_tanks(t["tank_id"]))]
         return {"changes": self.changes, "since": min((t["since"] for t in self.targets), default=None),
+                "log_since": min((t["since"] - (LOG_BACK if t["auto"] else 0) for t in self.targets),
+                                 default=None),
                 "tanks": [t["tank_id"] for t in self.targets],
                 "again": any(t["missing_now"] != t["missing"] for t in self.targets),
                 "modules": [p for p in dict.fromkeys(pairs + self.lookups)
-                            if f"{p[0]}-{p[1]}" not in self.modules]}
+                            if f"{p[0]}-{p[1]}" not in self.paths]}
 
 
 def fetch_counts(tanks: list[int], account: int) -> dict[int, int]:
@@ -305,6 +388,7 @@ class GrindThread(threading.Thread):
         self.scan_at = self.trees_at = 0.0
         self.trees_for: list = []
         self.asked_at = float("-inf")
+        self.log_pos: int | None = None
         self._halt = threading.Event()
 
     def stop(self) -> None:
@@ -323,21 +407,52 @@ class GrindThread(threading.Thread):
             self.changes, self.sent = w["changes"], set()
             self.scan_at = self.trees_at = 0.0
             self.asked_at = float("-inf")
+            if w["tanks"]:
+                self.log_pos = 0
         if w["tanks"] and now >= self.scan_at:
             self.scan_at = now + SCAN_EVERY
             if found := self.scan(self.root(), w["since"]):
                 self.post("battles", {"battles": found})
                 return                                # counted before Wargaming's number is compared
+        if updates := self.read_log(self.root(), w.get("log_since")):
+            self.post("log", {"updates": updates})
         if w["modules"] and (now >= self.trees_at or w["modules"] != self.trees_for):
             self.trees_at, self.trees_for = now + ASK_EVERY, w["modules"]
             trees = self.trees(sorted({a for a, _ in w["modules"]}))
-            self.post("modules", {"costs": {f"{a}-{b}": cost for a, b in w["modules"]
-                                            if (cost := module_cost(trees.get(a) or {}, b)) is not None}})
+            self.post("modules", {"paths": {f"{a}-{b}": path for a, b in w["modules"]
+                                            if (path := module_path(trees.get(a) or {}, b)) is not None}})
         if w["tanks"] and now - self.asked_at >= (ASK_AGAIN if w["again"] else ASK_EVERY):
             self.asked_at = now
             if account := self.account():
                 counts = self.counts(w["tanks"], account)
                 self.post("counts", {"counts": {t: counts.get(t, 0) for t in w["tanks"]}})
+
+    def read_log(self, root: Path | None, since: float | None) -> list[dict]:
+        """What's new in the game's log. From the start of the file when the targets have changed; with no
+        targets, only from now on (the Last battle card still wants the bonuses)."""
+        if root is None:
+            return []
+        out = []
+        try:
+            with open(root / "game.log", "rb") as fh:
+                size = fh.seek(0, os.SEEK_END)
+                if self.log_pos is None:
+                    self.log_pos = size
+                elif size < self.log_pos:             # the game started a new log
+                    self.log_pos = 0
+                if size == self.log_pos:
+                    return []
+                self.log_pos = max(self.log_pos, size - MAX_LOG)
+                fh.seek(self.log_pos)
+                for line in fh:
+                    if not line.endswith(b"\n"):      # still being written
+                        break
+                    self.log_pos += len(line)
+                    if (u := read_update(line)) and (since is None or u["at"] >= since):
+                        out.append(u)
+        except OSError:
+            return []
+        return out
 
     def scan(self, root: Path | None, since: float) -> list[dict]:
         """Finished battles saved since the oldest target was set, in the order they were played."""

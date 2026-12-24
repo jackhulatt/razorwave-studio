@@ -313,10 +313,11 @@ const Elements = (() => {
   const share = (xp, need) => Math.min(100, Math.floor(100 * xp / need));
 
   function grindRow(r) {
+    if (r.researched) r = { ...r, xp: r.need, ready: true };
     const left = r.need ? Math.max(0, r.need - r.xp) : null;
     const side = r.in_battle ? '<span class="live">In battle</span>' : r.need && !r.ready ? `<span>${share(r.xp, r.need)}%</span>` : "";
     const under = !r.need ? `<span>${num(r.xp)} XP so far</span>`
-      : `<span>to ${esc(r.next)}</span>${r.ready ? '<span class="done">Ready to research</span>' : `<span>${num(left)} XP to go</span>`}`;
+      : `<span>to ${esc(r.next)}</span>${r.ready ? `<span class="done">${r.researched ? "Researched" : "Ready to research"}</span>` : `<span>${num(left)} XP to go</span>`}`;
     return `<div class="g"><div class="l1"><b>${esc(r.name)}</b>${side}</div>
       ${r.need ? `<div class="track"><i style="width:${Math.min(100, 100 * r.xp / r.need).toFixed(1)}%"></i></div>` : ""}
       <div class="l2">${under}</div></div>`;

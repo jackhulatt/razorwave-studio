@@ -131,8 +131,8 @@ def test_results_are_jacks_own_and_no_names_come_out(tmp_path):
     f.write_bytes(replay(T0, kills=2, markOfMastery=4, deathReason=3))
     h = read_replay(f)
     assert h["results"] == {"outcome": "win", "survived": False, "damage": 3058, "kills": 2, "assistance": 55,
-                            "blocked": 1530, "spotted": 1, "xp": 410, "xp_total": 6232, "mastery": 4,
-                            "team_share": 22}
+                            "blocked": 1530, "spotted": 1, "xp": 410, "xp_total": 6232, "xp_bonus": 0,
+                            "mastery": 4, "team_share": 22}
     assert (h["tank_id"], h["map"], h["at"], h["random"]) == (65617, "Outpost", T0, True)
     assert "Secret" not in json.dumps(h)
     for winner, outcome in ((2, "loss"), (0, "draw")):

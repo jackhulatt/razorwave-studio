@@ -210,8 +210,23 @@ Jack grinds several tanks at once and leaves battles early, so results land out 
 **Dashboard** - a Grinds box: pick the tank, pick the next one (only those it leads to), check the XP needed, type
 the XP on the tank now. A link adds the XP of the modules that must be researched first (from Wargaming's
 `modules_tree`); it can't know which ones Jack already has. Targets that move up include them. Every number can be
-corrected at any time, because spending XP on modules or using free XP can't be seen. Each result counts once, even if
+corrected at any time. Each result counts once, even if
 its replay is read again. Battles missing from the replays are reported once two of Wargaming's answers agree.
+
+**The game's own figure** - `game.log` has Jack's account updates (`onClientUpdate: diff`), and some hold the exact XP on
+a tank (`vehTypeXP`), what was researched (`unlocks`) and results-screen bonuses (`applyAdditionalXPCount`,
+`applyAdditionalWoTPlusXPCount`). Read-only; `read_update` keeps only those numbers.
+- The bar takes the exact figure whenever there is one, so bonuses, research and free XP correct it. Only about half of
+  the battles have one (20 of 39 on 25 December), so replays still count in between. A replay saved up to 10 seconds
+  after the figure is already in it.
+- A replay is saved before a results-screen bonus is used. The bonus is `subtotalXP` × (factor - 1), or × factor when it
+  was the day's first win (`_bonus`). It goes on the Last battle card and its bar once.
+- A module that's part of the target comes off the XP needed when it's researched. The next tank itself: "Researched",
+  until his first battle in it.
+- If a game update changes the wording, the bars go back to replays only.
+- **Back-test, 23-25 December:** 30 of 32 changes between logged figures are explained by replays, bonuses and research.
+  All five measurable bonuses match to the XP. The other two are flat 20,000 XP drops with no research logged; the
+  cause isn't known, and the bar follows them.
 
 **Checked in 60 finished battles (24 December, read-only)**
 - `xp` = `factualXP` + `eventXP` in all 60. `factualXP` is base XP with premium, first-win and other normal bonuses.
