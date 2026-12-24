@@ -1,5 +1,30 @@
 # Status
 
+## Live T3b handover · grind cards · 24 December 2026 Taipei
+
+`codex/live-t3b-grind-cards` starts at T3, `0fa45a5`. Not merged, nothing deployed. Details:
+[World of Tanks mode](14-world-of-tanks.md).
+
+- **Cards** · With "My pick", the garage corner takes turns between Current grinds (up to four
+  targets) and Last battle. A new result has it for 20 seconds. A spin rule replaces both.
+- **XP** · Every finished replay adds its total XP after bonuses, never free XP. Also for battles
+  played while the app was closed; those stay out of tonight's stats and Last battle.
+- **Moving up** · The first battle in the next tank finishes its target and starts the next one.
+- **Dashboard** · Live tab → Grinds, only in Tanks. Set, correct, remove and undo targets.
+- **Files** · Targets in `data/live/grinds.json`. Wargaming's tank list is fetched again once,
+  because the grinds need what each tank leads to.
+- **Not included** · Credit targets: Wargaming's balance lags for hours.
+
+**Tests** · 489 Python tests (19 new, 1 skipped) and Ruff passed. Throwaway headless app with Wargaming's real tank
+list and simulated battles: both cards, the queue, moving up, undo and the Grinds box checked in the
+browser, and no Grinds box in Warships. One real battle proved the XP rule in the garage. **Not
+tested: a live battle with these cards, the missing-battles check against Jack's account in the
+running app, OBS, the full Windows app.**
+
+**Next** · Jack sets his targets and plays: two overlapping battles in different tanks should each
+move their own bar, and after three battles the bar should match the garage. T3's own checks (a spun
+tank in a live battle, one Warships spin and battle) are still open.
+
 ## Live T3 handover · tank spin · 24 December 2026 Taipei
 
 `codex/live-t3-tank-spin` starts at T2, `6b50abb`. Not merged, nothing deployed. Details:

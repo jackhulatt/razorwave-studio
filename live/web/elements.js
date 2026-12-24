@@ -291,6 +291,67 @@ const Elements = (() => {
     reel = requestAnimationFrame(step);
   }
 
+  // ---- Tanks without a spin: Current grinds and Last battle take turns (docs/build/14-world-of-tanks.md)
+  const GRINDS_S = 20, LAST_S = 10;                         // after a new result has had live.grinds.seconds
+  const share = (xp, need) => Math.min(100, Math.floor(100 * xp / need));
+
+  function grindRow(r) {
+    const left = r.need ? Math.max(0, r.need - r.xp) : null;
+    const side = r.in_battle ? '<span class="live">In battle</span>' : r.need && !r.ready ? `<span>${share(r.xp, r.need)}%</span>` : "";
+    const under = !r.need ? `<span>${num(r.xp)} XP so far</span>`
+      : `<span>to ${esc(r.next)}</span>${r.ready ? '<span class="done">Ready to research</span>' : `<span>${num(left)} XP to go</span>`}`;
+    return `<div class="g"><div class="l1"><b>${esc(r.name)}</b>${side}</div>
+      ${r.need ? `<div class="track"><i style="width:${Math.min(100, 100 * r.xp / r.need).toFixed(1)}%"></i></div>` : ""}
+      <div class="l2">${under}</div></div>`;
+  }
+
+  function lastCard(b) {
+    const ship = b.ship || {}, g = b.grind, xp = `+${num(b.xp_total || 0)} XP`;
+    const cls = CLASS[ship.class_short] || "";
+    const sub = [ship.tier_roman ? `Tier ${ship.tier_roman}` : "", cls && (cls === "SPG" ? cls : cap(cls))].filter(Boolean).join(" · ");
+    const blocked = (b.blocked || 0) > (b.assistance || 0);
+    const stats = [["Damage", b.damage], [b.kills === 1 ? "Kill" : "Kills", b.kills],
+      blocked ? ["Blocked", b.blocked] : ["Assistance", b.assistance], ["Spotted", b.spotted]];
+    let prog = "";
+    if (g) {
+      const from = Math.min(100, 100 * g.before / g.need), to = Math.min(100, 100 * g.after / g.need);
+      prog = `<div class="prog"><div class="l2"><b>${xp}</b><span>${g.after >= g.need ? `${esc(g.next)} ready to research` : `to ${esc(g.next)} · ${share(g.after, g.need)}%`}</span></div>
+        <div class="track"><i style="width:${from.toFixed(1)}%"></i><em style="width:${(to - from).toFixed(1)}%"></em></div></div>`;
+    }
+    return `<div class="pnl shipcard last">
+      <div class="top"><span class="flat-kicker">Last battle${b.map ? ` · ${esc(b.map)}` : ""}</span><span class="tier res ${esc(b.outcome)}">${WORD[b.outcome] || ""}</span></div>
+      <div class="nm">${esc(ship.name || "")}</div>
+      <div class="sub two"><span>${esc(sub)}</span>${g ? "" : `<b>${xp}</b>`}</div>
+      <div class="pic">${ship.ship_id ? `<img src="/live/tank-picture/${Number(ship.ship_id)}.png" alt="">` : ""}</div>${prog}
+      <div class="stats">${stats.map(([k, v]) => `<div><b>${num(v || 0)}</b><span>${k}</span></div>`).join("")}</div></div>`;
+  }
+
+  // which of the two is up now, or null when there's neither (then the garage card shows)
+  function grindTurn(g, now = Date.now() / 1000) {
+    const rows = g.rows || [], last = (g.last || []).filter(b => b.at <= now);
+    if (!last.length) return rows.length ? { kind: "grinds" } : null;
+    const b = last[last.length - 1], since = now - b.at - g.seconds;
+    const turn = since < 0 || !rows.length || since % (GRINDS_S + LAST_S) >= GRINDS_S;
+    return turn ? { kind: "last", battle: b } : { kind: "grinds" };
+  }
+
+  function grindCard(el, live) {
+    const g = live.grinds, turn = g && (live.ships || {}).rule === "pick" ? grindTurn(g) : null;
+    const key = turn && turn.kind + (turn.battle ? turn.battle.at : "");
+    const swapped = el._turn !== key;
+    el._turn = key;
+    if (!turn) return false;
+    const html = turn.kind === "last" ? lastCard(turn.battle) : `<div class="pnl shipcard pool grinds">
+      <div class="top"><span class="flat-kicker">Current grinds</span></div><div class="gs">${g.rows.map(grindRow).join("")}</div></div>`;
+    if (put(el, html)) requestAnimationFrame(() => el.querySelectorAll(".nm, .g .l1 b").forEach(shrink));
+    if (swapped) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: "ease-out" });
+    return true;
+  }
+  function shrink(nm) {                                     // long names: smaller until they fit
+    let fs = parseFloat(getComputedStyle(nm).fontSize);
+    while (nm.scrollWidth > nm.clientWidth + 1 && fs > 16) { fs -= 1; nm.style.fontSize = `${fs}px`; }
+  }
+
   const DEFS = {
     widget: {
       natural: 430, title: "Battle widget",
@@ -575,7 +636,7 @@ const Elements = (() => {
     // the spun ship, from the moment the spin lands until the battle starts (the selector keeps it until
     // End battle clears it). Fills its source: name, tier and class, picture, and Jack's numbers in it
     card: {
-      fill: true, title: "Ship card",
+      fill: true, title: "Ship card", tick: 500,
       event(ev, m) {
         if (m !== "selector") return;
         if (ev.type === "ship_spin_start") { stopReel(); spinNow = { ...ev, t0: performance.now() }; }
@@ -583,7 +644,13 @@ const Elements = (() => {
         else if (ev.type === "ship_locked" || ev.type === "ship_cleared" || ev.type === "ship_session_reset") spinNow = null;
       },
       draw(el, live, sel, size) {
-        if (!ships(live) || !sel || live.phase === "battle") return false;
+        if (!ships(live) || live.phase === "battle") return false;
+        if (live.grinds) {
+          el.className = "fill";
+          el.style.setProperty("--u", `${Math.min(size.w / 568, size.h / 469)}px`);
+          if (grindCard(el, live)) return;
+        }
+        if (!sel) return false;
         const c = sel.state !== "spinning" ? sel.result : null;
         el.className = "fill";
         el.style.setProperty("--u", `${Math.min(size.w / 568, size.h / 469)}px`);

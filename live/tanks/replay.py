@@ -99,6 +99,7 @@ def _results(block) -> tuple[int, dict]:
         "assistance": sum(int(mine.get(f"damageAssisted{k}") or 0) for k in ("Radio", "Track", "Stun")),
         "blocked": int(mine.get("damageBlockedByArmor") or 0), "spotted": int(mine.get("spotted") or 0),
         "xp": int(mine.get("originalXP") or 0),           # before boosters and events
+        "xp_total": int(mine.get("xp") or 0),              # what the tank gets: every bonus, no free XP
         "mastery": int(mine.get("markOfMastery") or 0),    # 1 to 3: 3rd to 1st Class, 4: Ace Tanker
         "team_share": round(float(mine.get("percentFromTotalTeamDamage") or 0)),
     }

@@ -150,6 +150,22 @@
         <div class="tally" id="tally"></div>
         <ul id="marks" class="soft" style="margin:0;padding-left:18px"></ul>
       </div>
+      <div class="panel stack" id="grinds" hidden>
+        <h2>Grinds</h2>
+        <p class="soft" id="grUndo" hidden></p>
+        <div id="grRows"></div>
+        <form id="grAdd" class="stack">
+          <div class="kv">
+            <label for="grTank">Tank you're playing</label><select id="grTank"></select>
+            <label for="grNext">Working towards</label><select id="grNext"></select>
+            <label for="grXp">XP on the tank now</label><input id="grXp" inputmode="numeric" placeholder="e.g. 32,238">
+            <label for="grNeed">XP needed</label>
+            <div class="row"><input id="grNeed" inputmode="numeric" style="width:110px"><button type="button" class="link" id="grMods" hidden></button></div>
+          </div>
+          <div class="row"><button class="primary">Add target</button></div>
+        </form>
+        <p class="muted" id="grHelp"></p>
+      </div>
       <div class="panel stack">
         <h2>On stream between battles</h2>
         <div><label for="between">Show</label><br><select id="between" style="width:100%"></select></div>
@@ -727,6 +743,94 @@ function drawOnStream() {
   if (document.activeElement !== sel) sel.value = live.between || "panels";
 }
 
+// ---- live: grinds (Tanks) ---------------------------------------------------------------------------
+const full = n => Number(n || 0).toLocaleString("en-GB");
+let grTree = [], grLoaded = false, grDrawn = "", grPair = "";
+async function loadGrindTanks() {
+  grLoaded = true;
+  try { grTree = await (await fetch("/live/grind-tanks")).json(); } catch { grLoaded = false; return; }
+  const opts = list => list.map(t => `<option value="${t.id}">${esc(t.name)} · tier ${t.tier}</option>`).join("");
+  const mine = grTree.filter(t => t.garage), rest = grTree.filter(t => !t.garage), was = $("grTank").value;
+  $("grTank").innerHTML = '<option value="">Pick a tank</option>' + (mine.length ? `<optgroup label="In your garage">${opts(mine)}</optgroup>
+    <optgroup label="Other tanks">${opts(rest)}</optgroup>` : opts(rest));
+  $("grTank").value = was;
+}
+$("grTank").onfocus = () => loadGrindTanks();              // the garage may have been read since
+$("grTank").onchange = () => {
+  const t = grTree.find(x => x.id === Number($("grTank").value));
+  $("grNext").innerHTML = (t ? t.next : []).map(n => `<option value="${n.id}">${esc(n.name)} · ${full(n.xp)} XP</option>`).join("");
+  $("grNext").onchange();
+};
+$("grNext").onchange = () => {
+  const t = grTree.find(x => x.id === Number($("grTank").value)), n = t && t.next.find(x => x.id === Number($("grNext").value));
+  $("grNeed").value = n ? full(n.xp) : "";
+  $("grMods").hidden = true;
+  if (n) liveCmd("grind_modules", { tank_id: t.id, next_id: n.id });
+  drawGrindModules();
+};
+function drawGrindModules() {
+  const key = `${$("grTank").value}-${$("grNext").value}`, cost = ((live.grinds || {}).modules || {})[key];
+  $("grMods").hidden = !cost;
+  if (!cost) return;
+  $("grMods").textContent = `+ ${full(cost)} for the modules before it`;
+  $("grMods").onclick = () => {
+    const n = grTree.find(x => x.id === Number($("grTank").value)).next.find(x => x.id === Number($("grNext").value));
+    $("grNeed").value = full(n.xp + cost);
+  };
+}
+$("grAdd").onsubmit = async ev => {
+  ev.preventDefault();
+  if (!$("grXp").value.trim()) return toast("Type the XP that's on the tank now (0 is fine)", true);
+  await liveCmd("grind_set", { tank_id: Number($("grTank").value), next_id: Number($("grNext").value),
+    xp: $("grXp").value, need: $("grNeed").value }, "Target added");
+  $("grXp").value = ""; $("grTank").value = ""; $("grTank").onchange();
+};
+$("grRows").onclick = async ev => {
+  const b = ev.target.closest("button[data-gr]");
+  if (!b) return;
+  const id = Number(b.dataset.id), box = b.closest(".grind"), r = live.grinds.rows.find(x => x.tank_id === id);
+  if (b.dataset.gr === "remove") return liveCmd("grind_remove", { tank_id: id }, "Target removed");
+  if (b.dataset.gr === "choose") return liveCmd("grind_set", { tank_id: id, next_id: Number(b.dataset.next) }, "Target set");
+  const xp = box.querySelector("[name=xp]"), need = box.querySelector("[name=need]");
+  const body = { tank_id: id, next_id: r.next_id, need: need.value };
+  // XP left alone keeps counting; typing it, or confirming a number that needs checking, starts from there
+  if (xp.value !== xp.defaultValue || r.check || r.missing) body.xp = xp.value;
+  document.activeElement.blur();
+  await liveCmd("grind_set", body, "Saved");
+};
+function drawGrinds() {
+  const g = live.grinds;
+  $("grinds").hidden = !g;
+  if (!g) return;
+  if (g.ready && !grLoaded) loadGrindTanks();
+  drawGrindModules();
+  const spin = (live.ships || {}).rule !== "pick";
+  $("grHelp").textContent = (spin ? "The spin has the corner in this game, so the grind cards are off. " : "")
+    + "Every battle in a tank adds its XP by itself, also when the app is closed. Correct the XP after researching something you hadn't planned, or using free XP.";
+  $("grAdd").hidden = g.rows.length >= 4;
+  $("grUndo").hidden = !g.undo;
+  if (g.undo && $("grUndo").dataset.text !== g.undo) {
+    $("grUndo").dataset.text = g.undo;
+    $("grUndo").innerHTML = `${esc(g.undo)}. <button class="link">Undo</button>`;
+    $("grUndo").querySelector("button").onclick = () => liveCmd("grind_undo", {}, "Put back");
+  }
+  const key = JSON.stringify(g.rows);
+  if (key === grDrawn || $("grRows").contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+  grDrawn = key;
+  $("grRows").innerHTML = g.rows.map(r => `<div class="grind"><div class="row"><b>${esc(r.name)}</b><span class="grow"></span>
+      <span class="soft">${r.in_battle ? "In battle" : r.ready ? "Ready to research" : r.need ? Math.floor(100 * r.xp / r.need) + "%" : ""}</span></div>
+    ${r.need ? `<progress max="${r.need}" value="${Math.min(r.xp, r.need)}" aria-label="${esc(r.name)} progress"></progress>` : ""}
+    <div class="row"><span class="soft">${r.next ? "to " + esc(r.next) : `${full(r.xp)} XP so far. What's next?`}</span><span class="grow"></span>
+      <button class="link" data-gr="remove" data-id="${r.tank_id}">Remove</button></div>
+    ${r.check ? '<p class="warn">You had played this tank before, so check the XP on it.</p>' : ""}
+    ${r.missing ? `<p class="warn">${plural(r.missing, "battle")} in this tank ${r.missing === 1 ? "has" : "have"} no replay here: check the XP on it.</p>` : ""}
+    ${r.next ? `<div class="row"><label>XP <input name="xp" inputmode="numeric" value="${full(r.xp)}"></label>
+      <label>of <input name="need" inputmode="numeric" value="${full(r.need)}"></label>
+      <button class="small" data-gr="save" data-id="${r.tank_id}">Save</button>`
+      : `<div class="row">${r.choices.map(c =>
+        `<button class="small" data-gr="choose" data-id="${r.tank_id}" data-next="${c.id}">${esc(c.name)}</button>`).join("")}`}</div></div>`).join("");
+}
+
 const widgetForm = $("battleWidget"), sample = $("widgetSample");
 let widgetDirty = false, sampleKey = "";
 function widgetOptions() {
@@ -1046,7 +1150,7 @@ LiveBus.on((kind, m, data) => {
   if (m === "selector") { selState = data; if (live) { drawShipSetup(false); drawShipRow(); } }
   if (m === "live") {
     live = data;
-    drawTop(); drawNotices(); drawNow(); drawResult(); drawBattles(); drawTonight(); drawOnStream();
+    drawTop(); drawNotices(); drawNow(); drawResult(); drawBattles(); drawTonight(); drawGrinds(); drawOnStream();
     drawSetup(false); drawShipSetup(false); drawGameInfo(); drawSettings(); drawShipsTab();
     lastPhase = live.phase;
   }

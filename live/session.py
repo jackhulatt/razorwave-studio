@@ -37,8 +37,8 @@ BETWEEN = {"panels": "Panels", "selector": "Ship selector only", "nothing": "Not
 
 REPLAY_KEYS = ("outcome", "survived", "damage", "kills", "spotting", "potential", "assists", "captures",
                "finished")
-TANK_KEYS = ("outcome", "survived", "damage", "kills", "assistance", "blocked", "spotted", "xp", "mastery",
-             "team_share")
+TANK_KEYS = ("outcome", "survived", "damage", "kills", "assistance", "blocked", "spotted", "xp",
+             "xp_total", "mastery", "team_share")
 # A Tanks replay's clock starts about 10 s after the game's log says we entered the battle
 REPLAY_AFTER = 10.0
 MATCH_SECONDS = 45.0

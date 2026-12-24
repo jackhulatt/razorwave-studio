@@ -18,6 +18,7 @@ on the dashboard instead of stopping anything.
 
 from __future__ import annotations
 
+import json
 import os
 import queue
 import random
@@ -58,7 +59,8 @@ from .replays.stats import summarise as summarise_replays
 from .replays.watcher import WatcherThread, find_replays_folder
 from .scenes import SceneFollower, SceneWatcher
 from .session import BETWEEN, SHIP_RULES, Session, SessionError
-from .store import StateStore
+from .store import StateStore, write_json_atomic
+from .tanks.grinds import Grinds, GrindThread
 from .tanks.pictures import Pictures
 from .tanks.replay import read_replay
 from .tanks.stats import TankStats
@@ -81,6 +83,10 @@ LIVE_HOTKEYS = {
     "ship_lock": "ctrl+alt+f6",
 }
 
+CARD_SECONDS = 20.0                                 # how long a new Tanks result has the corner to itself
+CARD_HOURS = 12                                     # an older result isn't tonight's "last battle"
+CARDS_KEPT = 6
+RESULT_DUE = 1800.0                                 # a battle left early is over by then
 STATS_EVERY = 30.0                                  # seconds between replays folder rescans
 
 SELECTOR_PUSHED = {"ship_spin_start", "ship_spin_result", "ship_locked", "ship_cleared",
@@ -550,6 +556,13 @@ class LiveApp:
         self.tanks = TanksThread(lambda: self.settings["tanks"],
                                  lambda kind, h: self.calls.put((f"tank_{kind}", h)), self.vehicles)
         self.tank_stats = TankStats()
+        # what Jack is grinding towards (started by the Windows run function)
+        self.grinds_path = data_dir / "grinds.json"
+        self.grinds = Grinds(self.vehicles, self._read_grinds())
+        self.grinds_wanted = self.grinds.wanted()
+        self.grind_thread = GrindThread(lambda: self.grinds_wanted, self._tanks_folder,
+                                        lambda kind, d: self.calls.put((f"grinds_{kind}", d)),
+                                        lambda: getattr(self.selectors["wot"].app, "account_id", None))
         # facts across the whole replays folder for the side panel's cards; rescanned at most every
         # STATS_EVERY seconds (only new files are read)
         self.replay_stats_reader = ReplayStats()
@@ -785,6 +798,14 @@ class LiveApp:
                 session.dirty = False
                 if not self.store.save(session.to_dict(), title):
                     self._error(self.store.last_error or "couldn't save the game")
+        self._queue_cards()
+        if self.grinds.dirty:
+            self.grinds.dirty = False
+            try:
+                write_json_atomic(self.grinds_path, self.grinds.to_dict())
+            except OSError as exc:
+                self._error(f"couldn't save the grind targets: {exc.strerror or exc}")
+        self.grinds_wanted = self.grinds.wanted()
         self.filt.hotkeys = self.marker_hotkeys if self.broadcast.active else self.hotkeys
         self.publish()
 
@@ -833,6 +854,16 @@ class LiveApp:
             self._replay_results(p)
         elif cmd.startswith("tank_"):                 # from the watcher
             self._tank_event(cmd.removeprefix("tank_"), p)
+        elif cmd.startswith("grinds_"):               # from the grind thread
+            self._grinds_found(cmd.removeprefix("grinds_"), p)
+        elif cmd == "grind_set":
+            self.grinds.set(p)
+        elif cmd == "grind_remove":
+            self.grinds.remove(int(p.get("tank_id") or 0))
+        elif cmd == "grind_modules":
+            self.grinds.look_up(int(p.get("tank_id") or 0), int(p.get("next_id") or 0))
+        elif cmd == "grind_undo":
+            self.grinds.take_back()
         elif cmd == "replay_reread":
             self._reread(int(p.get("n", 0)))
         elif cmd == "battle_cancel":
@@ -961,6 +992,11 @@ class LiveApp:
         """A battle started or ended, the app learnt its map or tank, or a replay was saved. Every one
         says which battle it means, so a late result can't land on the wrong row."""
         s = self.sessions["wot"]
+        if h.get("tank_id") in self.vehicles.tanks:
+            self._grind_played(h["tank_id"], h["at"])
+            if kind == "result":
+                h = {**h, "grind": self.grinds.count(h["tank_id"], h["at"], h["saved_at"],
+                                                     h["results"]["xp_total"])}
         if kind == "unreadable":
             self.tank_note = f"Couldn't read {h['replay_file']}"
         elif kind in ("saved", "result"):
@@ -1035,7 +1071,83 @@ class LiveApp:
         s.know(b, {k: h[k] or None for k in ("map", "battle_type", "replay_file")},
                self.vehicles.card(h["tank_id"], h["vehicle"]))
         if h["results"]:
+            b["arrived"] = s.clock()
+            if h.get("grind"):
+                b["grind"] = h["grind"]
             s.tank_results(b, h["results"])
+
+    # -- the grind cards (live/tanks/grinds.py) ----------------------------------------------------
+    def _read_grinds(self) -> dict | None:
+        try:
+            return json.loads(self.grinds_path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError):
+            aside = self.grinds_path.with_suffix(".corrupt.json")
+            try:
+                os.replace(self.grinds_path, aside)
+            except OSError:
+                pass
+            self.notices.append(f"Couldn't read the grind targets: moved to {aside.name}, set them again")
+            return None
+
+    def _grind_played(self, tank_id: int, at: float) -> None:
+        """Jack is in this tank: a target that led to it is reached."""
+        if not any(t["next_id"] == tank_id for t in self.grinds.targets):
+            return
+        tag, root = self.vehicles.rows[tank_id].get("tag"), self._tanks_root()
+        before = any(h["vehicle"] == tag and h["at"] < at - 60 for h in self.tank_stats.scan(root)) \
+            if root else False
+        self.grinds.played(tank_id, at, before)
+
+    def _grinds_found(self, kind: str, p: dict) -> None:
+        if kind == "battles":                         # also ones played while the app was closed
+            for b in p["battles"]:
+                if b["tank_id"] in self.vehicles.tanks:
+                    self._grind_played(b["tank_id"], b["at"])
+                    self.grinds.count(b["tank_id"], b["at"], b["saved_at"], b["xp"])
+        elif kind == "counts":
+            self.grinds.battle_counts(p["counts"])
+        elif kind == "modules":
+            self.grinds.module_costs(p["costs"])
+
+    def grind_tanks(self) -> list[dict]:
+        """For the dashboard's list (HTTP thread)."""
+        app = self.selectors["wot"].app
+        garage = {t.ship_id for t in app.ctl.owned} if app is not None else set()
+        return self.grinds.tree(garage)
+
+    def _queue_cards(self) -> None:
+        """Give each new Tanks result its turn in the corner, oldest first. The corner is off screen
+        during a battle, so results that arrive then wait until it's over."""
+        s = self.sessions["wot"]
+        if self.title_id != "wot" or s.phase == "battle":
+            return
+        new = [b for b in s.battles if "arrived" in b and "card_at" not in b]
+        last = max((b["card_at"] for b in s.battles if "card_at" in b), default=float("-inf"))
+        for b in sorted(new, key=lambda b: b["arrived"]):
+            last = b["card_at"] = max(s.clock(), last + CARD_SECONDS)
+            s.dirty = True
+
+    def _grind_state(self) -> dict | None:
+        """Both cards and the dashboard's Grinds box."""
+        if self.title_id != "wot":
+            return None
+        s, now = self.sessions["wot"], self.sessions["wot"].clock()
+        battles = [*s.battles, *([s.game["current"]] if s.game["current"] else [])]
+        waiting = {(b.get("ship") or {}).get("ship_id") for b in battles
+                   if not b.get("replay") and b.get("outcome") is None
+                   and (b is s.game["current"] and s.phase == "battle"
+                        or now - (b.get("entered") or float("-inf")) < RESULT_DUE)}
+        shown = sorted((b for b in s.battles if now - b.get("card_at", float("-inf")) < CARD_HOURS * 3600),
+                       key=lambda b: b["card_at"])[-CARDS_KEPT:]
+        return {"rows": self.grinds.rows(waiting) if self.vehicles.rows else [],
+                "ready": bool(self.vehicles.rows), "undo": self.grinds.undo_text(),
+                "modules": self.grinds.modules, "seconds": CARD_SECONDS,
+                "last": [{"at": b["card_at"], "ship": b.get("ship") or {}, "map": b.get("map"),
+                          "outcome": b["outcome"], "grind": b.get("grind"),
+                          **{k: b["replay"].get(k) for k in ("damage", "kills", "assistance", "blocked",
+                                                             "spotted", "xp_total")}} for b in shown]}
 
     def _tank_archived(self, h: dict) -> None:
         """A result for a battle of a game that has since been replaced: put it in History."""
@@ -1288,6 +1400,7 @@ class LiveApp:
             "replays": {**self.replays.status, "note": self.replay_note,
                         "types": [{"value": k, "label": v} for k, v in BATTLE_TYPES.items()]},
             "tanks": {**self.tanks.status, "note": self.tank_note},
+            "grinds": self._grind_state(),
             "notices": list(self.notices),
             "save_error": self.store.last_error,
             "hotkeys": {k: h.text for k, h in self.hotkeys.items()},
@@ -1379,6 +1492,7 @@ class LiveApp:
         self.games.stop()
         self.replays.stop()
         self.tanks.stop()
+        self.grind_thread.stop()
         for eid in list(self.engine.active):
             self.engine.end(eid, "shutdown")
         for title, session in self.sessions.items():
@@ -1572,6 +1686,7 @@ def _run_windows(profile: Profile, port: int, dry_run: bool, allow_non_admin: bo
     app.scenes.start()
     app.replays.start()
     app.tanks.start()
+    app.grind_thread.start()
     app.engine.emit("session_start", profile=profile.name, dry_run=app.engine.dry_run, headless=False,
                     screen=list(screen), admin=win32.is_admin())
     _banner(app, port)

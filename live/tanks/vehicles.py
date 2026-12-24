@@ -22,7 +22,7 @@ def fetch_vehicles() -> dict:
     from wows.config import get_wg_settings
     client = WGClient(get_wg_settings().application_id, API, retries=1)
     return client.call("encyclopedia/vehicles", fields="tank_id,name,tier,type,nation,tag,is_premium,"
-                       "images.big_icon",
+                       "images.big_icon,next_tanks",
                        language="en")["data"]
 
 
@@ -51,7 +51,7 @@ class Vehicles:
             age = time.time() - self.path.stat().st_mtime
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             pass
-        full = all("is_premium" in t for t in self.rows.values())      # saved before the spin needed it?
+        full = all("next_tanks" in t for t in self.rows.values())      # saved before the grinds needed it?
         if self.tanks and full and age is not None and age < MAX_AGE:
             return None
         try:

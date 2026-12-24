@@ -234,3 +234,29 @@ html.look-soft .frame { border: 0; border-radius: var(--radius); box-shadow: ins
 .battle-chat .twitch span { background: #c7a6ff; }
 .battle-chat .twitch, .look-combined .chatbox .ln b.twitch { color: #c7a6ff; }
 .battle-chat .youtube, .look-combined .chatbox .ln b.youtube { color: #ff968c; }
+
+/* Tanks: Current grinds and Last battle, in the ship card's place (elements.js: grindCard) */
+.grinds .gs { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly;
+  margin-top: calc(var(--u) * 4); }
+.g .l1, .g .l2, .prog .l2, .shipcard .sub.two { display: flex; justify-content: space-between; align-items: baseline;
+  gap: calc(var(--u) * 14); white-space: nowrap; }
+.g .l1 b { font: 760 calc(var(--u) * 30)/1.08 var(--sans); letter-spacing: -.035em; min-width: 0; overflow: hidden; }
+.g .l1 span { font: 760 calc(var(--u) * 27)/1 var(--sans); flex: none; }
+.g .l1 .live { font-size: calc(var(--u) * 24); color: var(--accent); }
+.g .l2, .prog .l2 { font: 620 calc(var(--u) * 23)/1.08 var(--sans); color: var(--ink-soft); }
+.g .l2 span:first-child, .prog .l2 span, .sub.two span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.g .l2 span + span { flex: none; }
+.g .l2 .done { color: var(--win); font-weight: 740; }
+.track { display: flex; height: calc(var(--u) * 11); margin: calc(var(--u) * 4) 0 calc(var(--u) * 4);
+  border-radius: calc(var(--u) * 6); overflow: hidden; background: color-mix(in srgb, var(--ink) 13%, transparent); }
+.track i { background: var(--win); flex: none; }
+.track em { background: var(--accent); flex: none; }
+.last .track i { background: #7d8b9c; }
+.last .prog { padding-bottom: calc(var(--u) * 14); }
+.last .prog .track { margin-bottom: 0; }
+.last .prog b, .last .sub.two b { font: 800 calc(var(--u) * 31)/1 var(--sans); letter-spacing: -.03em; color: var(--ink); flex: none; }
+.last .pic { margin: calc(var(--u) * 6) 0; }
+.shipcard.last .res { font-size: calc(var(--u) * 28); font-weight: 800; color: #1456b4; }
+.shipcard.last .res.loss { color: #b3261e; }
+.shipcard.last .res.draw { color: #7a5600; }
+.look-combined .shipcard.last .stats div { padding-block: calc(var(--u) * 13); }

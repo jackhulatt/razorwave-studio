@@ -209,7 +209,8 @@ class TanksWatcher:
                     events.append(("unreadable", {"replay_file": name}))
                 continue
             self.files[name] = now
-            events.append(("result" if h["results"] else "saved", {**h, "replay_file": name}))
+            events.append(("result" if h["results"] else "saved", {**h, "replay_file": name,
+                                                                           "saved_at": st.st_mtime}))
 
 
 class TanksThread(threading.Thread):

@@ -175,6 +175,73 @@ Tank data, garage sign-in for ASIA, tank card and presets (light, medium, heavy,
 - **Accept when:** the spin only offers tanks in Jack's garage and the locked tank carries into the battle.
 - Check picture quality on the large card, and label tier XI properly (the ship code shows 11 as a star).
 
+### T3b: grind cards (built 24 December; credit targets later)
+For nights without a spin, two cards take turns in the corner the tank card uses, in the same style and source.
+Jack grinds several tanks at once and leaves battles early, so results land out of order. Code: `live/tanks/grinds.py`,
+`grindCard` in `live/web/elements.js`. Targets are kept in `data/live/grinds.json`.
+
+**Current grinds** - up to four targets, set by Jack on the dashboard and kept between streams.
+- The tank he plays, the tank he's heading for, a progress bar and XP to go. "In battle" while a result is still to
+  come, for at most 30 minutes. "Ready to research" once there's enough. No battles-to-go: too cramped with four rows.
+- The app never adds a target by itself.
+
+**Moving up** - the first battle in the tank he was heading for finishes that target, and the new tank takes its row.
+- One tank after it: chosen by itself. Several: the dashboard asks, and the row shows XP so far without a bar until then.
+  None: the row goes.
+- XP starts from zero. If an older replay shows he has played the tank before, the dashboard asks him to check it.
+- Undo on the dashboard puts the old target back, and it then stays put.
+- Only battles that start after the target was set count for this.
+
+**Last battle** - the last result to *arrive*, not the last battle started.
+- Large tank picture, name, map, win/loss/draw, damage, kills, the larger of assistance and blocked, spotted, XP, and
+  how far it moved the target.
+- No target (premium, fully researched or just not set): no bar, a bigger picture, and the XP under the name.
+
+**Timing**
+- A new result shows Last battle at once, for 20 seconds. Results close together queue, oldest first. Results that
+  arrive during a battle wait until it's over, because the corner is off screen.
+- Then 20 seconds of Current grinds and 10 seconds of Last battle, in turn.
+- No result yet tonight: only grinds. No targets: only Last battle. Neither: the garage card, as before.
+- A spin rule ("Spin every battle", "Spin once") replaces both. They're for "My pick".
+- The Tonight panel doesn't change.
+
+**Dashboard** - a Grinds box: pick the tank, pick the next one (only those it leads to), check the XP needed, type
+the XP on the tank now. A link adds the XP of the modules that must be researched first (from Wargaming's
+`modules_tree`); it can't know which ones Jack already has. Targets that move up include them. Every number can be
+corrected at any time, because spending XP on modules or using free XP can't be seen. Each result counts once, even if
+its replay is read again. Battles missing from the replays are reported once two of Wargaming's answers agree.
+
+**Checked in 60 finished battles (24 December, read-only)**
+- `xp` = `factualXP` + `eventXP` in all 60. `factualXP` is base XP with premium, first-win and other normal bonuses.
+- `eventXP` is a current event worth 9 to 13 times the premium-adjusted XP. It dominates the total: in the last battle
+  (Type 1 Chi-He) `xp` is 10,570 and `factualXP` 2,038. The game's battle report shows 10,570 for it (Jack, 24 December).
+- **Decided (Jack): bars use `xp`, the total after all bonuses, and never free XP.** Free XP is its own field, `freeXP`,
+  and isn't part of `xp`.
+- `credits` = `factualCredits` + `eventCredits` in all 60, and the event part is about a third of the total. The
+  replay's account summary matches `factualCredits` in 53 and neither figure in 7, so the credit total is **not settled**.
+- Costs are separate and in credits: `autoRepairCost`, the first value of `autoLoadCost` and of `autoEquipCost`.
+  They came to 963,066 over the 60 battles, against 2,613,137 earned before the event bonus.
+- **Proven in the garage:** the UDES 14 Alt 5 went from 32,238 to 38,470 XP over one battle, a rise of 6,232. The
+  replay's `xp` was 6,232.
+- No XP-on-the-tank field was found in the API, so Jack types the starting point once. `tanks/stats` `all.xp` is lifetime
+  XP without the event bonus (465 against 4,720 for the Type 95 Ha-Go), so it can't fill gaps.
+- **Off-stream battles count.** From the moment a target is set, add up every finished replay for that tank, including
+  ones saved while the app was closed. They move the bar but stay out of tonight's stats and Last battle. Compare the
+  number of replays with the API's battle count for the tank, and say on the dashboard if some are missing.
+- `encyclopedia/vehicles` gives `next_tanks`, `prices_xp` and `price_credit`. Example: Škoda T 25 to Škoda T 17 is
+  50,750 XP and 1,441,300 credits. Some modules must be researched first, and their XP isn't in that price, so the
+  XP needed starts at the list price and Jack can add them. Discounts aren't covered either.
+- `account/info` accepts `private.credits`, the real balance, with Jack's sign-in. Use that for credit targets if it
+  proves up to date, rather than adding up replays: it also counts purchases and sales. It works, but it lags: see below.
+
+**Settle before credit targets**
+- How quickly `private.credits` changes after a battle. On 24 December at 20:45 the account data was still from about 17:32
+  (`updated_at`), and hadn't moved after a finished battle. Tank targets don't depend on this.
+
+- **Accept when:** two overlapping battles in different tanks each move their own target, and the bar matches the XP
+  shown in the game after three battles in a row.
+- Tanks first. Last battle could follow for Warships, which already has the results.
+
 ### T4: Tanks chaos
 A `wot` profile: keys, screen regions, effects and handicap cards. Chaos is currently fixed at start-up, so
 switching also has to swap the effects, regions and covers safely.

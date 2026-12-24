@@ -19,12 +19,20 @@ from tests.test_live import FakeObsSwitcher, drive, make_app, play, profile  # n
 
 T0 = datetime(2026, 12, 24, 20, 0, 0).timestamp()
 LIST = {"65617": {"tank_id": 65617, "name": "FV4602 Victorious", "tier": 10, "type": "heavyTank",
-                  "nation": "uk", "tag": "GB159_FV4602_Victorious", "is_premium": False},
+                  "nation": "uk", "tag": "GB159_FV4602_Victorious", "is_premium": False, "next_tanks": None},
         "1393": {"tank_id": 1393, "name": "Škoda T 25", "tier": 6, "type": "mediumTank", "nation": "czech",
-                 "tag": "Cz08_T_25", "is_premium": False},
+                 "tag": "Cz08_T_25", "is_premium": False,
+                 "next_tanks": {"4977": 50750, "1649": 57950}},
         "289": {"tank_id": 289, "name": "M3 Stuart", "tier": 3, "type": "lightTank", "nation": "usa",
-                "tag": "A03_M3_Stuart", "is_premium": True}}
-VEHICLE = {65617: "uk-GB159_FV4602_Victorious", 1393: "czech-Cz08_T_25", 289: "usa-A03_M3_Stuart"}
+                "tag": "A03_M3_Stuart", "is_premium": True, "next_tanks": None},
+        "4977": {"tank_id": 4977, "name": "Škoda T 17", "tier": 7, "type": "mediumTank", "nation": "czech",
+                 "tag": "Cz20_T_17", "is_premium": False, "next_tanks": {"1649": 90000}},
+        "1649": {"tank_id": 1649, "name": "Konštrukta", "tier": 8, "type": "mediumTank", "nation": "czech",
+                 "tag": "Cz21_K", "is_premium": False, "next_tanks": {"5000": 1, "4977": 2}},
+        "5000": {"tank_id": 5000, "name": "End", "tier": 10, "type": "mediumTank", "nation": "czech",
+                 "tag": "Cz99_End", "is_premium": False, "next_tanks": {}}}
+VEHICLE = {65617: "uk-GB159_FV4602_Victorious", 1393: "czech-Cz08_T_25", 289: "usa-A03_M3_Stuart",
+           4977: "czech-Cz20_T_17", 1649: "czech-Cz21_K", 5000: "czech-Cz99_End"}
 
 
 def opening(tank: int, name=b"SomeoneSecret") -> bytes:
@@ -43,8 +51,8 @@ def replay(at: float, tank=65617, *, results=True, battle_type=1, map_="128_last
             "playerName": "SomeoneSecret", "playerID": 42}
     own = {"typeCompDescr": tank, "team": 1, "deathReason": -1, "damageDealt": 3058, "kills": 0,
            "damageAssistedRadio": 40, "damageAssistedTrack": 15, "damageAssistedStun": 0,
-           "damageBlockedByArmor": 1530, "spotted": 1, "originalXP": 410, "markOfMastery": 0,
-           "percentFromTotalTeamDamage": 21.6, **mine}
+           "damageBlockedByArmor": 1530, "spotted": 1, "originalXP": 410, "xp": 6232, "freeXP": 95,
+           "markOfMastery": 0, "percentFromTotalTeamDamage": 21.6, **mine}
     end = [{"common": {"winnerTeam": winner}, "personal": {"avatar": {}, str(tank): own}}, {}, {}]
     blocks = [json.dumps(b).encode() for b in ([head, end] if results else [head])]
     body = b"".join(struct.pack("<I", len(b)) + b for b in blocks)
@@ -123,7 +131,8 @@ def test_results_are_jacks_own_and_no_names_come_out(tmp_path):
     f.write_bytes(replay(T0, kills=2, markOfMastery=4, deathReason=3))
     h = read_replay(f)
     assert h["results"] == {"outcome": "win", "survived": False, "damage": 3058, "kills": 2, "assistance": 55,
-                            "blocked": 1530, "spotted": 1, "xp": 410, "mastery": 4, "team_share": 22}
+                            "blocked": 1530, "spotted": 1, "xp": 410, "xp_total": 6232, "mastery": 4,
+                            "team_share": 22}
     assert (h["tank_id"], h["map"], h["at"], h["random"]) == (65617, "Outpost", T0, True)
     assert "Secret" not in json.dumps(h)
     for winner, outcome in ((2, "loss"), (0, "draw")):

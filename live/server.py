@@ -132,6 +132,8 @@ def make_handler(app, preview_dir: Path = PREVIEW_DIR):
                 self._json(app.feed.state(path.split("/")[1]))
             elif path == "/live/history":
                 self._json(app.history())
+            elif path == "/live/grind-tanks":
+                self._json(app.grind_tanks())
             elif path.startswith("/live/tank-picture/"):
                 self._tank_picture(path.removeprefix("/live/tank-picture/").removesuffix(".png"))
             elif path.startswith("/live/web/"):
