@@ -14,6 +14,9 @@
 - **Files** · Targets in `data/live/grinds.json`. Wargaming's tank list is fetched again once,
   because the grinds need what each tank leads to.
 - **Not included** · Credit targets: Wargaming's balance lags for hours.
+- **Bottom bar** · In Tanks the middle box shows two stats side by side: results and survived, damage and
+  kills, assistance and blocked (or tanks spotted), best battle and best share. Warships is unchanged.
+  Measured in Chrome with real, long and extreme figures: no overlap, nothing cut. Not yet seen in OBS.
 - **Faster dashboard start** · The app was ready in half a second; Firefox was holding the page's
   connection back after failed tries while the app was closed. Pages now ask `/live/ping` first
   (`live/web/bus.js`). In a throwaway Firefox, closed for 72 and 92 seconds:

@@ -145,7 +145,8 @@ const Elements = (() => {
   // The bottom bar's middle box (Jack, 11 Dec 2026: the results alone get boring, and the corner already
   // has the battle-by-battle list): the results boxes, then tonight's damage and kills, the best battle
   // and how often Jack survived. Each page only when there is something true to say
-  function centrePages(done, score, combined) {
+  function centrePages(done, score, combined, title) {
+    if (title === "wot") return tankPages(done, score, combined);
     const pages = [{ k: "res", html: `<div class="flat-kicker">${esc(score)}</div><div class="boxes">${done.slice(-12)
       .map(b => `<span class="${b.outcome || ""}">${combined ? (WORD[b.outcome]?.[0] || "–") : b.n}</span>`).join("")}</div>` }];
     const read = done.filter(b => b.replay && typeof b.replay.damage === "number");
@@ -157,22 +158,38 @@ const Elements = (() => {
         pages.push({ k: "best", html: `<div class="flat-kicker">Best battle</div><div class="big">${short(best.replay.damage)}<small>${esc((best.ship || {}).name || `Battle ${best.n}`)}</small></div>` });
       }
     }
-    // Tanks: what the damage number leaves out, and Jack's best share of his team's damage
-    const tanks = done.filter(b => b.replay && typeof b.replay.blocked === "number").map(b => b.replay);
-    const sum = k => tanks.reduce((t, r) => t + (r[k] || 0), 0);
-    if (sum("assistance") || sum("blocked")) {
-      const [a, b] = [["assistance", "Assistance"], ["blocked", "Blocked"]].filter(([k]) => sum(k));
-      pages.push({ k: "sup", html: `<div class="flat-kicker">${a[1]} tonight</div><div class="big">${short(sum(a[0]))}${b ? `<small>${short(sum(b[0]))} blocked</small>` : ""}</div>` });
-    }
-    const share = Math.max(0, ...tanks.map(r => r.team_share || 0));
-    if (share) {
-      pages.push({ k: "share", html: `<div class="flat-kicker">Best share of team damage</div><div class="big">${share}%</div>` });
-    }
     const known = done.filter(b => typeof b.survived === "boolean");
     if (known.length > 1) {
       pages.push({ k: "surv", html: `<div class="flat-kicker">Survived</div><div class="big">${known.filter(b => b.survived).length} of ${known.length}</div>` });
     }
     return pages;
+  }
+
+  // Tanks: two stats side by side on every page, because its smaller numbers left the box looking
+  // empty (Jack, 24 Dec 2026). A stat with no partner sits beside tonight's damage
+  function tankPages(done, score, combined) {
+    const cell = (label, value, note) => `<div class="cell"><div class="flat-kicker">${label}</div><div class="big">${value}</div>` +
+      `${note ? `<div class="note">${note}</div>` : ""}</div>`;
+    const boxes = `<div class="cell"><div class="flat-kicker">${esc(score).replace(/(\d) /g, "$1&nbsp;")}</div><div class="boxes">${done.slice(-8)
+      .map(b => `<span class="${b.outcome || ""}">${combined ? (WORD[b.outcome]?.[0] || "–") : b.n}</span>`).join("")}</div></div>`;
+    const known = done.filter(b => typeof b.survived === "boolean");
+    const read = done.filter(b => b.replay && typeof b.replay.damage === "number");
+    const sum = k => read.reduce((t, b) => t + (b.replay[k] || 0), 0);
+    const damage = cell("Damage tonight", short(sum("damage")));
+    const pages = [["res", [boxes, known.length && cell("Survived", `${known.filter(b => b.survived).length} of ${known.length}`)]]];
+    if (read.length) {
+      pages.push(["tot", [damage, cell("Kills tonight", num(sum("kills")))]]);
+      pages.push(["sup", [["assistance", "Assistance"], ["blocked", "Blocked"], ["spotted", "Tanks spotted"]]
+        .filter(([k]) => sum(k)).slice(0, 2).map(([k, label]) => cell(label, short(sum(k))))]);
+      const best = read.reduce((a, b) => b.replay.damage > a.replay.damage ? b : a);
+      const share = Math.max(0, ...read.map(b => b.replay.team_share || 0));
+      pages.push(["best", [read.length > 1 && cell("Best battle", short(best.replay.damage), esc((best.ship || {}).name || `Battle ${best.n}`)),
+        share && cell("Best share", `${share}%`, "of team damage")]]);
+    }
+    return pages.map(([k, cells]) => [k, cells.filter(Boolean)]).filter(([, cells]) => cells.length).map(([k, cells]) => {
+      if (cells.length < 2 && read.length) cells.push(damage);
+      return { k, html: cells.length > 1 ? `<div class="pair">${cells.join("")}</div>` : cells[0] };
+    });
   }
   function handleBlocks(live) {
     const t = (live.settings || {}).topic || {};
@@ -486,7 +503,7 @@ const Elements = (() => {
         // Three equal thirds (Jack, 11 Dec 2026): the activity; tonight's stats taking turns; one handle at
         // a time. The next ship isn't here: the ship card shows it
         const combined = live.settings?.look?.style === "combined";
-        const cpages = played ? centrePages(done, score, combined)
+        const cpages = played ? centrePages(done, score, combined, live.title)
           : [{ k: "none", html: combined ? "" : `<div class="flat-kicker">Tonight</div><div class="big">No battles yet</div>` }];
         const centre = cpages[Math.floor(Date.now() / CENTRE_MS) % cpages.length];
         const fresh = cpages.length > 1 && el._ck !== undefined && el._ck !== centre.k ? " fresh" : "";

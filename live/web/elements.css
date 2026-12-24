@@ -103,6 +103,10 @@ iframe.crop[hidden] { display: none; }
 .topic.thirds .stat { --u: var(--handle-unit); }
 .topic.thirds .where .big { white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
 .topic.thirds .c-best small { display: block; margin: .2em 0 0; }
+.topic .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: calc(var(--u) * 24); align-items: start; }
+.topic .cell { min-width: 0; }
+.topic .cell .flat-kicker { white-space: normal; }          /* a long score takes two lines */
+.topic .cell .note { font: 700 calc(var(--u) * 24)/1.15 var(--sans); color: var(--ink-soft); margin-top: calc(var(--u) * 6); }
 .boxes { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 8); margin-top: calc(var(--u) * 12); }
 .boxes span { width: calc(var(--u) * 54); height: calc(var(--u) * 54); box-sizing: border-box; border: var(--rule) solid var(--ink);
   display: grid; place-items: center; font: 900 calc(var(--u) * 26)/1 var(--sans); }
