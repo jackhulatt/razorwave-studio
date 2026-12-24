@@ -411,6 +411,8 @@ class SelectorWorker(threading.Thread):
                     changed = app.ctl.state != before
                 if changed:
                     app.publish_state()
+                if sync := getattr(app, "sync", None):
+                    sync()
             except Exception as exc:          # keep ticking; report once
                 self.error = f"selector tick: {exc!r}"
 
@@ -528,7 +530,9 @@ class LiveApp:
         self.tank_pictures = Pictures(self._tanks_folder)
         if tank_selector_factory is not None:
             tank_selector_factory = partial(tank_selector_factory, vehicles=self.vehicles,
-                                            root=self._tanks_folder)
+                                            root=self._tanks_folder, facts=lambda: self.tank_facts)
+        # what the spin's goal filters follow: grind targets, and tanks played and Aces earned since the start
+        self.tank_facts = {"targets": frozenset(), "played": frozenset(), "aces": frozenset()}
         self.selector_feed = SharedModule(self.feed, "selector", self.title_id)
         self.selectors = {
             tid: SelectorWorker(factory, port, lambda rec: self.log({**rec, "mode": self.mode_id}),
@@ -561,6 +565,7 @@ class LiveApp:
         self.grinds_path = data_dir / "grinds.json"
         self.grinds = Grinds(self.vehicles, self._read_grinds())
         self.grinds_wanted = self.grinds.wanted()
+        self._tank_fact(targets=self.grinds_wanted["tanks"])
         self.grind_thread = GrindThread(lambda: self.grinds_wanted, self._tanks_folder,
                                         lambda kind, d: self.calls.put((f"grinds_{kind}", d)),
                                         lambda: getattr(self.selectors["wot"].app, "account_id", None))
@@ -807,6 +812,7 @@ class LiveApp:
             except OSError as exc:
                 self._error(f"couldn't save the grind targets: {exc.strerror or exc}")
         self.grinds_wanted = self.grinds.wanted()
+        self._tank_fact(targets=self.grinds_wanted["tanks"])
         self.filt.hotkeys = self.marker_hotkeys if self.broadcast.active else self.hotkeys
         self.publish()
 
@@ -1070,7 +1076,10 @@ class LiveApp:
         s = self.sessions["wot"]
         if h.get("tank_id") in self.vehicles.tanks:
             self._grind_played(h["tank_id"], h["at"])
+            self._tank_fact(played=self.tank_facts["played"] | {h["tank_id"]})
             if kind == "result":
+                if h["results"].get("mastery") == 4:
+                    self._tank_fact(aces=self.tank_facts["aces"] | {h["tank_id"]})
                 h = {**h, "grind": self.grinds.count(h["tank_id"], h["at"], h["saved_at"],
                                                      h["results"]["xp_total"])}
         if kind == "unreadable":
@@ -1086,6 +1095,10 @@ class LiveApp:
                 self.tank_note = f"A Tanks battle started, but the app is on {self.title.name}: not counted"
         else:
             self._tank_battle(s, kind, h)
+
+    def _tank_fact(self, **facts) -> None:
+        """A new dict each time: the spin's thread reads it."""
+        self.tank_facts = {**self.tank_facts, **{k: frozenset(v) for k, v in facts.items()}}
 
     def _tank_battle(self, s: Session, kind: str, h: dict) -> None:
         ship = self.vehicles.tanks.get(h["tank_id"])      # only a real tank counts

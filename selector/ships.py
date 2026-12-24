@@ -47,10 +47,12 @@ class Words:
     place: str = "port"                       # where Jack keeps them
     classes: tuple[tuple[str, str], ...] = tuple(CLASS_NAMES.items())
     no_dates: bool = False                    # the API doesn't say when each was last played
+    goals: tuple[tuple[str, str], ...] = ()   # what is left to do in one: extra filters (tanks only)
 
     def page(self) -> dict:
         return {"vehicle": self.vehicle, "vehicles": self.vehicles, "place": self.place,
-                "classes": [list(c) for c in self.classes], "no_dates": self.no_dates}
+                "classes": [list(c) for c in self.classes], "no_dates": self.no_dates,
+                "goals": [list(g) for g in self.goals]}
 
 
 SHIP_WORDS = Words()
@@ -73,6 +75,7 @@ class Ship:
     last_battle: datetime | None = None
     score: float | None = None      # see module docstring
     image: str | None = None        # largest available ship picture URL (Wargaming CDN), if synced
+    goals: frozenset[str] = frozenset()     # see Words.goals
 
     @property
     def kind(self) -> str:

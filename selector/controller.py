@@ -237,7 +237,7 @@ def career(records: Iterable[Ship], owned: Iterable[Ship]) -> dict:
 def filters_from_form(d: dict) -> dict:
     """Coerce the control panel's JSON into Filters fields (empty strings mean 'no limit')."""
     out = {}
-    for k in ("classes", "nations", "kinds"):
+    for k in ("classes", "nations", "kinds", "goals"):
         if k in d:
             out[k] = [str(x) for x in d[k] or []]
     for k in ("tier_min", "tier_max"):

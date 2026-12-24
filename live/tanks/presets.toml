@@ -1,11 +1,23 @@
 # Tank spin presets. The keys are explained in selector/presets.toml. Your own saved presets live in
 # data/selector-wot/presets.json and win over these on a name clash.
 # Wargaming doesn't say when each tank was last played, so there is no "dusty" pool here.
+# goals: grinding (leads to a tank Jack hasn't had), targets (his grind targets), unplayed, no_ace, under_50.
+# A tank has to fit all the goals listed.
 # Classes: lightTank, mediumTank, heavyTank, AT-SPG (tank destroyer), SPG
 
 [any]
 label = "ANY TANK"
 pool = "all"
+
+[grinding]
+label = "STILL GRINDING"
+[grinding.filters]
+goals = ["grinding"]
+
+[targets]
+label = "GRIND TARGETS"
+[targets.filters]
+goals = ["targets"]
 
 [light]
 label = "LIGHT TANKS"
@@ -48,6 +60,16 @@ pool = "least_played"
 count = 15
 weighting = "fewer_battles"
 
+[unplayed]
+label = "NEVER PLAYED"
+[unplayed.filters]
+goals = ["unplayed"]
+
+[no_ace]
+label = "NO ACE TANKER YET"
+[no_ace.filters]
+goals = ["no_ace"]
+
 [never_won]
 label = "NEVER WON IN"
 pool = "never_won"
@@ -55,6 +77,11 @@ pool = "never_won"
 [recent]
 label = "RECENTLY PLAYED"
 pool = "recent"
+
+[premium]
+label = "PREMIUM TANKS"
+[premium.filters]
+kinds = ["premium"]
 
 [tier_x]
 label = "TIER X ONLY"

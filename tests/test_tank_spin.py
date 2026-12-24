@@ -14,7 +14,7 @@ import pytest
 
 from live.feed import Feed, SharedModule
 from live.tanks.pictures import Pictures
-from live.tanks.spin import TANK_WORDS, TankSelector, build
+from live.tanks.spin import TANK_WORDS, TankSelector, add_goals, build
 from live.tanks.vehicles import Vehicles
 from selector import owned
 from selector.core import candidates
@@ -128,6 +128,61 @@ def test_the_card_speaks_tank():
     assert eleven["tier_roman"] == "XI" and eleven["class_label"] == "tank destroyer"
     assert eleven["fourth"] == ["Avg kills", "–"] and tanks[289].kind == "premium"
     assert tanks[1393].last_battle and tanks[289].last_battle is None
+
+
+def fits(s, *goals):
+    s.ctl.update_preset({"filters": {"goals": list(goals)}, "no_repeat": False})
+    return {t.ship_id for t in s.ctl.candidates()}
+
+
+def test_the_goals_say_what_is_left_to_do_in_each_tank():
+    def t(i, *leads, premium=False):
+        return {"tank_id": i, "name": f"T{i}", "tier": 5, "type": "heavyTank", "nation": "uk", "tag": f"t{i}",
+                "is_premium": premium, "next_tanks": {str(n): 1000 for n in leads} or None}
+    rows = {r["tank_id"]: r for r in (t(1, 2, 3), t(2, 4), t(3, 99), t(4), t(5, premium=True))}
+    stats = [{"tank_id": 1, "mark_of_mastery": 4, "random": {"battles": 4, "wins": 1}},
+             {"tank_id": 2, "mark_of_mastery": 1, "random": {"battles": 4, "wins": 2}},
+             {"tank_id": 5, "random": {"battles": 1, "wins": 1}}]   # saved before mastery was asked for
+    none = {"targets": frozenset(), "played": frozenset(), "aces": frozenset()}
+
+    def goals(owned_ids, **facts):
+        out = add_goals(build(rows, stats, {}), rows, owned_ids, stats, {**none, **facts})
+        return {i: set(x.goals) for i, x in out.items()}
+    g = goals({1, 2, 5})
+    assert g[1] == {"grinding", "under_50"}                      # has 2, but not 3 yet
+    assert g[2] == {"grinding", "no_ace"} and g[5] == set()
+    assert g[3] == {"unplayed", "no_ace"}                        # leads only to a tank the list doesn't know
+    assert "grinding" not in goals({1, 3})[1]                    # 2 was sold, but he has had it
+    g = goals({1, 2, 5}, played=frozenset({3, 4}), aces=frozenset({2}), targets=frozenset({2}))
+    assert g[1] == {"under_50"} and g[2] == {"targets"} and g[3] == {"no_ace"}
+
+
+def test_the_spin_follows_the_grind_targets_and_battles(make):
+    make.sign_in()
+    s = make()
+    facts = {"targets": frozenset(), "played": frozenset(), "aces": frozenset()}
+    s.facts = lambda: facts
+    s.refresh()
+    assert fits(s, "targets") == set() and fits(s, "unplayed") == {289}
+    assert fits(s) == set(GARAGE)
+    fits(s, "targets")
+    facts = {**facts, "targets": frozenset({289})}
+    s.sync()
+    assert s.feed.state("selector")["pool_size"] == 1      # the page follows by itself
+    assert fits(s, "targets", "unplayed") == {289}
+    facts = {**facts, "played": frozenset({289})}
+    s.sync()
+    assert fits(s, "targets", "unplayed") == set()
+    seq = s.feed.latest_seq()
+    s.sync()                                         # nothing new: nothing sent
+    assert s.feed.latest_seq() == seq
+    with pytest.raises(ValueError, match="Unknown goal"):
+        fits(s, "shiny")
+
+
+def test_the_app_tells_the_spin_what_was_played(night):  # noqa: F811
+    night.battle(tank=1393)
+    assert 1393 in night.app.tank_facts["played"]
 
 
 def test_pools_that_need_dates_are_not_offered(make):

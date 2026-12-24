@@ -12,6 +12,7 @@ from .ships import Ship
 CLASSES = ("Destroyer", "Cruiser", "Battleship", "AirCarrier", "Submarine",
            "lightTank", "mediumTank", "heavyTank", "AT-SPG", "SPG")      # the last five: live/tanks/spin.py
 KINDS = ("tech tree", "premium", "special")
+GOALS = ("grinding", "targets", "unplayed", "no_ace", "under_50")      # worked out in live/tanks/spin.py
 WEIGHTS = ("uniform", "worse", "fewer_battles", "older")
 
 
@@ -22,6 +23,7 @@ class Filters:
     classes: list[str] = field(default_factory=list)       # empty = any
     nations: list[str] = field(default_factory=list)
     kinds: list[str] = field(default_factory=list)          # tech tree / premium / special
+    goals: list[str] = field(default_factory=list)          # tanks only; one has to fit all of them
     tier_min: int = 1
     tier_max: int = 11
     min_battles: int | None = None
@@ -44,6 +46,8 @@ class Filters:
             raise ValueError(f"Unknown class(es): {', '.join(sorted(bad))}")
         if bad := set(self.kinds) - set(KINDS):
             raise ValueError(f"Unknown kind(s): {', '.join(sorted(bad))}")
+        if bad := set(self.goals) - set(GOALS):
+            raise ValueError(f"Unknown goal(s): {', '.join(sorted(bad))}")
         if not 1 <= self.tier_min <= self.tier_max <= 11:
             raise ValueError("Tiers must satisfy 1 <= tier_min <= tier_max <= 11")
         for v in (self.min_battles, self.max_battles):
@@ -57,6 +61,7 @@ class Filters:
         return ((not self.classes or s.type in self.classes)
                 and (not self.nations or s.nation in self.nations)
                 and (not self.kinds or s.kind in self.kinds)
+                and s.goals.issuperset(self.goals)
                 and self.tier_min <= s.tier <= self.tier_max
                 and (self.min_battles is None or s.battles >= self.min_battles)
                 and (self.max_battles is None or s.battles <= self.max_battles)

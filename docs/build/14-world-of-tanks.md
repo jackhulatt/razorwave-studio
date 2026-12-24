@@ -170,6 +170,8 @@ Tank data, garage sign-in for ASIA, tank card and presets (light, medium, heavy,
   installed game's `res/packages/gui*.pkg` (zip files, read-only); all 1,052 tanks on the list had one.
 - The card shows average kills in place of "Last played". There is no Dusty pool, and Recently played goes by the
   saved replays. Tier XI is written "XI".
+- Goal filters (`add_goals`): Wargaming doesn't publish what is researched, so a tank counts as unlocked when it's
+  in the garage or has ever been played. They follow the grind targets and tonight's battles without a refresh.
 - The locked tank is on the battle from the start. The game's own files still win: a different tank replaces it,
   with a note on the dashboard.
 - **Accept when:** the spin only offers tanks in Jack's garage and the locked tank carries into the battle.

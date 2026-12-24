@@ -22,12 +22,15 @@
   there and on the Live tab; a deleted battle's number (`n`) is never used again. Deleting a session moves the
   file to `data/live/deleted/`, and never touches replays, grind XP or anything already sent to Studio.
   Checked in the browser on a copy of Jack's sessions.
+- **Spin filters** · Tanks only: still grinding, grind targets, never played, no Ace Tanker yet, under 50% wins.
+  A tank has to fit all the ones picked, on top of class, tier and nation. New pools for the first four, and
+  premium tanks. Checked in the browser with Jack's saved garage list; not yet in the running app or OBS.
 - **Faster dashboard start** · The app was ready in half a second; Firefox was holding the page's
   connection back after failed tries while the app was closed. Pages now ask `/live/ping` first
   (`live/web/bus.js`). In a throwaway Firefox, closed for 72 and 92 seconds:
   10 and 20 seconds before, 0.3 after. Not yet tried in Jack's own Firefox.
 
-**Tests** · 508 Python tests and Ruff passed. Throwaway headless app with Wargaming's real tank
+**Tests** · 511 Python tests and Ruff passed. Throwaway headless app with Wargaming's real tank
 list and simulated battles: both cards, the queue, moving up, undo and the Grinds box checked in the
 browser, and no Grinds box in Warships. One real battle proved the XP rule in the garage. **Not
 tested: a live battle with these cards, the missing-battles check against Jack's account in the

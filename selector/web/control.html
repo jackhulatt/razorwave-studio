@@ -107,6 +107,7 @@
     </div>
     <label style="margin-top:10px">Classes (none = all)</label><div class="chips" id="classes"></div>
     <label>Type (none = all)</label><div class="chips" id="kinds"></div>
+    <div id="goalRow"><label>Only tanks that fit everything picked here</label><div class="chips" id="goals"></div></div>
     <label>Nations (none = all)</label><div class="chips" id="nations"></div>
     <div class="row">
       <label class="inline"><input type="checkbox" id="no_repeat"> no repeats this session</label>
@@ -171,7 +172,7 @@ function sendUpdate() {
     await post("update", {
       pool: $("pool").value, count: $("count").value || 15, weighting: $("weighting").value,
       no_repeat: $("no_repeat").checked, label: $("label").value, challenge: $("challenge").value,
-      filters: { classes: chosen("classes"), kinds: chosen("kinds"), nations: chosen("nations"),
+      filters: { classes: chosen("classes"), kinds: chosen("kinds"), goals: chosen("goals"), nations: chosen("nations"),
                  tier_min: $("tier_min").value || 1, tier_max: $("tier_max").value || 11,
                  min_battles: $("min_battles").value, max_battles: $("max_battles").value,
                  include_test_ships: $("include_test_ships").checked } });
@@ -193,6 +194,9 @@ function fillForm(p) {
   $("label").value = p.label; $("challenge").value = p.challenge;
   chips("classes", words().classes, f.classes, () => { editing = true; sendUpdate(); });
   chips("kinds", KINDS.map(k => [k, k]), f.kinds, () => { editing = true; sendUpdate(); });
+  const goals = words().goals || [];
+  $("goalRow").style.display = goals.length ? "" : "none";
+  chips("goals", goals, f.goals || [], () => { editing = true; sendUpdate(); });
   chips("nations", st.nations.map(n => [n, NATIONS[n] || n]), f.nations, () => { editing = true; sendUpdate(); });
 }
 
