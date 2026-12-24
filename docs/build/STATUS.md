@@ -15,8 +15,8 @@
   tonight's assistance and blocked, best share of team damage, most played, maps and tank types.
 - **Overlay places** · Tanks has its own spots for the battle widget and viewer chat, clear of
   its HUD. Moved in Jack's WoT Stream scene on 24 December.
-- **OBS capture** · All four scenes share one capture, now pointed at World of Tanks. The two
-  Warships scenes need their own Warships capture before the next Warships stream.
+- **OBS capture** · Each game has its own: "WOWS" in the two Warships scenes, "WoT" in the two
+  Tanks ones (fixed in OBS on 24 December; all four had shared one). Not yet seen with Warships open.
 - **Settings** · Settings → Tanks battles: on or off, and the game folder (found by itself).
 - **Files** · Read-only in the game folder. Tank names come from Wargaming's list, kept in
   `data/live/wot-vehicles.json` and refreshed weekly.
