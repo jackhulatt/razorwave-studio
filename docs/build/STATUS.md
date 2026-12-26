@@ -14,11 +14,14 @@ Aslain's custom mods folder since 27 December. Details:
 around it. A copy of Jack's 37 records took a pretend garage file without changing a known total.
 In Jack's real garage on 27 December it loaded without errors and saved 37 tanks and 3,956 researched items. The app had it
 within a second, and all 37 totals match. Of 11 tanks with an exact figure in the log, 10 are the same, and the Škoda T 17
-differs by exactly the battle played since. **Not tested: a battle, or research, with the mod running.**
+differs by exactly the battle played since.
+Then a real KV-1 battle: 6,916 XP before, 12,850 in the replay, and 19,766 from the mod six seconds later and in the app. The
+game's log had no figure for that battle, so the mod closed a real gap. **Not tested: research with the mod running, or a
+game update.**
 
 The menu was tried in a throwaway app with Jack's data: the KV-1 went from the KV-1S to the T-150, on the card too.
 
-**Next** · Jack plays a battle and researches something with the mod running, and compares with the garage.
+**Next** · Check once after Jack researches something. Then merge, after the branches this builds on.
 
 ## Live automatic grinds handover · XP for every tank, and pins · 27 December 2026 Taipei
 
