@@ -158,16 +158,17 @@
         <h2>Grinds</h2>
         <p class="soft" id="grUndo" hidden></p>
         <div id="grRows"></div>
-        <form id="grAdd" class="stack">
+        <details id="grOthers" hidden><summary>Every other tank</summary><div id="grOtherRows"></div></details>
+        <details><summary>Pin a tank yourself</summary><form id="grAdd" class="stack">
           <div class="kv">
             <label for="grTank">Tank you're playing</label><select id="grTank"></select>
             <label for="grNext">Working towards</label><select id="grNext"></select>
-            <label for="grXp">XP on the tank now</label><input id="grXp" inputmode="numeric" placeholder="e.g. 32,238">
+            <label for="grXp">XP on the tank now</label><input id="grXp" inputmode="numeric" placeholder="Read from the game">
             <label for="grNeed">XP needed</label>
-            <div class="row"><input id="grNeed" inputmode="numeric" style="width:110px"><button type="button" class="link" id="grMods" hidden></button></div>
+            <input id="grNeed" inputmode="numeric" placeholder="Worked out">
           </div>
-          <div class="row"><button class="primary">Add target</button></div>
-        </form>
+          <div class="row"><button class="primary">Pin it</button></div>
+        </form></details>
         <p class="muted" id="grHelp"></p>
       </div>
       <div class="panel stack">
@@ -950,73 +951,87 @@ $("grTank").onchange = () => {
   $("grNext").onchange();
 };
 $("grNext").onchange = () => {
-  const t = grTree.find(x => x.id === Number($("grTank").value)), n = t && t.next.find(x => x.id === Number($("grNext").value));
-  $("grNeed").value = n ? full(n.xp) : "";
-  $("grMods").hidden = true;
-  if (n) liveCmd("grind_modules", { tank_id: t.id, next_id: n.id });
-  drawGrindModules();
+  const tank = Number($("grTank").value), next = Number($("grNext").value);
+  if (tank && next) liveCmd("grind_modules", { tank_id: tank, next_id: next });
+  drawGrindForm();
 };
-function drawGrindModules() {
-  const key = `${$("grTank").value}-${$("grNext").value}`, cost = ((live.grinds || {}).modules || {})[key];
-  $("grMods").hidden = !cost;
-  if (!cost) return;
-  $("grMods").textContent = `+ ${full(cost)} for the modules before it`;
-  $("grMods").onclick = () => {
-    const n = grTree.find(x => x.id === Number($("grTank").value)).next.find(x => x.id === Number($("grNext").value));
-    $("grNeed").value = full(n.xp + cost);
-  };
+function drawGrindForm() {                                  // left empty, the app works both numbers out
+  const g = live.grinds || {}, tank = Number($("grTank").value), next = Number($("grNext").value);
+  const t = grTree.find(x => x.id === tank), n = t && t.next.find(x => x.id === next);
+  const seen = [...(g.rows || []), ...(g.others || [])].find(r => r.tank_id === tank);
+  $("grXp").placeholder = seen && seen.known ? full(seen.xp) : "Read from the game";
+  $("grNeed").placeholder = n ? full(n.xp + ((g.modules || {})[`${tank}-${next}`] || 0)) : "Worked out";
 }
 $("grAdd").onsubmit = async ev => {
   ev.preventDefault();
-  if (!$("grXp").value.trim()) return toast("Type the XP that's on the tank now (0 is fine)", true);
   await liveCmd("grind_set", { tank_id: Number($("grTank").value), next_id: Number($("grNext").value),
-    xp: $("grXp").value, need: $("grNeed").value }, "Target added");
-  $("grXp").value = ""; $("grTank").value = ""; $("grTank").onchange();
+    xp: $("grXp").value.trim(), need: $("grNeed").value.trim(), pin: true }, "Pinned");
+  $("grXp").value = $("grNeed").value = $("grTank").value = ""; $("grTank").onchange();
 };
-$("grRows").onclick = async ev => {
+$("grinds").addEventListener("click", async ev => {
   const b = ev.target.closest("button[data-gr]");
   if (!b) return;
-  const id = Number(b.dataset.id), box = b.closest(".grind"), r = live.grinds.rows.find(x => x.tank_id === id);
-  if (b.dataset.gr === "remove") return liveCmd("grind_remove", { tank_id: id }, "Target removed");
-  if (b.dataset.gr === "choose") return liveCmd("grind_set", { tank_id: id, next_id: Number(b.dataset.next) }, "Target set");
+  const id = Number(b.dataset.id), act = b.dataset.gr;
+  if (act === "pin") return liveCmd("grind_pin", { tank_id: id, on: true }, "Pinned");
+  if (act === "unpin") return liveCmd("grind_pin", { tank_id: id, on: false }, "Unpinned");
+  if (act === "hide") return liveCmd("grind_hide", { tank_id: id }, "Off the stream. Its XP is still counted");
+  if (act === "show") return liveCmd("grind_show", { tank_id: id }, "Back when you play it");
+  const box = b.closest(".grind"), r = live.grinds.rows.find(x => x.tank_id === id);
+  if (act === "choose") return liveCmd("grind_set", { tank_id: id, next_id: Number(b.dataset.next) }, "Set");
+  if (act === "auto") return liveCmd("grind_set", { tank_id: id, next_id: r.next_id, need: "auto" }, "The app works it out again");
+  if (act === "price") return liveCmd("grind_set", { tank_id: id, next_id: r.next_id, need: r.price }, "Modules left out");
   const xp = box.querySelector("[name=xp]"), need = box.querySelector("[name=need]");
-  const body = { tank_id: id, next_id: r.next_id, need: need.value };
+  const body = { tank_id: id, next_id: r.next_id };
+  if (need.value !== need.defaultValue) body.need = need.value;
   // XP left alone keeps counting; typing it, or confirming a number that needs checking, starts from there
-  if (xp.value !== xp.defaultValue || r.check || r.missing) body.xp = xp.value;
+  if (xp.value.trim() && (xp.value !== xp.defaultValue || r.missing)) body.xp = xp.value;
   document.activeElement.blur();
   await liveCmd("grind_set", body, "Saved");
-};
+});
+const grWhen = at => new Date(at * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+function grSource(r) {                                      // how the app knows
+  if (!r.known) return `earned in the last ${plural(r.added, "battle")}, on top of what was there`;
+  const more = r.added ? `${plural(r.added, "battle")} since` : "";
+  return r.exact_at ? `the game's own figure, ${grWhen(r.exact_at)}${more ? `, and ${more}` : ""}` : more ? `from ${plural(r.added, "battle")}` : "";
+}
 function drawGrinds() {
   const g = live.grinds;
   $("grinds").hidden = !g;
   if (!g) return;
   if (g.ready && !grLoaded) loadGrindTanks();
-  drawGrindModules();
+  drawGrindForm();
   const spin = (live.ships || {}).rule !== "pick";
   $("grHelp").textContent = (spin ? "The spin has the corner in this game, so the grind cards are off. " : "")
-    + "Every battle in a tank adds its XP by itself, also when the app is closed. It also follows the game's own figure whenever the game logs one, such as after research or a bonus on the results screen. Correct it here if it's ever off.";
-  $("grAdd").hidden = g.rows.length >= 4;
+    + "The tanks you play show up by themselves, up to four, and pinned ones stay. The XP comes from the game's own files, so battles played while this app was closed are added when it opens.";
   $("grUndo").hidden = !g.undo;
   if (g.undo && $("grUndo").dataset.text !== g.undo) {
     $("grUndo").dataset.text = g.undo;
     $("grUndo").innerHTML = `${esc(g.undo)}. <button class="link">Undo</button>`;
     $("grUndo").querySelector("button").onclick = () => liveCmd("grind_undo", {}, "Put back");
   }
-  const key = JSON.stringify(g.rows);
+  const others = g.others || [], key = JSON.stringify([g.rows, others]);
   if (key === grDrawn || $("grRows").contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
   grDrawn = key;
-  $("grRows").innerHTML = g.rows.map(r => `<div class="grind"><div class="row"><b>${esc(r.name)}</b><span class="grow"></span>
-      <span class="soft">${r.in_battle ? "In battle" : r.researched ? "Researched" : r.ready ? "Ready to research" : r.need ? Math.floor(100 * r.xp / r.need) + "%" : ""}</span></div>
-    ${r.need ? `<progress max="${r.need}" value="${r.researched ? r.need : Math.min(r.xp, r.need)}" aria-label="${esc(r.name)} progress"></progress>` : ""}
-    <div class="row"><span class="soft">${r.next ? "to " + esc(r.next) : `${full(r.xp)} XP so far. What's next?`}</span><span class="grow"></span>
-      <button class="link" data-gr="remove" data-id="${r.tank_id}">Remove</button></div>
-    ${r.check ? '<p class="warn">You had played this tank before, so check the XP on it.</p>' : ""}
-    ${r.missing ? `<p class="warn">${plural(r.missing, "battle")} in this tank ${r.missing === 1 ? "has" : "have"} no replay here: check the XP on it.</p>` : ""}
-    ${r.next ? `<div class="row"><label>XP <input name="xp" inputmode="numeric" value="${full(r.xp)}"></label>
+  const btn = (act, id, text, more = "") => `<button class="link" data-gr="${act}" data-id="${id}"${more}>${text}</button>`;
+  $("grRows").innerHTML = g.rows.map(r => { const bar = r.need && (r.known || r.researched); return `<div class="grind"><div class="row"><b>${esc(r.name)}</b><span class="grow"></span>
+      <span class="soft">${r.in_battle ? "In battle" : r.researched ? "Researched" : r.ready ? "Ready to research" : bar ? Math.floor(100 * r.xp / r.need) + "%" : ""}</span></div>
+    ${bar ? `<progress max="${r.need}" value="${r.researched ? r.need : Math.min(r.xp, r.need)}" aria-label="${esc(r.name)} progress"></progress>` : ""}
+    <div class="row"><span class="soft">${r.next ? "to " + esc(r.next) : "What's next?"}</span><span class="grow"></span>
+      ${r.pinned ? btn("unpin", r.tank_id, "Unpin") : btn("pin", r.tank_id, "Pin")}${btn("hide", r.tank_id, "Hide")}</div>
+    <p class="muted">${full(r.xp)} XP${grSource(r) ? `: ${grSource(r)}` : ""}</p>
+    ${r.known ? "" : '<p class="warn">The game hasn\'t logged the XP on this tank yet. It usually does within a battle or two, or type it here.</p>'}
+    ${r.missing ? `<p class="warn">${plural(r.missing, "battle")} in this tank ${r.missing === 1 ? "has" : "have"} no result in the replays here. The next figure from the game will include ${r.missing === 1 ? "it" : "them"}, or check the XP yourself.</p>` : ""}
+    ${r.next ? `<div class="row"><label>XP <input name="xp" inputmode="numeric" value="${r.known ? full(r.xp) : ""}"></label>
       <label>of <input name="need" inputmode="numeric" value="${full(r.need)}"></label>
-      <button class="small" data-gr="save" data-id="${r.tank_id}">Save</button>`
+      <button class="small" data-gr="save" data-id="${r.tank_id}">Save</button></div>
+      ${r.modules ? `<p class="muted">Includes ${full(r.modules)} for modules. ${btn("price", r.tank_id, "I have those already")}</p>` : ""}
+      ${r.auto ? "" : `<p class="muted">You typed the XP needed. ${btn("auto", r.tank_id, "Work it out for me")}</p>`}`
       : `<div class="row">${r.choices.map(c =>
-        `<button class="small" data-gr="choose" data-id="${r.tank_id}" data-next="${c.id}">${esc(c.name)}</button>`).join("")}`}</div></div>`).join("");
+        `<button class="small" data-gr="choose" data-id="${r.tank_id}" data-next="${c.id}">${esc(c.name)}</button>`).join("")}</div>`}</div>`; }).join("");
+  $("grOthers").hidden = !others.length;
+  $("grOthers").querySelector("summary").textContent = `Every other tank (${others.length})`;
+  $("grOtherRows").innerHTML = others.map(r => `<div class="row" title="${esc(grSource(r))}"><span>${esc(r.name)}</span><span class="grow"></span>
+    <span class="soft">${r.known ? "" : "+"}${full(r.xp)} XP</span>${r.hidden ? btn("show", r.tank_id, "Show") : r.can_pin ? btn("pin", r.tank_id, "Pin") : ""}</div>`).join("");
 }
 
 const widgetForm = $("battleWidget"), sample = $("widgetSample");

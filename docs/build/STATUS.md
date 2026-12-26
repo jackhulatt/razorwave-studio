@@ -1,5 +1,27 @@
 # Status
 
+## Live automatic grinds handover · XP for every tank, and pins · 27 December 2026 Taipei
+
+`codex/live-auto-grinds` starts at the supporters branch, `a0533e4`. Not
+merged, nothing deployed. Details: [World of Tanks mode](14-world-of-tanks.md#t3b-grind-cards-built-24-december-automatic-since-27-december-credit-targets-later).
+
+- **Why** · Of 20 battles in tech-tree tanks since 24 December, 10 moved no bar, because Jack hadn't added those tanks.
+- **Every tank** · The app keeps the XP on each tank he plays, from the game's log and replays. Nothing to type. Battles
+  played while the app is closed are added when it opens.
+- **On stream** · Up to four: pinned tanks, then the ones he played last. The next tank and the module XP are worked out.
+- **Not known yet** · No bar, only "XP earned lately", until the game logs the XP on that tank.
+- **Dashboard** · Live tab, Grinds: Pin, Unpin, Hide, every other tank with its XP, and where each number comes from.
+- **Files** · `data/live/grinds.json` has a new format. The old one is kept as `grinds-v1.json`; an older branch can't read
+  the new one, so copy it back over `grinds.json` before going back.
+
+**Tests** · 641 Python tests and Ruff passed. Run read-only on Jack's own game folder, with and without his old targets:
+96 replays and 48 log lines gave 32 tanks, KV-1 at 6,916 XP with the KV-1S researched. Reading it all twice changed
+nothing. A throwaway app in the browser: every button, and the card at its OBS size.
+**Not tested: the running Windows app during a real battle, Wargaming's battle counts with the new records, or OBS.**
+
+**Next** · Jack plays a few battles with this branch, one in a tank he hasn't pinned, and compares the XP with the garage.
+Then decide on the read-only game mod.
+
 ## Live supporters handover · thank-yous, Ko-fi and donate reminders · 27 December 2026 Taipei
 
 `codex/live-supporters` starts at the donate link, `3754de8`. Not merged, nothing deployed. Details:

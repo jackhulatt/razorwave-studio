@@ -144,6 +144,8 @@ def _grind(f: dict) -> str:
             parts.append(f"{name}: researched")
         elif r["ready"]:
             parts.append(f"{name}: enough XP to research it")
+        elif not r.get("known", True):               # what was on it before isn't known yet
+            parts.append(f"{name}: {r['xp']:,} XP earned lately")
         elif r["need"] is None:
             parts.append(f"{name}: {r['xp']:,} XP so far")
         else:

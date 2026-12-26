@@ -323,9 +323,10 @@ const Elements = (() => {
 
   function grindRow(r) {
     if (r.researched) r = { ...r, xp: r.need, ready: true };
+    else if (r.known === false) r = { ...r, need: null };   // what was on it before isn't known yet: no bar
     const left = r.need ? Math.max(0, r.need - r.xp) : null;
     const side = r.in_battle ? '<span class="live">In battle</span>' : r.need && !r.ready ? `<span>${share(r.xp, r.need)}%</span>` : "";
-    const under = !r.need ? `<span>${num(r.xp)} XP so far</span>`
+    const under = !r.need ? (r.known === false ? `${r.next ? `<span>to ${esc(r.next)}</span>` : ""}<span>${num(r.xp)} XP earned lately</span>` : `<span>${num(r.xp)} XP so far</span>`)
       : `<span>to ${esc(r.next)}</span>${r.ready ? `<span class="done">${r.researched ? "Researched" : "Ready to research"}</span>` : `<span>${num(left)} XP to go</span>`}`;
     return `<div class="g"><div class="l1"><b>${esc(r.name)}</b>${side}</div>
       ${r.need ? `<div class="track"><i style="width:${Math.min(100, 100 * r.xp / r.need).toFixed(1)}%"></i></div>` : ""}

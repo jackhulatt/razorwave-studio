@@ -177,41 +177,61 @@ Tank data, garage sign-in for ASIA, tank card and presets (light, medium, heavy,
 - **Accept when:** the spin only offers tanks in Jack's garage and the locked tank carries into the battle.
 - Check picture quality on the large card, and label tier XI properly (the ship code shows 11 as a star).
 
-### T3b: grind cards (built 24 December; credit targets later)
+### T3b: grind cards (built 24 December, automatic since 27 December; credit targets later)
 For nights without a spin, two cards take turns in the corner the tank card uses, in the same style and source.
 Jack grinds several tanks at once and leaves battles early, so results land out of order. Code: `live/tanks/grinds.py`,
-`grindCard` in `live/web/elements.js`. Targets are kept in `data/live/grinds.json`.
+`grindCard` in `live/web/elements.js`. Everything is kept in `data/live/grinds.json`.
 
-**Current grinds** - up to four targets, set by Jack on the dashboard and kept between streams.
+**An XP record for every tank** (27 December; Jack: "make it follow that I play", "and pin the important ones")
+- Every tank he plays gets a record, premium ones too, from the game's log and replays. Nothing to set up or type.
+- **It doesn't need the app to be open.** The game writes both files either way, and the app reads what it missed when it
+  starts, however long it was closed. The first run goes back seven days. Battles are lost only if their replay is
+  deleted before the app sees it, and the game's next exact figure puts that right.
+- The XP on a tank is *known* once the game logs it, once the log shows the tank being researched (then it's zero), when
+  it's the first battle in a tank he was working towards, or when Jack types it. Until then there's no bar, only what
+  he has earned lately: never a guess.
+- The order the files are read in makes no difference, and reading them again changes nothing.
+
+**Current grinds** - up to four: the ones he pinned, then the tanks he played last.
 - The tank he plays, the tank he's heading for, a progress bar and XP to go. "In battle" while a result is still to
   come, for at most 30 minutes. "Ready to research" once there's enough. No battles-to-go: too cramped with four rows.
-- The app never adds a target by itself.
+- Only tanks with something left to research. One makes room when it hasn't been played for a week while others were,
+  or when its next tank is researched and he has played another. Pinned ones stay. Hidden ones stay away, still counted.
 
-**Moving up** - the first battle in the tank he was heading for finishes that target, and the new tank takes its row.
-- One tank after it: chosen by itself. Several: the dashboard asks, and the row shows XP so far without a bar until then.
-  None: the row goes.
-- XP starts from zero. If an older replay shows he has played the tank before, the dashboard asks him to check it.
-- Undo on the dashboard puts the old target back, and it then stays put.
-- Only battles that start after the target was set count for this.
+**What's next** - the only tank after it that he doesn't have yet, or the one the log saw him research. With several left,
+the dashboard asks, and the row shows XP so far without a bar. "Has" means the log saw it researched, he has a battle
+in it, or Wargaming counts battles in it.
+
+**XP needed** - the next tank, plus the modules before it (from Wargaming's `modules_tree`), minus the ones the log saw him
+research. It can't know about modules researched before that: "I have those already" leaves them out.
+
+**Moving up** - the first battle in the next tank finishes the one before it, and a pin moves along. Undo puts the old one
+back, and it then stays put. Going back to a finished tank looks for what's left after it.
 
 **Last battle** - the last result to *arrive*, not the last battle started.
 - Large tank picture, name, map, win/loss/draw, damage, kills, the larger of assistance and blocked, spotted, XP, and
   how far it moved the target.
-- No target (premium, fully researched or just not set): no bar, a bigger picture, and the XP under the name.
+- No bar for a premium tank, nothing left to research, or XP that isn't known yet: a bigger picture, and the XP under
+  the name.
 
 **Timing**
 - A new result shows Last battle at once, for 20 seconds. Results close together queue, oldest first. Results that
   arrive during a battle wait until it's over, because the corner is off screen.
 - Then 20 seconds of Current grinds and 10 seconds of Last battle, in turn.
-- No result yet tonight: only grinds. No targets: only Last battle. Neither: the garage card, as before.
+- No result yet tonight: only grinds. No grinds: only Last battle. Neither: the garage card, as before.
 - A spin rule ("Spin every battle", "Spin once") replaces both. With "My pick", so does any spin, until its battle is over.
 - The Tonight panel doesn't change.
 
-**Dashboard** - a Grinds box: pick the tank, pick the next one (only those it leads to), check the XP needed, type
-the XP on the tank now. A link adds the XP of the modules that must be researched first (from Wargaming's
-`modules_tree`); it can't know which ones Jack already has. Targets that move up include them. Every number can be
-corrected at any time. Each result counts once, even if
-its replay is read again. Battles missing from the replays are reported once two of Wargaming's answers agree.
+**Dashboard** - a Grinds box: what's on stream, each with where its XP comes from (the game's own figure and when, or how
+many battles), and Pin, Unpin and Hide. Under it, every other tank with its XP, and a form to pin a tank he hasn't
+played yet. Every number can be corrected at any time, and "Work it out for me" takes that back. Battles without a
+result in the replays are reported once two of Wargaming's answers agree.
+
+**From the older file** - targets from before 27 December come along, unpinned. The old file is kept as `grinds-v1.json`.
+
+**A game mod could close the last gaps** (not built; Jack hasn't decided). The game's own scripts have every tank's XP and
+everything researched (`StatsRequester`: `vehiclesXPs`, `unlocks`), so a small read-only mod could write both to a file
+in the garage. It would need care after game patches, and a check against Wargaming's list of prohibited mods.
 
 **The game's own figure** - `game.log` has Jack's account updates (`onClientUpdate: diff`), and some hold the exact XP on
 a tank (`vehTypeXP`), what was researched (`unlocks`) and results-screen bonuses (`applyAdditionalXPCount`,

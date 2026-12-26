@@ -23,6 +23,7 @@ import json
 import os
 import queue
 import random
+import shutil
 import signal
 import sys
 import threading
@@ -575,9 +576,12 @@ class LiveApp:
         self.tank_stats = TankStats()
         # what Jack is grinding towards (started by the Windows run function)
         self.grinds_path = data_dir / "grinds.json"
-        self.grinds = Grinds(self.vehicles, self._read_saved(self.grinds_path, "the grind targets"))
+        saved = self._read_saved(self.grinds_path, "the grinds")
+        if isinstance(saved, dict) and saved.get("version") == 1:       # an older app can't read the new file
+            shutil.copy2(self.grinds_path, data_dir / "grinds-v1.json")
+        self.grinds = Grinds(self.vehicles, saved)
         self.grinds_wanted = self.grinds.wanted()
-        self._tank_fact(targets=self.grinds_wanted["tanks"])
+        self._tank_fact(targets=self.grinds_wanted["shown"])
         self.grind_thread = GrindThread(lambda: self.grinds_wanted, self._tanks_folder,
                                         lambda kind, d: self.calls.put((f"grinds_{kind}", d)),
                                         lambda: getattr(self.selectors["wot"].app, "account_id", None))
@@ -847,7 +851,7 @@ class LiveApp:
             try:
                 write_json_atomic(self.grinds_path, self.grinds.to_dict())
             except OSError as exc:
-                self._error(f"couldn't save the grind targets: {exc.strerror or exc}")
+                self._error(f"couldn't save the grinds: {exc.strerror or exc}")
         if self.screens.dirty:
             self.screens.dirty = False
             try:
@@ -878,7 +882,7 @@ class LiveApp:
             except OSError as exc:
                 self._error(f"couldn't save the chat commands: {exc.strerror or exc}")
         self.grinds_wanted = self.grinds.wanted()
-        self._tank_fact(targets=self.grinds_wanted["tanks"])
+        self._tank_fact(targets=self.grinds_wanted["shown"])
         self.filt.hotkeys = self.marker_hotkeys if self.broadcast.active else self.hotkeys
         self.publish()
 
@@ -963,8 +967,12 @@ class LiveApp:
             return {"reply": self.commands.answer(name, self._chat_facts())}
         elif cmd == "grind_set":
             self.grinds.set(p)
-        elif cmd == "grind_remove":
-            self.grinds.remove(int(p.get("tank_id") or 0))
+        elif cmd == "grind_hide":
+            self.grinds.hide(int(p.get("tank_id") or 0))
+        elif cmd == "grind_show":
+            self.grinds.hide(int(p.get("tank_id") or 0), False)
+        elif cmd == "grind_pin":
+            self.grinds.pin(int(p.get("tank_id") or 0), p.get("on") is not False)
         elif cmd == "grind_modules":
             self.grinds.look_up(int(p.get("tank_id") or 0), int(p.get("next_id") or 0))
         elif cmd == "grind_undo":
@@ -1286,12 +1294,11 @@ class LiveApp:
             return None
 
     def _grind_played(self, tank_id: int, at: float) -> None:
-        """Jack is in this tank: a target that led to it is reached."""
-        if not any(t["next_id"] == tank_id for t in self.grinds.targets):
-            return
-        tag, root = self.vehicles.rows[tank_id].get("tag"), self._tanks_root()
-        before = any(h["vehicle"] == tag and h["at"] < at - 60 for h in self.tank_stats.scan(root)) \
-            if root else False
+        """Jack is in this tank. For one without a record, older replays may show he has played it before."""
+        before, root = False, self._tanks_root()
+        if self.grinds.get(tank_id) is None and root:
+            tag = self.vehicles.rows[tank_id].get("tag")
+            before = any(h["vehicle"] == tag and h["at"] < at - 60 for h in self.tank_stats.scan(root))
         self.grinds.played(tank_id, at, before)
 
     def _grinds_found(self, kind: str, p: dict) -> None:
@@ -1300,6 +1307,7 @@ class LiveApp:
                 if b["tank_id"] in self.vehicles.tanks:
                     self._grind_played(b["tank_id"], b["at"])
                     self.grinds.count(b["tank_id"], b["at"], b["saved_at"], b["xp"])
+            self.grinds.scanned(p["battles"])
         elif kind == "counts":
             self.grinds.battle_counts(p["counts"])
         elif kind == "modules":
@@ -1354,6 +1362,7 @@ class LiveApp:
         shown = sorted((b for b in s.battles if now - b.get("card_at", float("-inf")) < CARD_HOURS * 3600),
                        key=lambda b: b["card_at"])[-CARDS_KEPT:]
         return {"rows": self.grinds.rows(waiting) if self.vehicles.rows else [],
+                "others": self.grinds.others() if self.vehicles.rows else [],
                 "ready": bool(self.vehicles.rows), "undo": self.grinds.undo_text(),
                 "modules": self.grinds.modules, "seconds": CARD_SECONDS,
                 "last": [{"at": b["card_at"], "ship": b.get("ship") or {}, "map": b.get("map"),

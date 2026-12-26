@@ -67,6 +67,7 @@ def test_grind():
     assert say() == "No grind being tracked right now."
     assert say(grind()) == "Škoda T 25 to Škoda T 50: 30,536 of 100,000 XP, 69,464 to go"
     assert say(grind(next=None, need=None)) == "Škoda T 25: 30,536 XP so far"
+    assert say(grind(known=False)) == "Škoda T 25 to Škoda T 50: 30,536 XP earned lately"
     assert say(grind(ready=True)).endswith("enough XP to research it")
     assert say(grind(researched=True)).endswith("researched")
     other = grind(tank_id=2, name="Chi-Nu")
