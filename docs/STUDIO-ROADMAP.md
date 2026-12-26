@@ -123,7 +123,7 @@ offline. See [setup and acceptance](LIVE-ANALYTICS.md).
 - [x] Chat commands in Live. Jack confirmed `!ship` and `!discord` work in his real chats on 26 December.
 - [ ] Use the chat commands on a real broadcast.
 - [ ] Donate link in YouTube and Twitch chat every hour while people are chatting, in changing words: built and tested locally, not yet seen in real chat.
-- [ ] Thanks in chat and on stream for Ko-fi tips and Twitch subs: built and tested locally, waiting for Jack to connect Ko-fi to Streamer.bot and a test tip.
+- [ ] Thanks in chat and on stream for Ko-fi tips and Twitch subs: Jack's Ko-fi test tip worked on 27 December. Still to see: a real tip and a real Twitch sub.
 - [ ] Win or loss and damage predictions in Live: built and tested locally, waiting for Jack's Streamer.bot actions and a real battle.
 
 ## M2 · Live markers and creator journal

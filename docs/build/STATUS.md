@@ -14,11 +14,12 @@
 - **Privacy** · Names only, for 30 days, on this PC. Private Ko-fi tips are never named. `PRIVACY.md` says so.
 
 **Tests** · 633 Python tests (10 new) and Ruff passed. A throwaway app in the browser with pretend supporters: both
-stream panels at their OBS sizes with long names, and the new dashboard controls. **Not tested: a real Ko-fi event, a real
-Twitch sub, or any of it in Jack's OBS and chats.** The Ko-fi field names were read from Streamer.bot itself, not its docs.
+stream panels at their OBS sizes with long names, and the new dashboard controls.
+Jack connected Ko-fi to Streamer.bot and sent Ko-fi's test tip on 27 December: "test tip worked from ko-fi, and the new
+bar looks good". He didn't list each check. **Not tested: a real payment, a private tip, a real Twitch sub, or the donate
+reminders in real chat.**
 
-**Next** · Jack connects Ko-fi: a Ko-Fi webhook on streamer.bot (User Settings, Webhooks), its address into Ko-fi's
-Settings, API, and Ko-fi's verification token back into the webhook. Then a test from that Ko-fi page.
+**Next** · Use it on a real broadcast. Merge after the predictions branch, which this builds on.
 
 ## Live predictions handover · win or loss, and damage · 26 December 2026 Taipei
 

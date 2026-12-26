@@ -34,7 +34,7 @@
 - **Names** on Ko-fi are free text, so links and anything starting with `!` or `/` become "Someone". There is no swear
   filter: Jack removes a name on the Commands tab. He can add earlier supporters there too, which posts nothing.
 - Streamer.bot's docs don't show the Ko-fi event's fields. The names come from Streamer.bot 1.0.7 itself, and both
-  its spelling and Ko-fi's are read. Not yet confirmed with a real event.
+  its spelling and Ko-fi's are read. Ko-fi's own test tip worked on 27 December.
 
 ### Predictions: win or loss, and damage (built 26 December 2026)
 `live/predictions.py`, saved in `data/live/predictions.json`, run from the dashboard's Predictions tab.
