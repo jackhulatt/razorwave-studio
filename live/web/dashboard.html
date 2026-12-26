@@ -30,6 +30,7 @@
   <a href="#ships" data-tab="ships" data-word="vehicles">Ships</a>
   <a href="#effects" data-tab="effects">Chaos effects</a>
   <a href="#screens" data-tab="screens">Screens</a>
+  <a href="#commands" data-tab="commands">Commands</a>
   <a href="#broadcast" data-tab="broadcast">Broadcast<span class="dot" id="trackingDot" hidden></span></a>
   <span class="gap"></span>
   <a href="#game" data-tab="game">New game</a>
@@ -295,6 +296,39 @@
         <div><button class="primary" id="scAdd">Add missing sources to OBS</button></div>
         <p class="muted">Broadcast tracking counts time on the Be right back scene as a break.
           The button also adds anything missing from your battle scenes.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== COMMANDS ============================== -->
+<section id="t-commands">
+  <div class="cols2">
+    <form class="panel stack" id="cmForm">
+      <h2>Links and FAQs</h2>
+      <p class="soft">What the bot says when someone types the command. One without a reply stays off.</p>
+      <div id="cmRows"></div>
+      <div class="row"><button type="button" id="cmAdd">Add a command</button><span class="grow"></span>
+        <span class="soft" id="cmUnsaved" role="status"></span><button class="primary">Save</button></div>
+    </form>
+    <div>
+      <div class="panel stack">
+        <h2>Chat commands</h2>
+        <label><input type="checkbox" id="cmOn"> Answer commands in chat</label>
+        <p class="soft" id="cmChat" role="status"></p>
+        <form class="row" id="cmWait"><label>Wait <input id="cmCooldown" type="number" min="5" max="600" required style="width:76px">
+          seconds before answering the same command again</label><button>Set</button></form>
+      </div>
+      <div class="panel stack">
+        <h2>From the game</h2>
+        <div id="cmGame"></div>
+      </div>
+      <div class="panel stack">
+        <h2>Try one</h2>
+        <form class="row" id="cmTest"><input id="cmTry" class="grow" placeholder="!ship" aria-label="Command to try" maxlength="60" required>
+          <button>Show the reply</button></form>
+        <p id="cmReply" role="status"></p>
+        <p class="muted">Only shown here, never posted. Uses the saved replies.</p>
       </div>
     </div>
   </div>
@@ -1148,6 +1182,61 @@ function drawScreens() {
   drawClock();
 }
 
+// ---- chat commands (live/commands.py) -------------------------------------------------------------
+let cmDrawn = "", cmGameDrawn = "", cmEdited = false;
+const cmRow = r => `<div class="cmd"><label class="nm">!<input data-k="name" value="${esc(r.name)}" maxlength="20" placeholder="name" aria-label="Command"></label>
+  <input data-k="text" value="${esc(r.text)}" maxlength="200" placeholder="No reply yet" aria-label="Reply to !${esc(r.name)}">
+  <select data-k="title" aria-label="Game"><option value="">Both games</option>${(live.titles || []).map(t =>
+    `<option value="${esc(t.id)}" ${t.id === r.title ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>
+  <label><input type="checkbox" data-k="on" ${r.on ? "checked" : ""}> On</label>
+  <button type="button" class="small danger" data-gone title="Remove" aria-label="Remove !${esc(r.name)}">✕</button></div>`;
+const cmTouched = on => { cmEdited = on; $("cmUnsaved").textContent = on ? "Not saved yet" : ""; };
+$("cmRows").oninput = () => cmTouched(true);
+$("cmRows").onclick = ev => {
+  if (!("gone" in ev.target.dataset)) return;
+  ev.target.closest(".cmd").remove(); cmTouched(true);
+};
+$("cmAdd").onclick = () => {
+  $("cmRows").insertAdjacentHTML("beforeend", cmRow({ name: "", text: "", title: "", on: true }));
+  $("cmRows").lastElementChild.querySelector("input").focus(); cmTouched(true);
+};
+$("cmForm").onsubmit = async ev => {
+  ev.preventDefault();
+  const replies = [...$("cmRows").children].map(row => Object.fromEntries([...row.querySelectorAll("[data-k]")].map(i =>
+    [i.dataset.k, i.type === "checkbox" ? i.checked : i.value]))).filter(r => r.name.trim() || r.text.trim());
+  await liveCmd("commands", { replies }, "Commands saved");
+  cmTouched(false); cmDrawn = ""; drawCommands();
+};
+$("cmOn").onchange = ev => liveCmd("commands", { on: ev.target.checked }, ev.target.checked ? "Commands on" : "Commands off");
+$("cmWait").onsubmit = ev => { ev.preventDefault(); liveCmd("commands", { cooldown: Number($("cmCooldown").value) }, "Saved"); };
+$("cmGame").onchange = ev => liveCmd("commands", { game: { [ev.target.dataset.g]: ev.target.checked } }, "Saved");
+$("cmTest").onsubmit = async ev => {
+  ev.preventDefault();
+  const text = $("cmTry").value.trim();
+  const r = await liveCmd("command_test", { text: text.startsWith("!") ? text : "!" + text });
+  $("cmReply").textContent = r.reply ?? "No answer: that command is off, has no reply, or doesn't exist.";
+};
+function drawCmChat() {
+  const status = (chaos && chaos.chat_status) || "off";
+  $("cmChat").textContent = chaos && chaos.dry_run ? "Dry run: nothing is posted."
+    : status === "connected" ? "Streamer.bot is connected."
+    : `Streamer.bot: ${status}. Nothing is posted until it's connected.`;
+}
+function drawCommands() {
+  const c = live.commands;
+  if (!c) return;
+  $("cmOn").checked = c.on;
+  if (document.activeElement !== $("cmCooldown")) $("cmCooldown").value = c.cooldown;
+  const game = JSON.stringify(c.game);
+  if (game !== cmGameDrawn) {
+    cmGameDrawn = game;
+    $("cmGame").innerHTML = Object.entries(c.about).map(([k, a]) => `<label class="cmGame"><input type="checkbox" data-g="${k}" ${c.game[k] ? "checked" : ""}>
+      <b>${a.names.map(n => "!" + n).join(" or ")}</b> <span class="soft">${esc(a.about)}</span></label>`).join("");
+  }
+  const key = JSON.stringify(c.replies);
+  if (key !== cmDrawn && !cmEdited) { cmDrawn = key; $("cmRows").innerHTML = c.replies.map(cmRow).join(""); }   // never over unsaved edits
+}
+
 // ---- settings -----------------------------------------------------------------------------------
 function settingChoice(id, key) {
   $(id).addEventListener("click", ev => {
@@ -1335,12 +1424,12 @@ LiveBus.on((kind, m, data) => {
   if (kind === "conn") $("conn").classList.toggle("ok", !!data);
   if (kind === "ev" && m === "live" && data.type === "live_error") toast(data.error, true);
   if (kind !== "st") return;
-  if (m === "chaos") { chaos = data; drawChaos(); }
+  if (m === "chaos") { chaos = data; drawChaos(); drawCmChat(); }
   if (m === "selector") { selState = data; if (live) { drawShipSetup(false); drawShipRow(); } }
   if (m === "live") {
     live = data;
     drawTop(); drawNotices(); drawNow(); drawResult(); drawBattles(); drawTonight(); drawGrinds(); drawOnStream();
-    drawSetup(false); drawShipSetup(false); drawGameInfo(); drawScreens(); drawSettings(); drawShipsTab();
+    drawSetup(false); drawShipSetup(false); drawGameInfo(); drawScreens(); drawCommands(); drawSettings(); drawShipsTab();
     lastPhase = live.phase;
   }
 });

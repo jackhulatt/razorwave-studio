@@ -1,5 +1,26 @@
 # Status
 
+## Live chat commands handover · 26 December 2026 Taipei
+
+`codex/live-chat-commands` starts at the Live screens commit, `49c125c`. Not merged, nothing deployed. Details:
+[Chat commands](08-audience-and-chat-bingo.md#chat-commands-built-26-december-2026).
+
+- **From the game** · `!ship` (or `!tank`), `!tonight`, `!last`, `!grind`, `!challenge` and `!commands`.
+- **Links and FAQs** · 13 names ready, all blank. One without a reply is off. Jack can add, remove, and give each
+  game its own reply.
+- **Answers** · Only on the platform that asked. The same command waits 20 seconds there, and there are at most five
+  answers per platform in 20 seconds. Nothing is posted in a dry run.
+- **Chat box** · Commands and the bot's own answers no longer show on stream.
+- **Dashboard** · New Commands tab, with a box that shows a reply without posting it.
+
+**Tests** · 571 Python tests (28 new) and Ruff passed. A throwaway headless app in the browser: every game command,
+saving, a name already taken, removing and switching off. Posting to one platform ran against a fake connection.
+**Not tested: real Streamer.bot, Twitch or YouTube chat.**
+
+**Next** · Jack fills in his links, then types `!ship` and `!discord` in both chats. Check that each answer comes back
+only there, that YouTube shows the link, and that neither line appears in the on-stream chat box. Then
+predictions (agreed 26 December, not started), then tip alerts once Jack has picked a provider.
+
 ## Live screens handover · countdown, Starting soon, Be right back, Stream ending · 26 December 2026 Taipei
 
 `codex/live-countdown-screens` starts at T3b, `3b00e8c`. Not merged, nothing deployed. Details:

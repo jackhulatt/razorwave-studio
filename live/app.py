@@ -46,6 +46,7 @@ from chaos.triggers import RandomTimer, Wheel
 
 from . import layout
 from .broadcast import MARKERS, Broadcast, battle_info
+from .commands import Commands, command_name
 from .content import Content, ContentError, chaos_effect_info, load_content
 from .feed import Feed, SharedModule
 from .games import GameWatcher, title_to_pick
@@ -573,6 +574,10 @@ class LiveApp:
         # Starting soon, Be right back and Stream ending, with their countdowns
         self.screens_path = data_dir / "screens.json"
         self.screens = Screens(self._read_saved(self.screens_path, "the screens and countdowns"))
+        # chat commands and their answers; `post_chat` is set by the Windows run function
+        self.commands_path = data_dir / "commands.json"
+        self.commands = Commands(self._read_saved(self.commands_path, "the chat commands"))
+        self.post_chat: Callable[[str, str], object] | None = None      # (text, platform)
         # facts across the whole replays folder for the side panel's cards; rescanned at most every
         # STATS_EVERY seconds (only new files are read)
         self.replay_stats_reader = ReplayStats()
@@ -829,6 +834,12 @@ class LiveApp:
                 write_json_atomic(self.screens_path, self.screens.to_dict())
             except OSError as exc:
                 self._error(f"couldn't save the countdown: {exc.strerror or exc}")
+        if self.commands.dirty:
+            self.commands.dirty = False
+            try:
+                write_json_atomic(self.commands_path, self.commands.to_dict())
+            except OSError as exc:
+                self._error(f"couldn't save the chat commands: {exc.strerror or exc}")
         self.grinds_wanted = self.grinds.wanted()
         self._tank_fact(targets=self.grinds_wanted["tanks"])
         self.filt.hotkeys = self.marker_hotkeys if self.broadcast.active else self.hotkeys
@@ -883,6 +894,15 @@ class LiveApp:
             self._grinds_found(cmd.removeprefix("grinds_"), p)
         elif cmd == "screen":
             self.screens.command(p)
+        elif cmd == "chat_command":                   # from Streamer.bot
+            self._chat_command(p["platform"], p["name"])
+        elif cmd == "commands":
+            self.commands.set(p)
+        elif cmd == "command_test":                   # the dashboard's test box: never posts
+            name = command_name(str(p.get("text") or ""))
+            if name is None:
+                raise ValueError("Type a command, like !ship")
+            return {"reply": self.commands.answer(name, self._chat_facts())}
         elif cmd == "grind_set":
             self.grinds.set(p)
         elif cmd == "grind_remove":
@@ -1544,6 +1564,7 @@ class LiveApp:
             "tanks": {**self.tanks.status, "note": self.tank_note},
             "grinds": self._grind_state(),
             "screens": self.screens.state(),
+            "commands": self.commands.state(),
             "notices": list(self.notices),
             "save_error": self.store.last_error,
             "hotkeys": {k: h.text for k, h in self.hotkeys.items()},
@@ -1559,14 +1580,31 @@ class LiveApp:
         self.feed.set_state("live", self.state())
 
     def chat_in(self, msg) -> None:
-        """A chat message from Streamer.bot (any thread): shown by the chat element, never stored."""
+        """A chat message from Streamer.bot (any thread): shown by the chat element, never stored.
+        Commands and our own answers to them aren't shown."""
         text = (msg.text or "").strip()
-        if not text:
+        if not text or self.commands.is_echo(msg.platform, text):
             return
         self.broadcast.message(msg.platform)
+        if name := command_name(text):
+            self.calls.put(("chat_command", {"platform": msg.platform, "name": name}))
+            return
         self.chat_lines.append({"platform": msg.platform, "name": msg.name, "text": text[:300],
                                 "at": time.time()})
         self.feed.set_state("chat", {"lines": list(self.chat_lines)})
+
+    def _chat_facts(self) -> dict:
+        s, topic = self.session, self.settings["topic"]
+        return {"live": s.snapshot(), "locked": self._locked_ship() if self._ship_rule() != "pick" else None,
+                "grinds": self.grinds.rows() if self.title_id == "wot" and self.vehicles.rows else [],
+                "topic": topic["text"].rstrip(".") if topic["mode"] == "text" else "",
+                "about": self.content.modes[s.mode_id].raw.get("description", "")}
+
+    def _chat_command(self, platform: str, name: str) -> None:
+        if self.post_chat is None or self.engine.dry_run:
+            return
+        if text := self.commands.ask(platform, name, self._chat_facts):
+            self.post_chat(text, platform)
 
     def session_list(self) -> dict:
         """The Sessions tab: both games' current sessions, the past ones and the deleted ones. Runs on
@@ -1829,6 +1867,7 @@ def _run_windows(profile: Profile, port: int, dry_run: bool, allow_non_admin: bo
                              on_post=ctrl.chat_post_result)
     if profile.chat.post_messages:
         ctrl.post = chat.post
+        app.post_chat = lambda text, platform: chat.post(text, (platform,))
     chat.start()
     for worker in app.selectors.values():
         worker.start()

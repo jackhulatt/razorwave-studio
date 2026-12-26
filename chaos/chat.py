@@ -98,8 +98,9 @@ class StreamerBotClient(threading.Thread):
         self.can_post = False            # SendMessage only works on an authenticated connection
         self.status = "connecting"
 
-    def post(self, text: str) -> bool:
-        """Post a message in the broadcaster's chat on every configured platform. Thread-safe."""
+    def post(self, text: str, platforms: tuple[str, ...] | None = None) -> bool:
+        """Post a message in the broadcaster's chat, on every configured platform unless ``platforms``
+        picks from them. Thread-safe."""
         ws = self._ws
         if not (ws and self.can_post):
             self._report(stage="skipped", reason="not connected" if ws is None else "read-only connection")
@@ -107,6 +108,8 @@ class StreamerBotClient(threading.Thread):
         with self._send_lock:
             try:
                 for platform in self.platforms:
+                    if platforms is not None and platform not in platforms:
+                        continue
                     self._msg_id += 1
                     msg_id = f"chaos-msg-{self._msg_id}"
                     ws.send(json.dumps({"request": "SendMessage", "id": msg_id,

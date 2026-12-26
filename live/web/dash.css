@@ -162,6 +162,15 @@ td input[data-ship] { min-width: 130px; }
 #scWords { display: grid; gap: 12px; }
 #scWords input { display: block; width: 100%; margin-top: 4px; }
 
+/* chat commands */
+.cmd { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.cmd:first-child { border-top: 0; }
+.cmd .nm input { width: 112px; margin-left: 3px; }
+.cmd > input { flex: 1 1 200px; min-width: 0; }
+.cmGame { display: block; padding: 5px 0; }
+.cmGame b { color: var(--text); margin: 0 4px; }
+#cmReply { font-weight: 600; min-height: 1.45em; overflow-wrap: anywhere; }
+
 /* sessions */
 #sessions tr { cursor: pointer; }
 #sessions tr:hover td, #sessions tr.sel td { background: var(--bg); }

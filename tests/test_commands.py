@@ -1,0 +1,192 @@
+"""Chat commands: what they answer, how often, and that an answer only goes where it was asked."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from chaos.chat import ChatMessage, StreamerBotClient
+from live.commands import STARTER, TEXT_MAX, Commands, command_name
+from live.titles import TITLES
+from tests.test_live import make_app, profile  # noqa: F401 - fixtures
+
+T25 = {"ship_id": 1, "name": "Škoda T 25", "tier_roman": "VI", "class_short": "MT"}
+
+
+def facts(title="wot", current=None, battles=(), locked=None, grinds=(), topic="", rule="pick",
+          mode="freeplay", mode_name="Free play", about=""):
+    return {"live": {"title": title, "words": TITLES[title].words, "current": current,
+                     "battles": list(battles), "mode": mode, "mode_name": mode_name, "ships": {"rule": rule}},
+            "locked": locked, "grinds": list(grinds), "topic": topic, "about": about}
+
+
+def battle(outcome="win", damage=2410, kills=3, **more):
+    return {"outcome": outcome, "ship": T25, "map": "Outpost",
+            "replay": {"damage": damage, "kills": kills}, **more}
+
+
+def grind(**more):
+    return {"tank_id": 1, "name": "Škoda T 25", "next": "Škoda T 50", "need": 100_000, "xp": 30_536,
+            "ready": False, "researched": False, **more}
+
+
+def test_what_counts_as_a_command():
+    assert command_name(" !Ship please") == "ship"
+    for text in ("nice !ship", "!!!", "!", "! ship", "!1", "hello", "!ship?"):
+        assert command_name(text) is None, text
+
+
+def test_ship():
+    say = lambda **f: Commands().answer("ship", facts(**f))  # noqa: E731
+    assert say() == "No tank picked yet."
+    assert say(title="wows") == "No ship picked yet."
+    assert say(current={"ship": T25}) == "Škoda T 25, tier VI medium tank."
+    assert say(current={"ship": {**T25, "selection": "Tank spin"}}).endswith("Picked by the tank spin.")
+    assert say(current={"ship": {"name": "Typed"}}) == "Typed."
+    assert say(current={"ship": None}, battles=[battle()]) == "No tank picked yet."     # not the last one
+    assert say(locked=T25, battles=[battle()]).startswith("Next up: Škoda T 25")
+    assert say(battles=[battle()]).startswith("Last played: Škoda T 25")
+    assert Commands().answer("tank", facts(current={"ship": T25})) == say(current={"ship": T25})
+
+
+def test_tonight_and_last():
+    c = Commands()
+    assert c.answer("tonight", facts()) == c.answer("last", facts()) == "No battles finished yet."
+    night = [battle(), battle("loss", 3120, 1), battle(None, 0, 0, replay=None)]
+    assert c.answer("tonight", facts(battles=night)) == "2 battles: 1 win, 1 loss. Best damage: 3,120."
+    assert c.answer("tonight", facts(battles=[battle("draw", None)])) == "1 battle: 0 wins, 0 losses, 1 draw."
+    assert c.answer("last", facts(battles=night[:2])) == (
+        "Loss on Outpost in the Škoda T 25: 3,120 damage, 1 kill.")
+    assert c.answer("last", facts(battles=night)) == "Result still to come on Outpost in the Škoda T 25."
+    assert c.answer("last", facts(battles=[{"outcome": "win"}])) == "Win."
+
+
+def test_grind():
+    say = lambda *rows, **f: Commands().answer("grind", facts(grinds=rows, **f))  # noqa: E731
+    assert say() == "No grind being tracked right now."
+    assert say(grind()) == "Škoda T 25 to Škoda T 50: 30,536 of 100,000 XP, 69,464 to go"
+    assert say(grind(next=None, need=None)) == "Škoda T 25: 30,536 XP so far"
+    assert say(grind(ready=True)).endswith("enough XP to research it")
+    assert say(grind(researched=True)).endswith("researched")
+    other = grind(tank_id=2, name="Chi-Nu")
+    assert say(grind(), other, current={"ship": {"ship_id": 2}}).startswith("Chi-Nu")   # the one being played
+    long = say(*[grind(tank_id=i) for i in range(6)])
+    assert len(long) <= TEXT_MAX and long.endswith("to go")                             # whole ones only
+
+
+def test_challenge():
+    say = lambda **f: Commands().answer("challenge", facts(**f))  # noqa: E731
+    assert say() == "No challenge right now."
+    assert say(topic="Ranked grind") == "Playing: Ranked grind."
+    assert say(rule="spin", locked={**T25, "objective": "no zoom"}) == (
+        "Challenge: no zoom. A spin picks the tank for every battle.")
+    assert say(mode="bingo", mode_name="Bingo", about="Complete a line.") == "Bingo: Complete a line."
+
+
+def test_replies_stay_off_until_they_have_words():
+    c = Commands()
+    assert [r["name"] for r in c.replies] == list(STARTER)
+    assert all(c.answer(n, facts()) is None for n in STARTER)
+    assert c.answer("commands", facts()) == "Commands: !tank !tonight !last !grind !challenge"
+    c.set({"replies": [{"name": "!Discord", "text": " Join:  https://example.com "}, {"name": "pc"},
+                       {"name": "mods", "text": "None", "on": False}]})
+    assert c.answer("discord", facts()) == "Join: https://example.com"
+    assert c.answer("mods", facts()) is None and c.answer("nothere", facts()) is None
+    assert c.answer("commands", facts(title="wows")) == "Commands: !ship !tonight !last !challenge !discord"
+    c.set({"game": dict.fromkeys(c.game, False)})
+    assert c.answer("ship", facts()) is None and c.answer("commands", facts()) is None
+
+
+def test_a_reply_for_each_game():
+    c = Commands()
+    c.set({"replies": [{"name": "mods", "text": "A", "title": "wows"},
+                       {"name": "mods", "text": "B", "title": "wot"}]})
+    assert (c.answer("mods", facts("wows")), c.answer("mods", facts("wot"))) == ("A", "B")
+
+
+@pytest.mark.parametrize("bad", [
+    {"on": "yes"}, {"cooldown": 1}, {"cooldown": True}, {"game": {"nope": True}}, {"replies": "x"},
+    {"replies": [{"name": "ship", "text": "x"}]}, {"replies": [{"name": "vote", "text": "x"}]},
+    {"replies": [{"name": "a b", "text": "x"}]}, {"replies": [{"name": "", "text": "x"}]},
+    {"replies": [{"name": "pc", "text": "x" * 201}]}, {"replies": [{"name": "pc", "text": "!ship"}]},
+    {"replies": [{"name": "pc", "text": "/ban x"}]}, {"replies": [{"name": "pc", "title": "chess"}]},
+    {"replies": [{"name": "pc"}, {"name": "pc", "title": "wot"}]}, {"replies": [{"name": "pc"}] * 41},
+])
+def test_bad_settings_change_nothing(bad):
+    c = Commands()
+    before = c.to_dict()
+    with pytest.raises(ValueError):
+        c.set({"on": False, **bad})
+    assert c.to_dict() == before and not c.dirty
+
+
+def test_the_wait_is_per_command_and_platform():
+    now = [0.0]
+    c = Commands(clock=lambda: now[0])
+    ask = lambda p, n: c.ask(p, n, facts)  # noqa: E731
+    assert ask("twitch", "ship") and not ask("twitch", "tank")          # the same command
+    assert ask("youtube", "ship") and ask("twitch", "last")
+    now[0] = 20
+    assert ask("twitch", "ship")
+    c.set({"on": False})
+    now[0] = 100
+    assert ask("twitch", "ship") is None
+
+
+def test_a_flood_is_capped_per_platform():
+    now = [0.0]
+    c = Commands(clock=lambda: now[0])
+    c.set({"replies": [{"name": f"x{i}", "text": "y"} for i in range(8)]})
+    assert sum(c.ask("twitch", f"x{i}", facts) is not None for i in range(8)) == 5
+    assert c.ask("youtube", "x7", facts)
+    now[0] = 20
+    assert c.ask("twitch", "x7", facts)
+
+
+def test_a_command_is_answered_where_it_was_asked(make_app, tmp_path):  # noqa: F811
+    app, sent = make_app(), []
+    app.post_chat = lambda text, platform: sent.append((platform, text))
+    app.chat_in(ChatMessage("youtube", "1", "Ann", "!ship"))
+    app.step()
+    assert sent == []                                                   # a dry run never posts
+    app.engine.dry_run = False
+    app.chat_in(ChatMessage("youtube", "1", "Ann", "!ship"))
+    app.chat_in(ChatMessage("twitch", "2", "Bob", "!nothere"))
+    app.step()
+    assert sent == [("youtube", "No ship picked yet.")]
+    app.chat_in(ChatMessage("youtube", "9", "Bot", sent[0][1]))         # our own answer coming back
+    app.chat_in(ChatMessage("twitch", "2", "Bob", "hello"))
+    assert [x["text"] for x in app.feed.state("chat")["lines"]] == ["hello"]
+
+
+def test_the_dashboard_saves_and_tests(make_app, tmp_path):  # noqa: F811
+    app = make_app()
+    app.post_chat = lambda *a: pytest.fail("the test box posted")
+    app.engine.dry_run = False
+    for _ in range(2):                                                  # no waiting in the test box
+        assert app.handle("command_test", {"text": "!ship"}) == {"reply": "No ship picked yet."}
+    assert app.handle("command_test", {"text": "!discord"}) == {"reply": None}
+    with pytest.raises(ValueError):
+        app.handle("command_test", {"text": "ship"})
+    app.handle("commands", {"replies": [{"name": "discord", "text": "Hi"}], "cooldown": 30})
+    app.step()
+    assert json.loads(app.commands_path.read_text(encoding="utf-8"))["cooldown"] == 30
+    again = make_app()
+    assert again.commands.cooldown == 30 and [r["text"] for r in again.commands.replies] == ["Hi"]
+    for name in ("tonight", "last", "grind", "challenge", "commands"):
+        assert app.handle("command_test", {"text": f"!{name}"})["reply"]
+
+
+def test_a_hand_edited_file_keeps_what_is_sound():
+    c = Commands({"on": False, "cooldown": "soon", "replies": 3})
+    assert c.on is False and c.cooldown == 20 and len(c.replies) == len(STARTER)
+
+
+def test_posting_to_one_platform():
+    sent = []
+    chat = StreamerBotClient("ws://x", print)
+    chat._ws, chat.can_post = type("Ws", (), {"send": lambda self, m: sent.append(json.loads(m))})(), True
+    assert chat.post("hi", ("youtube",)) and chat.post("all")
+    assert [(m["platform"], m["message"]) for m in sent] == [
+        ("youtube", "hi"), ("twitch", "all"), ("youtube", "all")]

@@ -8,6 +8,21 @@
 - **Posting:** announcements via the Streamer.bot bot account (existing), never in preview/dry-run
 - **Later:** Twitch channel points and native polls; YouTube polls only if they can be automated
 
+## Chat commands (built 26 December 2026)
+`live/commands.py`, saved in `data/live/commands.json`, edited on the dashboard's Commands tab.
+
+- **Flow:** Streamer.bot message → `LiveApp.chat_in` → main loop → `Commands.ask` → posted on that platform only.
+- **Game commands** answer from the current session, so `!tonight` counts the same battles as the Tonight panel.
+- **Replies** are Jack's own text, 200 characters at most (YouTube's limit), for both games or just one.
+- **Limits:** one answer per command per platform every 20 seconds (adjustable), five answers per platform in 20 seconds.
+- `!vote` stays with the chaos votes. A reply can't start with `!` or `/`, so it can't set off another command.
+
+### Predictions (agreed with Jack, 26 December 2026; not built)
+- Channel Points on Twitch, our own points on YouTube, never exchanged for each other.
+- No prizes: points buy leaderboard places and shoutouts only, and donations never earn them.
+- Only about the games being played (win, damage, kills, a grind), never slots or roulette.
+- Settled from the replay; no result means everyone is refunded.
+
 ## Chat bingo (viewers play along; hosted on the VPS)
 Build after Bingo works and the VPS deployment (analytics branch `brief-06-analytics-upkeep`, `docs/DEPLOY.md`) is live.
 
