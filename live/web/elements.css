@@ -99,11 +99,13 @@ iframe.crop[hidden] { display: none; }
 .topic.thirds > div > * { flex-shrink: 0; }
 .topic.thirds .big, .topic.thirds .hd, .topic.thirds .hd span { overflow: visible; }
 .topic.thirds .where { --u: var(--topic-unit); }
-.topic.thirds .results { --u: var(--stats-unit); }
+.topic.thirds .results { --u: var(--stats-unit); text-align: center; }     /* centred (Jack, 27 Dec 2026) */
+.topic.thirds .results .boxes { justify-content: center; }
 .topic.thirds .stat { --u: var(--handle-unit); }
 .topic.thirds .where .big { white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
 .topic.thirds .c-best small { display: block; margin: .2em 0 0; }
 .topic .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: calc(var(--u) * 24); align-items: start; }
+.topic .c-res .pair { align-items: center; }                 /* Survived level with the middle of the taller squares */
 .topic .cell { min-width: 0; }
 .topic .cell .flat-kicker { white-space: normal; }          /* a long score takes two lines */
 .topic .cell .note { font: 700 calc(var(--u) * 24)/1.15 var(--sans); color: var(--ink-soft); margin-top: calc(var(--u) * 6); }
@@ -201,6 +203,7 @@ html.look-soft .frame { border: 0; border-radius: var(--radius); box-shadow: ins
   font: 800 calc(var(--u) * 46)/1 var(--sans); }
 .topic .handle svg { width: calc(var(--u) * 56); height: calc(var(--u) * 56); flex: none; }
 .topic .handle span { overflow: hidden; }
+.topic .handle[data-h="kofi"] span { font-size: calc(var(--kofi-text, 1) * 1em); }
 .topic .handle.turn .hd { animation: handle-in 0.6s ease-out; }
 @keyframes handle-in { from { opacity: 0; transform: translateY(calc(var(--u) * 12)); } to { opacity: 1; transform: none; } }
 

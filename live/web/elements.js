@@ -203,7 +203,7 @@ const Elements = (() => {
   function handleBlocks(live) {
     const t = (live.settings || {}).topic || {};
     return Object.entries(LOGOS).filter(([k]) => (t[k] || "").trim()).map(([k, [name, colour, d]]) =>
-      `<div class="stat handle"><div class="hd"><svg viewBox="0 0 24 24" role="img" aria-label="${name}"><path fill="${colour}" d="${d}"/></svg>` +
+      `<div class="stat handle" data-h="${k}"><div class="hd"><svg viewBox="0 0 24 24" role="img" aria-label="${name}"><path fill="${colour}" d="${d}"/></svg>` +
       `<span>${esc(t[k].trim())}</span></div></div>`);
   }
 
@@ -533,14 +533,14 @@ const Elements = (() => {
           el._lay = lay;
           el.innerHTML = barHtml([left, mid(centre), right(turn)]);
           const bar = el.firstElementChild;
-          const fit = (index, property, variants) => {
-            let max = Math.floor(th);
+          const fit = (index, property, variants, most = Math.floor(th), value = n => n / 180 + "px") => {
+            let max = most;
             for (const html of variants) {
               bar.children[index].outerHTML = html;
               const box = bar.children[index];
               const over = node => node.scrollWidth > node.clientWidth + 1;
               const fits = n => {
-                bar.style.setProperty(property, n / 180 + "px");
+                bar.style.setProperty(property, value(n));
                 return box.scrollHeight <= box.clientHeight && !over(box)
                   && ![...box.querySelectorAll("div, span")].some(over);
               };
@@ -553,11 +553,14 @@ const Elements = (() => {
               }
               max = lo;
             }
-            bar.style.setProperty(property, max / 180 + "px");
+            bar.style.setProperty(property, value(max));
           };
           fit(0, "--topic-unit", [left]);
           fit(1, "--stats-unit", cpages.map(pg => mid(pg)));
-          fit(2, "--handle-unit", handles.length ? handles : [right(0)]);
+          // the Ko-fi address is longer: only its text shrinks, never the logos or the other handles (Jack, 27 Dec 2026)
+          const long = handles.filter(h => h.includes('data-h="kofi"')), rest = handles.filter(h => !long.includes(h));
+          fit(2, "--handle-unit", rest.length ? rest : [right(0)]);
+          if (rest.length && long.length) fit(2, "--kofi-text", long, 100, n => n / 100);
           bar.innerHTML = left + mid(centre) + right(turn);
           if (window.LiveBus?.preview) {
             const px = parseFloat(getComputedStyle(bar.querySelector(".where .big")).fontSize);

@@ -8,7 +8,8 @@
 - **Commands** · `!tip` and `!kofi` give the `!donate` reply.
 - **Thank-yous** · Ko-fi tips in both chats, Twitch subs and gifts on Twitch. One switch on the Commands tab.
 - **Side panel** · A "Thank you" page between battles: the last 30 days, newest first, no amounts.
-- **Bottom bar** · Ko-fi takes turns with the YouTube and Twitch handles. All three are about 14% smaller so the address fits.
+- **Bottom bar** · Ko-fi takes turns with the YouTube and Twitch handles, which keep their size. Only the Ko-fi address is
+  smaller, so it fits; its logo matches the others. The middle box is centred in both games, each heading over its number.
 - **Reminders** · Twitch as well as YouTube, each on its own clock, in changing words. A tip starts the wait again.
 - **Privacy** · Names only, for 30 days, on this PC. Private Ko-fi tips are never named. `PRIVACY.md` says so.
 
