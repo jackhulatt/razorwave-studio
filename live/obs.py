@@ -23,16 +23,20 @@ import queue
 import threading
 import time
 from collections.abc import Callable
+from urllib.parse import unquote
 
 from chaos.chat import auth_string
 
 DEFAULT_PORT = 4455
 TIMEOUT = 5.0
+OLD_SCREEN = "old-screen:"            # stands in for the address of one of OLD_FILES
 STAGE_WIDTH = 2560                   # the overlay canvas the source boxes are drawn on
 # browser sources we add: see-through, sound through OBS (chaos sounds), reloaded when shown
 BROWSER_CSS = "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }"
 # pages the sources replace (the ship spin plays in the ship card now)
 OLD_PAGES = ("/overlay", "/intermission", "/el/spin")
+# the same for the Screens tab: the files Jack had in OBS before (26 Dec)
+OLD_FILES = ("starting-soon-timer.html", "starting soon.html", "be right back.html", "stream ending.html")
 
 
 class ObsError(RuntimeError):
@@ -125,6 +129,15 @@ def scene_names(response: dict) -> list[str]:
     return [str(s.get("sceneName")) for s in ordered if s.get("sceneName")]
 
 
+def old_file(settings: dict) -> bool:
+    """Is this browser source one of the old screen files, added as a local file or by address?"""
+    path = str(settings.get("local_file") or "") if settings.get("is_local_file") else ""
+    url = str(settings.get("url") or "")
+    if not path and url.lower().startswith("file:"):
+        path = unquote(url.split("?", 1)[0])
+    return path.replace("\\", "/").rsplit("/", 1)[-1].lower() in OLD_FILES
+
+
 def ours(url: str, app_port: int) -> bool:
     """Is this browser source one of the app's pages (on this machine, on the app's port)?"""
     rest = url.split("://", 1)[-1].split("/", 1)[0].lower()
@@ -192,13 +205,15 @@ class ObsSwitcher(threading.Thread):
             url = ""
             if item.get("inputKind") == "browser_source":
                 got = self._do("GetInputSettings", {"inputName": item["sourceName"]})
-                url = str((got.get("inputSettings") or {}).get("url") or "")
+                settings = got.get("inputSettings") or {}
+                url = OLD_SCREEN if old_file(settings) else str(settings.get("url") or "")
             out.append((item, url))
         return out
 
     def _add(self, scene: str, which: str, base: str, title: str = "wows", *,
              chat_only: bool = False) -> dict:
         from live.layout import obs_plan, page_path
+        from live.screens import SCREENS
 
         video = self._do("GetVideoSettings")
         k = float(video.get("baseWidth") or STAGE_WIDTH) / STAGE_WIDTH
@@ -228,7 +243,7 @@ class ObsSwitcher(threading.Thread):
             self._do("SetSceneItemTransform", {"sceneName": scene, "sceneItemId": sid, "sceneItemTransform": {
                 "positionX": round(box["x"] * k, 1), "positionY": round(box["y"] * k, 1),
                 "scaleX": k, "scaleY": k, "alignment": 5, "rotation": 0, "boundsType": "OBS_BOUNDS_NONE"}})
-            if src["name"] == "background":          # under everything, the game included
+            if src["name"] == "background" or which in SCREENS:      # under everything else in the scene
                 self._do("SetSceneItemIndex", {"sceneName": scene, "sceneItemId": sid, "sceneItemIndex": 0})
             if src["name"] == "battle-chat":
                 # Keep chat underneath existing chaos and cover sources.
@@ -241,7 +256,8 @@ class ObsSwitcher(threading.Thread):
         if chat_only:
             return {"added": added, "hidden": []}
         for item, url in items:
-            if url and page_path(url) in OLD_PAGES and item.get("sceneItemEnabled", True):
+            old = url == OLD_SCREEN if which in SCREENS else page_path(url) in OLD_PAGES
+            if url and old and item.get("sceneItemEnabled", True):
                 self._do("SetSceneItemEnabled", {"sceneName": scene, "sceneItemId": item["sceneItemId"],
                                                  "sceneItemEnabled": False})
                 hidden.append(str(item["sourceName"]))

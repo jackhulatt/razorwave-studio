@@ -59,6 +59,7 @@ from .replays.stats import ReplayStats
 from .replays.stats import summarise as summarise_replays
 from .replays.watcher import WatcherThread, find_replays_folder
 from .scenes import SceneFollower, SceneWatcher
+from .screens import SCREEN_KEYS, SCREENS, Screens
 from .session import BETWEEN, SHIP_RULES, Session, SessionError
 from .store import StateStore, write_json_atomic
 from .tanks.grinds import Grinds, GrindThread
@@ -113,7 +114,7 @@ DEFAULT_SETTINGS = {
     # Each overlay element is its own OBS browser source (live/layout.py), placed in OBS by Jack.
     # Each title has its own two scenes (live/titles.py); being on one also picks the title.
     "obs": {"enabled": False, "host": "localhost", "port": 4455, **dict.fromkeys(SCENE_KEYS, ""),
-            "follow": False, "sample": False, "break_scene": "", "stream_preset": ""},
+            "follow": False, "sample": False, **dict.fromkeys(SCREEN_KEYS, ""), "stream_preset": ""},
     # battles start and end by themselves from the WoWS replays folder (M1b; Q19, Q20). folder "" finds
     # it in the usual install places; types are header matchGroups (live/replays/header.py)
     "replays": {"enabled": True, "folder": "", "defs": "", "types": list(DEFAULT_TYPES)},
@@ -308,7 +309,7 @@ def _clean_obs(raw, base: dict) -> dict:
         if not 1 <= port <= 65535:
             raise ValueError("OBS port must be between 1 and 65535")
         out["port"] = port
-    for key in (*SCENE_KEYS, "break_scene", "stream_preset"):
+    for key in (*SCENE_KEYS, *SCREEN_KEYS, "stream_preset"):
         if key in raw:
             out[key] = str(raw[key] or "").strip()[:100]
     return out
@@ -563,12 +564,15 @@ class LiveApp:
         self.tank_stats = TankStats()
         # what Jack is grinding towards (started by the Windows run function)
         self.grinds_path = data_dir / "grinds.json"
-        self.grinds = Grinds(self.vehicles, self._read_grinds())
+        self.grinds = Grinds(self.vehicles, self._read_saved(self.grinds_path, "the grind targets"))
         self.grinds_wanted = self.grinds.wanted()
         self._tank_fact(targets=self.grinds_wanted["tanks"])
         self.grind_thread = GrindThread(lambda: self.grinds_wanted, self._tanks_folder,
                                         lambda kind, d: self.calls.put((f"grinds_{kind}", d)),
                                         lambda: getattr(self.selectors["wot"].app, "account_id", None))
+        # Starting soon, Be right back and Stream ending, with their countdowns
+        self.screens_path = data_dir / "screens.json"
+        self.screens = Screens(self._read_saved(self.screens_path, "the screens and countdowns"))
         # facts across the whole replays folder for the side panel's cards; rescanned at most every
         # STATS_EVERY seconds (only new files are read)
         self.replay_stats_reader = ReplayStats()
@@ -676,15 +680,23 @@ class LiveApp:
         if title and title != self.title_id:
             self._obs_scene("battle" if self.session.phase == "battle" else "between")
 
-    def _scene_address(self) -> tuple[str, int] | None:
-        """Where to read the live scene, or None when it can't tell the titles apart."""
+    def _scenes_tell_titles(self) -> bool:
+        return {title for title, _role in scene_roles(self.settings["obs"]).values() if title} == set(TITLES)
+
+    def _screen_scenes(self) -> set[str]:
+        """The OBS scenes with only a full-screen page: Starting soon, Be right back, Stream ending."""
         cfg = self.settings["obs"]
-        titles = {title for title, _role in scene_roles(cfg).values() if title}
-        return (cfg["host"], cfg["port"]) if cfg["enabled"] and titles == set(TITLES) else None
+        return {cfg[key] for key in SCREEN_KEYS if cfg[key]} - set(scene_roles(cfg))
+
+    def _scene_address(self) -> tuple[str, int] | None:
+        """Where to read the live scene, or None when nothing depends on it."""
+        cfg = self.settings["obs"]
+        wanted = self._scenes_tell_titles() or self._screen_scenes()
+        return (cfg["host"], cfg["port"]) if cfg["enabled"] and wanted else None
 
     def _live_scene(self, scene: str) -> None:
         settled = self.follower.see(scene)
-        if settled is None or self._scene_address() is None:
+        if settled is None or self._scene_address() is None or not self._scenes_tell_titles():
             return
         title, _role = scene_roles(self.settings["obs"]).get(settled, (None, ""))
         first, self._first_scene = self._first_scene, False
@@ -811,6 +823,12 @@ class LiveApp:
                 write_json_atomic(self.grinds_path, self.grinds.to_dict())
             except OSError as exc:
                 self._error(f"couldn't save the grind targets: {exc.strerror or exc}")
+        if self.screens.dirty:
+            self.screens.dirty = False
+            try:
+                write_json_atomic(self.screens_path, self.screens.to_dict())
+            except OSError as exc:
+                self._error(f"couldn't save the countdown: {exc.strerror or exc}")
         self.grinds_wanted = self.grinds.wanted()
         self._tank_fact(targets=self.grinds_wanted["tanks"])
         self.filt.hotkeys = self.marker_hotkeys if self.broadcast.active else self.hotkeys
@@ -863,6 +881,8 @@ class LiveApp:
             self._tank_event(cmd.removeprefix("tank_"), p)
         elif cmd.startswith("grinds_"):               # from the grind thread
             self._grinds_found(cmd.removeprefix("grinds_"), p)
+        elif cmd == "screen":
+            self.screens.command(p)
         elif cmd == "grind_set":
             self.grinds.set(p)
         elif cmd == "grind_remove":
@@ -916,8 +936,15 @@ class LiveApp:
             self.obs.configure(self.settings["obs"]["host"], self.settings["obs"]["port"])
         elif cmd == "obs_scene":                    # dashboard "Switch now" buttons
             which = str(p.get("which", ""))
-            if which not in SCENE_KEYS:
-                raise ValueError(f"which: any of {', '.join(SCENE_KEYS)}")
+            if which == "game":                     # back from a full-screen scene
+                role = "battle" if s.phase == "battle" else "between"
+                scene = scene_for(self.settings["obs"], self.title, role)
+                if not scene:
+                    raise ValueError(f"Pick the {self.title.name} scenes in Settings first")
+                self.obs.switch(scene)
+                return {"scene": scene}
+            if which not in SCENE_KEYS + SCREEN_KEYS:
+                raise ValueError(f"which: any of {', '.join(SCENE_KEYS + SCREEN_KEYS)}")
             if not self.settings["obs"][which]:
                 raise ValueError("Pick that OBS scene first")
             self.obs.switch(self.settings["obs"][which])   # like clicking it in OBS: it picks the title too
@@ -1166,18 +1193,18 @@ class LiveApp:
             s.tank_results(b, h["results"])
 
     # -- the grind cards (live/tanks/grinds.py) ----------------------------------------------------
-    def _read_grinds(self) -> dict | None:
+    def _read_saved(self, path: Path, what: str) -> dict | None:
         try:
-            return json.loads(self.grinds_path.read_text(encoding="utf-8"))
+            return json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return None
         except (OSError, ValueError):
-            aside = self.grinds_path.with_suffix(".corrupt.json")
+            aside = path.with_suffix(".corrupt.json")
             try:
-                os.replace(self.grinds_path, aside)
+                os.replace(path, aside)
             except OSError:
                 pass
-            self.notices.append(f"Couldn't read the grind targets: moved to {aside.name}, set them again")
+            self.notices.append(f"Couldn't read {what}: moved to {aside.name}, set them again")
             return None
 
     def _grind_played(self, tank_id: int, at: float) -> None:
@@ -1425,8 +1452,11 @@ class LiveApp:
 
     def _obs_scene(self, role: str) -> None:
         """Battle started or ended: ask OBS for the title's matching scene. Never blocks, never raises.
-        Left alone when Jack has already gone to the other title's scene."""
+        Left alone when Jack has already gone to the other title's scene, and while a full-screen one is
+        up: it stays until he switches back himself (Jack, 26 Dec)."""
         cfg = self.settings["obs"]
+        if self.follower.scene in self._screen_scenes():
+            return
         scene = scene_for(cfg, self.title, role)
         if cfg["enabled"] and scene and not (self.pending_title and self.pending_title[1] == "obs"):
             self.follower.switching(scene)
@@ -1457,6 +1487,9 @@ class LiveApp:
             for role in ROLES:
                 if cfg[t.scene_key(role)]:
                     scenes.setdefault((cfg[t.scene_key(role)], role), t.id)
+        for name, screen in SCREENS.items():
+            if cfg[screen["scene_key"]]:
+                scenes[(cfg[screen["scene_key"]], name)] = DEFAULT_TITLE
         if not scenes:
             raise ValueError("Pick your OBS scenes first")
         base = f"http://localhost:{self.port}"
@@ -1467,7 +1500,7 @@ class LiveApp:
             hidden += [f"{name} ({scene_name})" for name in done["hidden"]]
         parts = [f"Added {', '.join(added)}." if added else "Every scene already has its sources."]
         if hidden:
-            parts.append(f"Hid the old whole-screen page: {', '.join(hidden)}. Delete it in OBS once "
+            parts.append(f"Hid the old page: {', '.join(hidden)}. Delete it in OBS once "
                          f"you're happy with the new sources.")
         return {"message": " ".join(parts), "added": added, "hidden": hidden}
 
@@ -1510,6 +1543,7 @@ class LiveApp:
                         "types": [{"value": k, "label": v} for k, v in BATTLE_TYPES.items()]},
             "tanks": {**self.tanks.status, "note": self.tank_note},
             "grinds": self._grind_state(),
+            "screens": self.screens.state(),
             "notices": list(self.notices),
             "save_error": self.store.last_error,
             "hotkeys": {k: h.text for k, h in self.hotkeys.items()},

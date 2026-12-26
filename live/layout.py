@@ -16,8 +16,10 @@ Defaults: the locked in-battle layout and the framed port (12-stream-layout.md).
 
 from __future__ import annotations
 
+from .screens import SCREENS
+
 STAGE = (2560, 1440)
-SCENES = ("battle", "between")
+SCENES = ("battle", "between", *SCREENS)
 
 # the game, shrunk into a frame between battles: Jack sizes the game capture to this box in OBS
 GAME_BOX = {"x": 24, "y": 24, "w": 1920, "h": 1080}
@@ -50,6 +52,9 @@ SOURCES = [
     # not on stream (Jack, 11 Dec: a second ship box beside the widget); the URL still works
     _src("banner", "Overlay: ship banner", "/banner?pos=tr", (), 0, 0, 2560, 1440),
     _src("masks", "Chaos Agent Masks", "/masks", ("battle",), 0, 0, 2560, 1440),
+    # Starting soon, Be right back and Stream ending, each in its own scene (live/screens.py)
+    *(_src(name, f"Screen: {s['label'].lower()}", f"/screen/{name}", (name,), 0, 0, 2560, 1440)
+      for name, s in SCREENS.items()),
 ]
 BY_NAME = {s["name"]: s for s in SOURCES}
 

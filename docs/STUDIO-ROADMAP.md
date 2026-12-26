@@ -115,6 +115,12 @@ PC for the next normal launch. YouTube discovery authenticated with no active st
 Twitch authentication, channel lookup and Live's stream lookup passed while
 offline. See [setup and acceptance](LIVE-ANALYTICS.md).
 
+### Live screens (outside the Studio milestones)
+
+- [x] Countdown, Starting soon, Be right back and Stream ending in Live, run from the dashboard's Screens tab.
+- [x] Jack confirmed they work in his OBS on 26 December.
+- [ ] Use them on a real broadcast.
+
 ## M2 · Live markers and creator journal
 
 Deployed `8eaceff` to Studio and pipeline on 22 December. Marker sync is enabled.

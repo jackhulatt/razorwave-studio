@@ -155,6 +155,13 @@ td input[data-ship] { min-width: 130px; }
 .grind p { margin: 0 0 8px; }
 #grAdd select, #grXp { width: 100%; min-width: 0; }
 
+/* Starting soon, Be right back, Stream ending */
+#scSample { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 6px; background: #150b3d; }
+#scClock { font: 700 40px/1 var(--sans); font-variant-numeric: tabular-nums; }
+#t-screens .stack > label { display: block; }
+#scWords { display: grid; gap: 12px; }
+#scWords input { display: block; width: 100%; margin-top: 4px; }
+
 /* sessions */
 #sessions tr { cursor: pointer; }
 #sessions tr:hover td, #sessions tr.sel td { background: var(--bg); }

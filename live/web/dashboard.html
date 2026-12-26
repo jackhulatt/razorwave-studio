@@ -5,6 +5,7 @@
 <title>Live dashboard</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="/live/web/bus.js"></script>
+<script src="/live/web/countdown.js"></script>
 <link rel="stylesheet" href="/flat.css">
 <link rel="stylesheet" href="/live/web/dash.css">
 </head>
@@ -28,6 +29,7 @@
   <a href="#live" data-tab="live">Live</a>
   <a href="#ships" data-tab="ships" data-word="vehicles">Ships</a>
   <a href="#effects" data-tab="effects">Chaos effects</a>
+  <a href="#screens" data-tab="screens">Screens</a>
   <a href="#broadcast" data-tab="broadcast">Broadcast<span class="dot" id="trackingDot" hidden></span></a>
   <span class="gap"></span>
   <a href="#game" data-tab="game">New game</a>
@@ -246,6 +248,56 @@
 <section id="t-ships" class="fill">
   <div id="shipsDown" class="panel" style="margin:22px" hidden></div>
   <iframe data-src="/selector/control" title="Spin controls"></iframe>
+</section>
+
+<!-- ============================== SCREENS ============================== -->
+<section id="t-screens">
+  <div class="cols2">
+    <div class="panel stack">
+      <div class="seg" id="scPick" role="group" aria-label="Screen"></div>
+      <iframe id="scSample" title="How the screen looks on stream"></iframe>
+      <label><input type="checkbox" id="scTimer"> Show a countdown</label>
+      <div id="scCount" class="stack">
+        <div class="row"><span id="scClock"></span><span class="soft" id="scState" role="status"></span></div>
+        <div class="row">
+          <button class="primary" id="scPause"></button><button data-sc="restart">Restart</button>
+          <button data-add="-60">−1 min</button><button data-add="-10">−10 s</button>
+          <button data-add="10">+10 s</button><button data-add="60">+1 min</button>
+        </div>
+        <div class="row"><button data-min="5">5 min</button><button data-min="10">10 min</button>
+          <button data-min="15">15 min</button><button data-min="20">20 min</button></div>
+        <div class="row">
+          <form id="scLength" class="row"><label>Minutes <input id="scMins" type="number" min="0.5" max="720" step="0.5" required style="width:80px"></label>
+            <button>Set</button></form>
+          <form id="scUntil" class="row"><label>Until <input id="scTime" type="time" required></label><button>Set</button></form>
+        </div>
+        <label><input type="checkbox" id="scAuto"> Restart when the scene goes live</label>
+      </div>
+    </div>
+    <div>
+      <form class="panel stack" id="scText">
+        <h2>Words</h2>
+        <div id="scWords">
+          <label>Title<input name="title" maxlength="40" required></label>
+          <label>Line underneath<input name="line" maxlength="80"></label>
+          <label id="scDone">Line when it hits zero<input name="done" maxlength="80"></label>
+        </div>
+        <button class="primary">Update the screen</button>
+      </form>
+      <div class="panel stack">
+        <h2>OBS scenes</h2>
+        <p class="soft">Pick the OBS scene for each screen, then add its page. The page goes at the bottom of the scene,
+          and the old countdown and scene files there are hidden, not deleted.</p>
+        <div class="row"><button id="scCheck">Check OBS</button><span id="scObs" class="soft" role="status"></span></div>
+        <div class="kv" id="scScenes"></div>
+        <div><button id="scBack"></button></div>
+        <p class="muted">A screen stays up until you switch back, even if a battle starts or ends.</p>
+        <div><button class="primary" id="scAdd">Add missing sources to OBS</button></div>
+        <p class="muted">Broadcast tracking counts time on the Be right back scene as a break.
+          The button also adds anything missing from your battle scenes.</p>
+      </div>
+    </div>
+  </div>
 </section>
 
 <!-- ============================== SESSIONS ============================== -->
@@ -470,8 +522,10 @@ function drawTracking(b) {
   $("followObs").disabled = $("autoSample").disabled = b.preview;
   $("followObs").checked = !b.preview && cfg.follow;
   $("autoSample").checked = !b.preview && cfg.sample;
+  if ($("breakScene").dataset.saved !== cfg.break_scene) {      // also picked on the Screens tab
+    $("breakScene").value = $("breakScene").dataset.saved = cfg.break_scene;
+  }
   if (!$("autoConfig").dataset.ready) {
-    $("breakScene").value = cfg.break_scene;
     $("streamPreset").value = cfg.stream_preset;
     $("autoConfig").dataset.ready = "1";
   }
@@ -1036,6 +1090,64 @@ $("deleted").onclick = async ev => {
   loadSessions();
 };
 
+// ---- screens: Starting soon, Be right back, Stream ending (live/screens.py) ---------------------
+let scName = "starting", scFilled = "", scScenesDrawn = "";
+const scCmd = (action, body, ok) => liveCmd("screen", { screen: scName, action, ...body }, ok);
+$("scPick").onclick = ev => {
+  const b = ev.target.closest("button");
+  if (b) { scName = b.dataset.v; drawScreens(); }
+};
+$("scTimer").onchange = ev => scCmd("save", { timer: ev.target.checked }, "Saved");
+$("scAuto").onchange = ev => scCmd("save", { auto: ev.target.checked }, "Saved");
+$("scPause").onclick = () => scCmd(live.screens[scName].end == null ? "resume" : "pause");
+$("scCount").onclick = ev => {
+  const { sc, add, min } = ev.target.dataset;
+  if (sc) scCmd(sc);
+  if (add) scCmd("add", { seconds: Number(add) });
+  if (min) scCmd("set", { seconds: Number(min) * 60 });
+};
+$("scLength").onsubmit = ev => { ev.preventDefault(); scCmd("set", { seconds: Number($("scMins").value) * 60 }); };
+$("scBack").onclick = () => liveCmd("obs_scene", { which: "game" }, "Sent to OBS");
+$("scUntil").onsubmit = ev => { ev.preventDefault(); scCmd("until", { time: $("scTime").value }); };
+$("scText").onsubmit = ev => {
+  ev.preventDefault();
+  scCmd("save", Object.fromEntries(new FormData(ev.target)), "Screen updated");
+};
+function drawClock() {
+  const s = live && live.screens && live.screens[scName];
+  if (!s) return;
+  const left = Countdown.left(s);
+  $("scClock").textContent = Countdown.text(left);
+  $("scState").textContent = s.end == null ? (s.left === s.seconds ? "Ready" : "Paused") : !left ? "Finished" : s.until ? `Counting down to ${s.until}` : "Running";
+}
+setInterval(drawClock, 200);
+function drawScreens() {
+  const s = live.screens[scName], f = $("scText").elements;
+  if ($("scSample").dataset.name !== scName) {
+    $("scSample").dataset.name = scName;
+    $("scSample").src = `/screen/${scName}`;
+    $("scPick").innerHTML = Object.entries(live.screens).map(([k, x]) =>
+      `<button data-v="${k}" aria-pressed="${k === scName}" class="${k === scName ? "sel" : ""}">${esc(x.label)}</button>`).join("");
+  }
+  $("scBack").textContent = `Back to ${((live.titles || []).find(t => t.id === live.title) || {}).name || "the game"}`;
+  $("scTimer").checked = s.timer;
+  $("scAuto").checked = s.auto;
+  $("scCount").hidden = $("scDone").hidden = !s.timer;
+  $("scPause").textContent = s.end == null ? "Start" : "Pause";
+  const filled = JSON.stringify([scName, s.title, s.line, s.done, s.seconds, s.until]);
+  if (filled !== scFilled) {                     // only when it changed: never over what's being typed
+    scFilled = filled;
+    for (const k of ["title", "line", "done"]) f[k].value = s[k];
+    $("scMins").value = Math.round(s.seconds / 6) / 10;
+    $("scTime").value = s.until.padStart(s.until ? 5 : 0, "0");
+  }
+  const picks = Object.values(live.screens).map(x => [x.scene_key, x.label]);
+  const key = JSON.stringify([obsScenes, picks.map(([k]) => live.settings.obs[k])]);
+  if (key !== scScenesDrawn) { scScenesDrawn = key; $("scScenes").innerHTML = scenePicks(picks); }
+  $("scAdd").disabled = !picks.some(([k]) => live.settings.obs[k]);
+  drawClock();
+}
+
 // ---- settings -----------------------------------------------------------------------------------
 function settingChoice(id, key) {
   $(id).addEventListener("click", ev => {
@@ -1051,11 +1163,13 @@ $("reload").onclick = async () => {
 let obsScenes = null;
 const obsSet = (body, ok) => liveCmd("settings", { obs: body }, ok);
 $("obsOn").onchange = () => obsSet({ enabled: $("obsOn").checked }, $("obsOn").checked ? "Scene switching on" : "Scene switching off");
-$("obsScenes").onchange = ev => obsSet({ [ev.target.dataset.scene]: ev.target.value }, "Saved");
-$("obsScenes").onclick = ev => {
-  const b = ev.target.closest("[data-obs-now]");
-  if (b) liveCmd("obs_scene", { which: b.dataset.obsNow }, "Sent to OBS");
-};
+for (const id of ["obsScenes", "scScenes"]) {
+  $(id).onchange = ev => obsSet({ [ev.target.dataset.scene]: ev.target.value }, "Saved");
+  $(id).onclick = ev => {
+    const b = ev.target.closest("[data-obs-now]");
+    if (b) liveCmd("obs_scene", { which: b.dataset.obsNow }, "Sent to OBS");
+  };
+}
 $("obsSaveConn").onclick = () => obsSet({ host: $("obsHost").value, port: Number($("obsPort").value) }, "Saved");
 let micBusy = false, micShown = "";
 async function microphone(action = "status") {
@@ -1100,20 +1214,34 @@ $("micStart").onclick = () => microphone("apply");
 $("micStop").onclick = () => microphone("restore");
 microphone();
 setInterval(() => microphone(), 500);
-$("obsCheck").onclick = async () => {
-  $("obsState").textContent = "Asking OBS…";
+async function checkObs(note) {
+  note.textContent = "Asking OBS…";
   try {
     const r = await LiveBus.post("live", "obs_scenes", {});
     obsScenes = r.scenes || [];
-    $("obsState").textContent = `Connected: ${plural(obsScenes.length, "scene")}, showing “${r.current || "?"}”.`;
-    drawObs(true);
-  } catch (e) { $("obsState").textContent = e.message; }
-};
-$("obsAdd").onclick = async () => {
-  $("obsAddMsg").textContent = "Asking OBS…";
-  try { const r = await LiveBus.post("live", "obs_sources", {}); $("obsAddMsg").textContent = r.message; }
-  catch (e) { $("obsAddMsg").textContent = e.message; }
-};
+    note.textContent = `Connected: ${plural(obsScenes.length, "scene")}, showing “${r.current || "?"}”.`;
+    drawObs(true); drawScreens();
+  } catch (e) { note.textContent = e.message; }
+}
+async function addSources(note) {
+  note.textContent = "Asking OBS…";
+  try { const r = await LiveBus.post("live", "obs_sources", {}); note.textContent = r.message; }
+  catch (e) { note.textContent = e.message; }
+}
+$("obsCheck").onclick = () => checkObs($("obsState"));
+$("scCheck").onclick = () => checkObs($("scObs"));
+$("obsAdd").onclick = () => addSources($("obsAddMsg"));
+$("scAdd").onclick = () => addSources($("scObs"));
+function scenePicks(picks) {                 // [[settings key, label]] → a scene picker each
+  const o = live.settings.obs;
+  return picks.map(([k, label]) => {
+    const cur = o[k], names = [...new Set([...(obsScenes || []), ...(cur ? [cur] : [])])];
+    return `<label for="obs-${k}">${esc(label)}</label><div class="row"><select id="obs-${k}" data-scene="${k}" class="grow">
+      <option value="">Choose a scene</option>${names.map(n =>
+      `<option value="${esc(n)}" ${n === cur ? "selected" : ""}>${esc(n)}${obsScenes && !obsScenes.includes(n) ? " (not in OBS)" : ""}</option>`).join("")}</select>
+      <button class="small" data-obs-now="${k}" ${cur ? "" : "disabled"}>Switch now</button></div>`;
+  }).join("");
+}
 let obsDrawn = "";
 function drawObs(force) {
   const o = (live.settings || {}).obs || {};
@@ -1124,13 +1252,7 @@ function drawObs(force) {
   const key = JSON.stringify([obsScenes, picks.map(([k]) => o[k])]);
   if (force || key !== obsDrawn) {
     obsDrawn = key;
-    $("obsScenes").innerHTML = picks.map(([k, label]) => {
-      const cur = o[k], names = [...new Set([...(obsScenes || []), ...(cur ? [cur] : [])])];
-      return `<label for="obs-${k}">${esc(label)}</label><div class="row"><select id="obs-${k}" data-scene="${k}" class="grow">
-        <option value="">Choose a scene</option>${names.map(n =>
-        `<option value="${esc(n)}" ${n === cur ? "selected" : ""}>${esc(n)}${obsScenes && !obsScenes.includes(n) ? " (not in OBS)" : ""}</option>`).join("")}</select>
-        <button class="small" data-obs-now="${k}">Switch now</button></div>`;
-    }).join("");
+    $("obsScenes").innerHTML = scenePicks(picks);
   }
   $("obsAdd").disabled = !picks.some(([k]) => o[k]);
   const st = live.obs || {};
@@ -1174,6 +1296,7 @@ function drawUrls() {
   if (urlsDrawn || !live.sources) return;
   urlsDrawn = true;
   const base = location.origin, sceneName = { battle: "in battle", between: "between battles" };
+  for (const [k, s] of Object.entries(live.screens || {})) sceneName[k] = s.label;
   $("urls").innerHTML = live.sources.filter(s => s.scenes.length).map(s => {
     const url = s.url.startsWith("/") ? base + s.url : s.url, b = s.box;
     return `<div class="src"><span><b>${esc(s.label)}</b> <span class="muted">${s.scenes.map(x => sceneName[x]).join(", ")} · ${b.w}×${b.h}</span></span>
@@ -1217,7 +1340,7 @@ LiveBus.on((kind, m, data) => {
   if (m === "live") {
     live = data;
     drawTop(); drawNotices(); drawNow(); drawResult(); drawBattles(); drawTonight(); drawGrinds(); drawOnStream();
-    drawSetup(false); drawShipSetup(false); drawGameInfo(); drawSettings(); drawShipsTab();
+    drawSetup(false); drawShipSetup(false); drawGameInfo(); drawScreens(); drawSettings(); drawShipsTab();
     lastPhase = live.phase;
   }
 });

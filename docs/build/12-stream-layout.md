@@ -4,7 +4,7 @@
 
 Jack, 9 Dec 2026: "build this towards being a stream overlay too, so it can include sources that have the chat, alerts, potential space for a facecam, etc, both in-game and out-of-game."
 
-This is a **plan only**. Answered 10 Dec: chat and alerts are ours (Jack has neither today), Jack makes Starting soon / Break / Ending scenes himself. In-battle layout **locked 10 Dec** (below). Between battles **picked 10 Dec: P2, the framed port** (below). Since 10 Dec evening every overlay part is **its own OBS browser source**, placed and sized in OBS (below: "OBS sources"). Still open: the chaos HUD (Q29).
+This is a **plan only**. Answered 10 Dec: chat and alerts are ours (Jack has neither today), Jack makes Starting soon / Break / Ending scenes himself. (Since 26 Dec the app draws those three too: [Full-screen scenes](#full-screen-scenes).) In-battle layout **locked 10 Dec** (below). Between battles **picked 10 Dec: P2, the framed port** (below). Since 10 Dec evening every overlay part is **its own OBS browser source**, placed and sized in OBS (below: "OBS sources"). Still open: the chaos HUD (Q29).
 
 ## In-battle layout (locked 10 Dec)
 At 2560×1440, measured on Jack's Latouche-Tréville screenshot. Slots keep 8 px from the game's HUD, shadow included. Jack moves the game's damage panels to the top right (between the score bar and the clock) in the game's settings.
@@ -46,6 +46,16 @@ Code: `selector/controller.py` `career()` and `class_counts()` (in the selector'
 - **What I'm playing** (default): battle n of N (only when the game has a battle limit, otherwise "n played"), the mode, the next ship and the results so far.
 - **My own text**: whatever Jack types, up to 60 characters ("Ship recommendations", "Ranked grind"); it takes the first block in place of the mode name, and the next ship, the results or the career totals still show beside it (Jack, 10 Dec: the bar was mostly empty with only the text). Shows unless Show is set to Nothing.
 - Later: the current Gauntlet challenge (M3) and the chat bingo link (M5) go here too.
+
+## Full-screen scenes
+Jack, 26 Dec 2026: his countdown timer and Twitch scenes, built into the app. `/screen/starting`, `/screen/break` and `/screen/ending` are one full-canvas browser source each, in their own OBS scenes (`settings.obs` `starting_scene`, `break_scene`, `ending_scene`). They keep his artwork and fonts, not the overlay look.
+
+- Set on the dashboard's Screens tab: title, line, line at zero, and an optional countdown to a length or a clock time. A time up to an hour ago counts as late, not tomorrow.
+- The page tells the app when OBS puts its scene on stream (`obsSourceActiveChanged`), and the countdown restarts if that's ticked. One counting to a clock time carries on to the same moment.
+- A screen stays up until Jack switches back, by the button on the Screens tab or in OBS. Battles starting or ending don't change the scene while one is up.
+- Words and clocks are saved in `data/live/screens.json`. A countdown that ended over an hour ago is reset on start.
+
+Code: `live/screens.py`, `live/web/screen.html`, `live/web/countdown.js`.
 
 ## Look (`/preview` → Look)
 Jack, 10 Dec: the flat card felt "too corporate, too tryhard"; clarity matters most because people watch on phones. `settings.look` holds three choices, tried live in Preview and saved with "Use this look on stream":

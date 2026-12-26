@@ -1,5 +1,31 @@
 # Status
 
+## Live screens handover · countdown, Starting soon, Be right back, Stream ending · 26 December 2026 Taipei
+
+`codex/live-countdown-screens` starts at T3b, `3b00e8c`. Not merged, nothing deployed. Details:
+[Stream layout](12-stream-layout.md#full-screen-scenes).
+
+- **Pages** · `/screen/starting`, `/screen/break` and `/screen/ending`, from Jack's countdown and Twitch scene
+  files, with the same artwork and words. Each has its own countdown: 10 minutes, 5 minutes, and off for Stream ending.
+- **Dashboard** · New Screens tab: a preview, pause, restart, add or take time, a length or a clock time, the words,
+  and "Restart when the scene goes live". The app keeps the clock, so it survives a restart
+  (`data/live/screens.json`). Live has to be open for the pages to load.
+- **OBS** · Pick a scene for each, then "Add missing sources to OBS". The page goes at the bottom of the scene, and
+  the old file sources there are hidden, never deleted. Be right back is the same setting as the Broadcast tab's
+  break scene, so picking it also makes tracking count that scene as a break.
+- **Fixed** · In OBS the screens were cut off three quarters of the way down: OBS's CSS hides what overflows the
+  body. Reproduced and fixed at 2560x1440 with that CSS in the browser.
+- **Both games** · Warships and Tanks share the three screens. "Back to Warships" or "Back to Tanks" goes to that
+  game's battle or between-battles scene. A screen stays up until Jack switches back:
+  battles starting or ending no longer change the scene then (Jack, 26 December).
+
+**Tests** · 543 Python tests and Ruff passed. A throwaway headless app in the browser: all three pages, the
+buttons, long titles, zero, and a simulated "scene went live" signal. Adding sources ran against a fake OBS.
+Jack ran it in the Windows app with his own OBS on 26 December: "It works in OBS". He didn't list each check.
+**Not tested: a real broadcast with these screens.**
+
+**Next** · Merge this branch after T3b, which it builds on.
+
 ## Live T3b handover · grind cards · 24 December 2026 Taipei
 
 `codex/live-t3b-grind-cards` starts at T3, `0fa45a5`. Not merged, nothing deployed. Details:

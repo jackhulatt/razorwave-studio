@@ -3,6 +3,7 @@
 Pages
   /                 dashboard (second monitor; also works as an OBS dock)
   /el/<name>        OBS: one overlay element per browser source, sized and placed in OBS (live/layout.py)
+  /screen/<name>    OBS: Starting soon, Be right back or Stream ending, full screen (live/screens.py)
   /overlay          every in-battle element at its default box, whole screen (preview; older setups)
   /intermission     the same between battles
   /masks            OBS: chaos cover mirror (only needed with Game Capture)
@@ -36,6 +37,7 @@ from streamui.static import shared_file
 
 from . import preview
 from .feed import feed_stream, feed_websocket
+from .screens import SCREENS
 
 WEB_DIR = Path(__file__).parent / "web"
 ROOT = Path(__file__).resolve().parent.parent
@@ -120,6 +122,8 @@ def make_handler(app, preview_dir: Path = PREVIEW_DIR):
                 self._send(200, wrap_page(file, module, path in QUIET), "text/html; charset=utf-8")
             elif path.startswith("/el/"):
                 self._send(200, (WEB_DIR / "element.html").read_bytes(), "text/html; charset=utf-8")
+            elif path.startswith("/screen/") and path.removeprefix("/screen/") in SCREENS:
+                self._send(200, (WEB_DIR / "screen.html").read_bytes(), "text/html; charset=utf-8")
             elif path in REDIRECTS:
                 self._send(302, b"", "text/plain", headers={"Location": REDIRECTS[path]})
             elif path == "/feed":

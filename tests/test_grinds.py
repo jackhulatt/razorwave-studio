@@ -381,7 +381,7 @@ def test_warships_has_no_grinds_but_battles_still_count(grind_night):
 def test_a_broken_targets_file_is_moved_aside(grind_night, tmp_path):
     app = grind_night.app
     app.grinds_path.write_text("{oops", encoding="utf-8")
-    assert app._read_grinds() is None and not app.grinds_path.exists()
+    assert app._read_saved(app.grinds_path, "the grind targets") is None and not app.grinds_path.exists()
     assert "grind targets" in app.notices[-1]
 
 
