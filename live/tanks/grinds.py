@@ -8,6 +8,9 @@ this app is open:
 - Every finished replay adds its total XP (after bonuses, never free XP: checked against the garage on
   24 December 2026). They fill the gaps in between.
 - Wargaming's own battle count says when a result is missing.
+- With the small game mod in `live/tanks/mod`, the game itself writes the exact XP on every tank and
+  everything researched whenever he's in the garage. It's optional: without it, or if a patch breaks it, the
+  rest still works.
 
 So the app catches up when it starts, however long it was closed. A tank whose XP it doesn't know yet says so.
 
@@ -17,6 +20,7 @@ it finds to the main loop. Read-only in the game folder.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import threading
@@ -45,6 +49,9 @@ TANK_TYPE = 1                    # an id's last four bits: a tank, not a module
 MAX_OTHERS = 60                  # tanks on the dashboard's list
 ASK_TANKS = 30                   # the tanks played last, whose battles are checked with Wargaming
 MAX_ASK = 100                    # Wargaming's limit for one question
+MOD_FILE = Path("mods/configs/razorwave_xp.json")
+MOD_FORMAT = 1
+MOD_LAG = 120.0                  # a battle can be over this long before the game's XP has it in
 MAX_LOG = 256 * 1024 * 1024      # the log is about 10 MB a day; never read more than this at once
 
 TANK_XP = re.compile(rb"'vehTypeXP': \{([^{}]*)\}")
@@ -88,6 +95,21 @@ def read_update(line: bytes) -> dict | None:
     return {"at": at, "xp": xp, "unlocks": unlocks, "bonus": len(xp) == 1 and bool(BONUS.search(line))}
 
 
+def read_garage(root: Path, account: int | None) -> dict | None:
+    """What the game mod saved: the exact XP on every tank and everything researched. None if there's no
+    file, it's half-written, or it isn't this account's."""
+    try:
+        d = json.loads((root / MOD_FILE).read_bytes())
+        if d["format"] != MOD_FORMAT or d["account"] != account:
+            return None
+        xp = {int(k): int(v) for k, v in d["xp"].items()}
+        found = {"at": float(d["at"]), "xp": xp, "unlocks": [int(i) for i in d["unlocks"]]}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    sound = found["unlocks"] and all(v >= 0 for v in xp.values()) and found["at"] < time.time() + 60
+    return found if sound else None
+
+
 def battle_key(at: float, tank_id: int) -> str:
     return f"{int(at)}-{tank_id}"
 
@@ -112,6 +134,9 @@ class Grinds:
         self.tanks: dict[int, dict] = {}
         self.unlocked: dict[int, float] = {}      # tanks and modules the log saw being researched → when
         self.have: set[int] = set()               # other tanks he has: played, by Wargaming's own count
+        self.garage: dict[int, int] = {}          # from the game mod: the XP on every tank (none: not listed)
+        self.garage_at = 0.0                      # and when it wrote that; 0: never
+        self.researched_all: set[int] = set()     # and everything he has researched
         self.undo: dict | None = None             # the last tank that was finished by itself
         self.modules: dict[str, int] = {}         # "from-to" → XP for the modules needed first
         self.paths: dict[str, dict[int, int]] = {}      # "from-to" → those modules and the XP for each
@@ -135,6 +160,9 @@ class Grinds:
         self.modules = {str(k): int(v) for k, v in (saved.get("modules") or {}).items()}
         self.paths = {str(k): {int(i): int(x) for i, x in v.items()}
                       for k, v in (saved.get("paths") or {}).items()}
+        self.garage = {int(k): int(v) for k, v in (saved.get("garage") or {}).items()}
+        self.garage_at = float(saved.get("garage_at") or 0.0)
+        self.researched_all = {int(i) for i in saved.get("researched_all") or []}
         self.start = float(saved.get("start") or self.start)
         self.looked = float(saved.get("looked") or self.looked)
 
@@ -146,7 +174,8 @@ class Grinds:
     def to_dict(self) -> dict:
         return {"version": VERSION, "tanks": list(self.tanks.values()), "undo": self.undo,
                 "unlocked": self.unlocked, "have": sorted(self.have), "modules": self.modules,
-                "paths": self.paths, "start": self.start, "looked": self.looked}
+                "paths": self.paths, "garage": self.garage, "garage_at": self.garage_at,
+                "researched_all": sorted(self.researched_all), "start": self.start, "looked": self.looked}
 
     def _changed(self, rescan: bool = False) -> None:
         self.dirty = True
@@ -173,6 +202,8 @@ class Grinds:
             t = self.tanks[tank_id] = self._new(tank_id, at if got is None else got)
             if got is not None:
                 t.update(known=True, battles0=0)
+            if self.garage_at:                        # the game mod knows every tank
+                t.update(base=self.garage.get(tank_id, 0), known=True, exact_at=self.garage_at)
             self._changed()
         return self.tanks[tank_id]
 
@@ -198,7 +229,11 @@ class Grinds:
     def left(self, t: dict) -> dict[int, int]:
         """The tanks after this one that he doesn't have yet, as far as the app knows."""
         return {i: x for i, x in self.next_tanks(t["tank_id"]).items()
-                if i not in self.unlocked and i not in self.have and not self._last(i)}
+                if not self._has(i) and i not in self.have and not self._last(i)}
+
+    def _has(self, i: int) -> bool:
+        """This tank or module is researched, as far as the log or the game mod says."""
+        return i in self.unlocked or i in self.researched_all
 
     def next_of(self, t: dict) -> int | None:
         """What he's working towards: the one picked, or the only one left."""
@@ -211,20 +246,20 @@ class Grinds:
         return self.paths.get(f"{t['tank_id']}-{self.next_of(t)}")
 
     def need(self, t: dict) -> int | None:
-        """What the next tank costs from here: the tank, and the modules before it that the log hasn't
-        seen being researched."""
+        """What the next tank costs from here: the tank, and the modules before it that he hasn't researched,
+        as far as the app knows."""
         n = self.next_of(t)
         if not n:
             return None
         path, tank = self._path(t) or {}, self.next_tanks(t["tank_id"]).get(n, 0)
         if t["need"] is None:
-            return max(1, tank + sum(x for i, x in path.items() if i not in self.unlocked))
+            return max(1, tank + sum(x for i, x in path.items() if not self._has(i)))
         spent = sum(x for i, x in path.items() if self.unlocked.get(i, 0) > t["from"])
         return max(min(t["need"], tank), t["need"] - spent)
 
     def researched(self, t: dict) -> bool:
-        return bool(t["next_id"]) and self.unlocked.get(t["next_id"], 0) > (
-            t["from"] if t["need"] is not None else 0)
+        return bool(t["next_id"]) and (t["next_id"] in self.researched_all or self.unlocked.get(
+            t["next_id"], 0) > (t["from"] if t["need"] is not None else 0))
 
     def finished(self, t: dict) -> bool:
         """He has moved on: his last battle in the next tank is later than in this one."""
@@ -374,15 +409,33 @@ class Grinds:
                 continue
             if tank_id not in self.tanks:
                 self.tanks[tank_id] = self._new(tank_id, u["at"])
-            t = self.tanks[tank_id]
-            if u["at"] <= t["exact_at"] or u["at"] < t["since"]:
-                continue
-            later = sum(x for k, x in t["counted"].items() if t["saved"].get(k, 0) > u["at"] + LOG_LAG)
-            t.update(base=xp + later - sum(t["counted"].values()), exact_at=u["at"], known=True, typed=False)
-            if t["missing_now"]:                      # battles without a result are in this number too
-                t["battles0"] += t["missing_now"]
-                t["missing"] = t["missing_now"] = 0
-            self._changed()
+            self._exact(self.tanks[tank_id], xp, u["at"])
+
+    def _exact(self, t: dict, xp: int, at: float) -> None:
+        """The game says this was on the tank at this time. Battles since then go on top."""
+        if at <= t["exact_at"] or at < t["since"]:
+            return
+        later = sum(x for k, x in t["counted"].items() if t["saved"].get(k, 0) > at + LOG_LAG)
+        t.update(base=xp + later - sum(t["counted"].values()), exact_at=at, known=True, typed=False)
+        if t["missing_now"]:                          # battles without a result are in this number too
+            t["battles0"] += t["missing_now"]
+            t["missing"] = t["missing_now"] = 0
+        self._changed()
+
+    def in_garage(self, g: dict) -> None:
+        """What the game mod saved (read_garage). Reading it again changes nothing."""
+        if g["at"] <= self.garage_at:
+            return
+        first, before = not self.garage_at, self.garage
+        new = [] if first else [i for i in g["unlocks"] if not self._has(i)]
+        self.garage, self.garage_at, self.researched_all = dict(g["xp"]), g["at"], set(g["unlocks"])
+        self.update({"at": g["at"], "xp": {}, "unlocks": new})
+        for tank_id, t in self.tanks.items():
+            xp = self.garage.get(tank_id, 0)
+            # the same number as before can't have a battle in it that only just finished
+            same = not first and xp == before.get(tank_id, 0)
+            self._exact(t, xp, g["at"] - (MOD_LAG if same else 0))
+        self._changed()
 
     def _got(self, tank_id: int, at: float) -> None:
         """He researched this tank: there's nothing on it yet, and it's where the one before it was going."""
@@ -460,7 +513,7 @@ class Grinds:
                         "ready": t["known"] and need is not None and total >= need and not done,
                         "researched": done, "in_battle": t["tank_id"] in waiting, "pinned": bool(t["pinned"]),
                         "auto": t["need"] is None, "missing": t["missing"] if t["known"] else 0,
-                        "modules": sum(x for i, x in path.items() if i not in self.unlocked)
+                        "modules": sum(x for i, x in path.items() if not self._has(i))
                         if t["need"] is None else 0,
                         "price": leads.get(n), **self._source(t),
                         "choices": [{"id": i, "name": self._name(i), "xp": x}
@@ -570,6 +623,7 @@ class GrindThread(threading.Thread):
         self.trees_for: list = []
         self.asked_at = float("-inf")
         self.log_pos = 0
+        self.mod_seen: tuple | None = None         # (mtime, size) of the game mod's file, already handed over
         self._halt = threading.Event()
 
     def stop(self) -> None:
@@ -590,7 +644,7 @@ class GrindThread(threading.Thread):
             self.changes, self.sent = w["changes"], set()
             self.scan_at = self.trees_at = 0.0
             self.asked_at = float("-inf")
-            self.log_pos = 0
+            self.log_pos, self.mod_seen = 0, None
         if now >= self.scan_at:
             self.scan_at = now + SCAN_EVERY
             if found := self.scan(self.root(), w["since"]):
@@ -598,6 +652,8 @@ class GrindThread(threading.Thread):
                 return                                # counted before Wargaming's number is compared
         if updates := self.read_log(self.root(), w["log_since"]):
             self.post("log", {"updates": updates})
+        if garage := self.read_mod(self.root()):
+            self.post("garage", garage)
         if w["modules"] and (now >= self.trees_at or w["modules"] != self.trees_for):
             self.trees_at, self.trees_for = now + ASK_EVERY, w["modules"]
             trees = self.trees(sorted({a for a, _ in w["modules"]}))
@@ -633,6 +689,20 @@ class GrindThread(threading.Thread):
         except OSError:
             return []
         return out
+
+    def read_mod(self, root: Path | None) -> dict | None:
+        """The game mod's file, if it has changed."""
+        if root is None:
+            return None
+        try:
+            s = os.stat(root / MOD_FILE)
+        except OSError:
+            return None
+        seen = (s.st_mtime, s.st_size)
+        if seen == self.mod_seen or (found := read_garage(root, self.account())) is None:
+            return None
+        self.mod_seen = seen
+        return found
 
     def scan(self, root: Path | None, since: float) -> list[dict]:
         """Finished battles saved since then, in the order they were played."""

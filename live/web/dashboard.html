@@ -1002,7 +1002,8 @@ function drawGrinds() {
   drawGrindForm();
   const spin = (live.ships || {}).rule !== "pick";
   $("grHelp").textContent = (spin ? "The spin has the corner in this game, so the grind cards are off. " : "")
-    + "The tanks you play show up by themselves, up to four, and pinned ones stay. The XP comes from the game's own files, so battles played while this app was closed are added when it opens.";
+    + "The tanks you play show up by themselves, up to four, and pinned ones stay. The XP comes from the game's own files, so battles played while this app was closed are added when it opens."
+    + (g.garage_at ? ` The game mod last gave the exact XP on every tank ${grWhen(g.garage_at)}.` : "");
   $("grUndo").hidden = !g.undo;
   if (g.undo && $("grUndo").dataset.text !== g.undo) {
     $("grUndo").dataset.text = g.undo;

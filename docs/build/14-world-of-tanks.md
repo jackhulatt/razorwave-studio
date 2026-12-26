@@ -229,9 +229,25 @@ result in the replays are reported once two of Wargaming's answers agree.
 
 **From the older file** - targets from before 27 December come along, unpinned. The old file is kept as `grinds-v1.json`.
 
-**A game mod could close the last gaps** (not built; Jack hasn't decided). The game's own scripts have every tank's XP and
-everything researched (`StatsRequester`: `vehiclesXPs`, `unlocks`), so a small read-only mod could write both to a file
-in the garage. It would need care after game patches, and a check against Wargaming's list of prohibited mods.
+**The Razorwave XP mod** (built 27 December, optional; Jack: "build the read-only game mod too")
+- `live/tanks/mod/mod_razorwave_xp.py` runs inside the game, in the garage only. When the game says its account data is
+  up to date, it saves the exact XP on every tank, everything researched and the account number to
+  `mods/configs/razorwave_xp.json`. It changes nothing, sends nothing, shows nothing and does nothing in a battle.
+- The app reads that file once a second when it changes, and only if it's Jack's account (`read_garage`,
+  `Grinds.in_garage`). Every tank's XP is then known, and modules researched long ago come off what's needed.
+- The newest figure wins, from the mod or the log. Replays still count in between, because they arrive first. If the XP on a
+  tank is the same as last time, a battle from the last two minutes stays on top of it.
+- Without the mod, or if a game update breaks it, the log and replays carry on as before. It writes its name and the
+  kind of error to `game.log` as `[razorwave_xp]`, and never stops the game.
+- **Build:** `uv run python -m live.tanks.mod.build`. It compiles with the game's own `python27.dll` and puts the
+  `.wotmod` in `data/live/mod/mods/version/`.
+- **Install:** with the game closed, copy it to `mods/<game version>/`, and to `Aslain_custom_mods/mods/version/` so that
+  Aslain puts it back after each update. To remove it, delete both.
+- **Rules:** nothing on Wargaming's [prohibited mods list](https://worldoftanks.eu/en/content/guide/fair-play/prohibited-mods/)
+  (read 27 December) describes a mod like this; the list is about advantages in battle. It doesn't say outright that such
+  mods are fine, and the Asia page and the licence agreement weren't checked.
+- **Why not tomato.gg:** its API needs a paid supporter tier, and its documentation lists no XP on a tank, no research and
+  no free XP.
 
 **The game's own figure** - `game.log` has Jack's account updates (`onClientUpdate: diff`), and some hold the exact XP on
 a tank (`vehTypeXP`), what was researched (`unlocks`) and results-screen bonuses (`applyAdditionalXPCount`,

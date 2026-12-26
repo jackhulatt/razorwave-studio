@@ -1,5 +1,20 @@
 # Status
 
+## Live XP mod handover · exact XP from the garage · 27 December 2026 Taipei
+
+`codex/live-xp-mod` starts at automatic grinds, `40a5650`. Not merged. The mod is in Jack's game folder and
+Aslain's custom mods folder since 27 December. Details:
+[World of Tanks mode](14-world-of-tanks.md#t3b-grind-cards-built-24-december-automatic-since-27-december-credit-targets-later).
+
+- **Mod** · A small read-only mod saves the XP on every tank and everything researched, in the garage only.
+- **App** · Uses that file when it's there, and the log and replays when it isn't. The Grinds box says when it last came.
+
+**Tests** · 651 Python tests (10 new) and Ruff passed. The built mod ran in the game's own Python 2.7 with a pretend game
+around it. A copy of Jack's 37 records took a pretend garage file without changing a known total.
+**Not tested: the mod inside the real game, or its file from a real garage.**
+
+**Next** · Jack opens the garage and compares a few tanks. `game.log` should say `[razorwave_xp] version 1.0.0 loaded`.
+
 ## Live automatic grinds handover · XP for every tank, and pins · 27 December 2026 Taipei
 
 `codex/live-auto-grinds` starts at the supporters branch, `a0533e4`. Not
@@ -20,7 +35,7 @@ nothing. A throwaway app in the browser: every button, and the card at its OBS s
 **Not tested: the running Windows app during a real battle, Wargaming's battle counts with the new records, or OBS.**
 
 **Next** · Jack plays a few battles with this branch, one in a tank he hasn't pinned, and compares the XP with the garage.
-Then decide on the read-only game mod.
+The game mod has its own handover above.
 
 ## Live supporters handover · thank-yous, Ko-fi and donate reminders · 27 December 2026 Taipei
 

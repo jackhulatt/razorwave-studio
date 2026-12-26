@@ -1312,6 +1312,8 @@ class LiveApp:
             self.grinds.battle_counts(p["counts"])
         elif kind == "modules":
             self.grinds.module_paths(p["paths"])
+        elif kind == "garage":                        # everything at once, from the game mod
+            self.grinds.in_garage(p)
         elif kind == "log":                           # exact XP, research and bonuses from the game's log
             for u in p["updates"]:
                 self.grinds.update(u)
@@ -1364,6 +1366,7 @@ class LiveApp:
         return {"rows": self.grinds.rows(waiting) if self.vehicles.rows else [],
                 "others": self.grinds.others() if self.vehicles.rows else [],
                 "ready": bool(self.vehicles.rows), "undo": self.grinds.undo_text(),
+                "garage_at": self.grinds.garage_at or None,
                 "modules": self.grinds.modules, "seconds": CARD_SECONDS,
                 "last": [{"at": b["card_at"], "ship": b.get("ship") or {}, "map": b.get("map"),
                           "outcome": b["outcome"], "grind": b.get("grind"),

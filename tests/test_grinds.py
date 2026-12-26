@@ -15,11 +15,13 @@ import pytest
 from live.tanks.grinds import (
     ASK_AGAIN,
     ASK_EVERY,
+    MOD_FILE,
     STALE,
     Grinds,
     GrindThread,
     module_cost,
     module_path,
+    read_garage,
     read_update,
 )
 from live.tanks.vehicles import Vehicles
@@ -394,6 +396,104 @@ def test_the_thread_reads_the_log_once_and_again_when_targets_change(game):  # n
     wanted["changes"] = 2
     th.tick(5)
     assert xp() == [2, 3, 4, 4]
+
+
+def snap(at, xp, unlocks=(1,)):
+    return {"at": at, "xp": xp, "unlocks": list(unlocks)}
+
+
+def test_the_game_mod_gives_the_xp_on_every_tank(grinds):
+    grinds.now.time = 9000.0
+    grinds.played(SKODA, 2000)
+    grinds.count(SKODA, 2000, 2100, 700)
+    assert not row(grinds)["known"]
+    grinds.in_garage(snap(3000, {SKODA: 12000}))                     # 700 of it from that battle
+    r = row(grinds)
+    assert (r["xp"], r["known"], r["exact_at"], r["added"]) == (12000, True, 3000, 0)
+    grinds.count(SKODA, 3100, 3500, 800)
+    assert row(grinds)["xp"] == 12800                                # the replay is quicker than the garage
+    grinds.in_garage(snap(3510, {SKODA: 12800}))
+    grinds.in_garage(snap(3510, {SKODA: 1}))                         # read already
+    grinds.in_garage(snap(3400, {SKODA: 1}))                         # an old one
+    assert row(grinds)["xp"] == 12800
+    grinds.update({"at": 3600, "xp": {SKODA: 300}, "unlocks": [], "bonus": False})       # newer, in the log
+    assert row(grinds)["xp"] == 300
+    grinds.played(KON, 4000)                                         # never seen before, and known at once
+    assert row(grinds, KON)["known"] and row(grinds, KON)["xp"] == 0
+    again = Grinds(grinds.vehicles, json.loads(json.dumps(grinds.to_dict())), clock=lambda: 9000.0)
+    again.in_garage(snap(3510, {SKODA: 1}))
+    assert again.rows() == grinds.rows()
+
+
+def test_a_battle_the_garage_hasnt_caught_up_with_isnt_lost(grinds):
+    grinds.now.time = 9000.0
+    grinds.played(SKODA, 2000)
+    grinds.in_garage(snap(2500, {SKODA: 12000}))
+    grinds.count(SKODA, 2000, 3000, 700)
+    grinds.in_garage(snap(3005, {SKODA: 12000}))                     # another tank's news; this one's is late
+    assert row(grinds)["xp"] == 12700
+    grinds.in_garage(snap(3030, {SKODA: 12700}))
+    assert row(grinds)["xp"] == 12700
+    grinds.count(SKODA, 3100, 4000, 500)                             # its XP went to the crew instead
+    grinds.in_garage(snap(4200, {SKODA: 12700}))
+    assert row(grinds)["xp"] == 12700
+
+
+def test_the_game_mod_knows_what_was_researched_long_ago(grinds):
+    grinds.now.time = 9000.0
+    grinds.have = {KON}
+    grinds.module_paths({f"{SKODA}-{T17}": {101: 5000, 102: 3000}})
+    grinds.played(SKODA, 2000)
+    assert row(grinds)["need"] == 58750
+    grinds.in_garage(snap(3000, {SKODA: 40000}, [SKODA, 101]))
+    r = row(grinds)
+    assert (r["need"], r["modules"], r["researched"]) == (53750, 3000, False)
+    assert grinds.get(SKODA)["next_id"] is None                      # it worked that out; nobody picked it
+    grinds.in_garage(snap(4000, {SKODA: 1000}, [SKODA, 101, 102, T17]))          # researched just now
+    assert row(grinds)["researched"]
+    grinds.played(T17, 5000)
+    grinds.count(T17, 5000, 5100, 900)
+    assert grinds.undo and grinds.total(grinds.get(T17)) == 900
+
+
+def test_a_tank_with_everything_researched_makes_no_grind(grinds):
+    grinds.now.time = 9000.0
+    grinds.in_garage(snap(1500, {SKODA: 90000}, [SKODA, T17, KON]))
+    grinds.played(SKODA, 2000)
+    assert row(grinds) is None and grinds.others()[0]["xp"] == 90000
+
+
+def test_reading_the_game_mods_file(tmp_path):
+    path = tmp_path / MOD_FILE
+    assert read_garage(tmp_path, 7) is None                          # no mod
+    path.parent.mkdir(parents=True)
+    good = {"format": 1, "version": "1.0.0", "account": 7, "at": 3000.5, "xp": {str(SKODA): 5},
+            "unlocks": [1, 2]}
+    path.write_text(json.dumps(good))
+    assert read_garage(tmp_path, 7) == {"at": 3000.5, "xp": {SKODA: 5}, "unlocks": [1, 2]}
+    assert read_garage(tmp_path, 8) is None and read_garage(tmp_path, None) is None
+    for bad in ({**good, "format": 2}, {**good, "xp": {"1": -1}}, {**good, "unlocks": []},
+                {**good, "xp": [1]}, {**good, "at": 9e12}, {**good, "at": None}, [], {}):
+        path.write_text(json.dumps(bad))
+        assert read_garage(tmp_path, 7) is None, bad
+    path.write_text(json.dumps(good)[:40])                           # half-written
+    assert read_garage(tmp_path, 7) is None
+
+
+def test_the_thread_hands_over_the_game_mods_file_once(game):  # noqa: F811
+    got = []
+    want = {"ready": True, "changes": 0, "since": 0, "log_since": 0, "tanks": [], "again": False,
+            "modules": []}
+    thread = GrindThread(lambda: want, lambda: game.root, lambda k, d: got.append((k, d)), lambda: 7)
+    path = game.root / MOD_FILE
+    path.parent.mkdir(parents=True)
+    path.write_text("{")
+    thread.tick(1)
+    assert "garage" not in dict(got)                                 # tried again until it can be read
+    path.write_text(json.dumps({"format": 1, "account": 7, "at": 5, "xp": {str(SKODA): 5}, "unlocks": [1]}))
+    thread.tick(2)
+    thread.tick(3)
+    assert [d["xp"] for k, d in got if k == "garage"] == [{SKODA: 5}]
 
 
 def test_the_thread_catches_up_and_asks_wargaming(game):  # noqa: F811
