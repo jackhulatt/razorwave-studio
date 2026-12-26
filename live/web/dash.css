@@ -171,6 +171,12 @@ td input[data-ship] { min-width: 130px; }
 .cmGame b { color: var(--text); margin: 0 4px; }
 #cmReply { font-weight: 600; min-height: 1.45em; overflow-wrap: anywhere; }
 
+/* predictions */
+#prButtons[hidden] { display: none; }
+.prSteps { margin: 0; padding-left: 20px; }
+.prSteps li { margin-bottom: 8px; }
+.prSteps pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 0; font-size: 12px; }
+
 /* sessions */
 #sessions tr { cursor: pointer; }
 #sessions tr:hover td, #sessions tr.sel td { background: var(--bg); }

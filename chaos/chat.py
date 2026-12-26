@@ -22,6 +22,7 @@ from dataclasses import dataclass
 
 SUBSCRIBE = {"request": "Subscribe", "id": "chaos-subscribe",
              "events": {"Twitch": ["ChatMessage"], "YouTube": ["Message"]}}
+PREDICTION_EVENTS = ("PredictionCreated", "PredictionLocked", "PredictionCompleted", "PredictionCanceled")
 READ_ONLY = "connected (read-only: turn on WebSocket auth to post)"
 
 
@@ -87,10 +88,14 @@ class StreamerBotClient(threading.Thread):
     def __init__(self, url: str, on_message: Callable[[ChatMessage], None],
                  on_status: Callable[[str], None] = lambda s: None, password: str = "",
                  platforms: tuple[str, ...] = ("twitch", "youtube"), as_bot: bool = True,
-                 on_post: Callable[[dict], None] = lambda info: None):
+                 on_post: Callable[[dict], None] = lambda info: None,
+                 on_live: Callable[[str, object], None] | None = None):
         super().__init__(name="chaos-chat", daemon=True)
         self.url, self.on_message, self.on_status, self.password = url, on_message, on_status, password
         self.platforms, self.as_bot, self.on_post = platforms, as_bot, on_post
+        # the live app's extras: Twitch prediction events, the names of Streamer.bot's actions ("actions"),
+        # and an action that couldn't run ("action_failed")
+        self.on_live = on_live
         self._stop = threading.Event()
         self._ws = None
         self._msg_id = 0
@@ -121,6 +126,43 @@ class StreamerBotClient(threading.Thread):
                 return False
         return True
 
+    def run_action(self, name: str, args: dict | None = None) -> bool:
+        """Run one of Jack's Streamer.bot actions by name. Thread-safe."""
+        return self._ask({"request": "DoAction", "id": f"live-action-{name}", "action": {"name": name},
+                          "args": args or {}})
+
+    def list_actions(self) -> bool:
+        return self._ask({"request": "GetActions", "id": "live-actions"})
+
+    def _ask(self, request: dict) -> bool:
+        ws = self._ws
+        if ws is None:
+            return False
+        try:
+            with self._send_lock:
+                ws.send(json.dumps(request))
+        except Exception as exc:
+            print(f"chat: Streamer.bot request failed: {exc}")
+            return False
+        return True
+
+    def _live_message(self, msg: dict) -> bool:
+        """The live app's own replies and events. True when this message was one of them."""
+        if self.on_live is None:
+            return False
+        rid, event = str(msg.get("id", "")), msg.get("event") or {}
+        if rid == "live-actions":
+            self.on_live("actions", [a.get("name") for a in msg.get("actions") or []
+                                     if a.get("enabled", True)])
+        elif rid.startswith("live-action-"):
+            if msg.get("status") != "ok":
+                self.on_live("action_failed", rid.removeprefix("live-action-"))
+        elif event.get("source") == "Twitch" and str(event.get("type")).startswith("Prediction"):
+            self.on_live("prediction", event["type"])
+        else:
+            return False
+        return True
+
     def _report(self, **info) -> None:
         try:
             self.on_post(info)
@@ -149,6 +191,8 @@ class StreamerBotClient(threading.Thread):
                 with connect(self.url, open_timeout=5, close_timeout=2) as ws:
                     self._ws = ws
                     self._handshake(ws)
+                    if self.on_live is not None:
+                        self.list_actions()
                     self._set("connected" if self.can_post else READ_ONLY)
                     delay = 2.0
                     for raw in ws:
@@ -163,6 +207,8 @@ class StreamerBotClient(threading.Thread):
                                          error=msg.get("error"), raw=json.dumps(msg)[:400])
                             if msg.get("status") != "ok":
                                 print(f"chat: Streamer.bot couldn't post a message: {msg.get('error', msg)}")
+                            continue
+                        if isinstance(msg, dict) and self._live_message(msg):
                             continue
                         chat = parse_chat(msg)
                         if chat:
@@ -186,6 +232,14 @@ class StreamerBotClient(threading.Thread):
             ws.send(json.dumps({"request": "Authenticate", "id": "chaos-auth", "authentication": token}))
             self._await_ok(ws, "chaos-auth", "auth rejected by Streamer.bot")
         self.can_post = bool(auth)
+        if self.on_live is not None:
+            events = {**SUBSCRIBE["events"], "Twitch": ["ChatMessage", *PREDICTION_EVENTS]}
+            ws.send(json.dumps({**SUBSCRIBE, "id": "live-subscribe", "events": events}))
+            try:
+                self._await_ok(ws, "live-subscribe", "refused")
+                return
+            except RuntimeError:
+                pass                             # an older Streamer.bot: just the chat, then
         ws.send(json.dumps(SUBSCRIBE))
         self._await_ok(ws, "chaos-subscribe", "Streamer.bot refused the subscription")
 

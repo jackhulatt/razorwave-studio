@@ -1,5 +1,30 @@
 # Status
 
+## Live predictions handover · win or loss, and damage · 26 December 2026 Taipei
+
+`codex/live-predictions` starts at the chat commands, `342d24d`. Not merged, nothing deployed. Details:
+[Predictions](08-audience-and-chat-bingo.md#predictions-win-or-loss-and-damage-built-26-december-2026).
+
+- **Twitch** · Channel Points, through three Streamer.bot actions that Jack makes once, and a fourth for damage. The
+  steps are on the tab.
+- **Damage** · Over or under a number for the vehicle: Jack's average there, leaning on what players typically do when he
+  has hardly played it. The tab has win or loss, damage, or taking turns. It settles when the replay is read.
+- **YouTube** · Our own points: `!bet win 100`, `!points`, `!top`. A right answer doubles the bet.
+- **Each battle** · Opens at the start, closes after 60 seconds, settles when the result is saved. A draw or no result
+  gives the points back. One at a time: after leaving a Tanks battle early, the next opens once that result is in.
+- **Dashboard** · New Predictions tab: the switch (off again after 12 hours), the two platforms, what's happening now,
+  settling by hand, the points list and a check that Streamer.bot has the actions.
+- **Privacy** · Points save a viewer's YouTube name and channel ID, only once they use `!bet` or `!points`, on this PC.
+  Forgotten after 90 days. `PRIVACY.md` says so.
+
+**Tests** · 621 Python tests (50 new) and Ruff passed. Against Jack's recorded battles, 14 of 28 in Warships and 3 of 10
+in Tanks would have gone over their number. A throwaway app in the browser, with pretend viewers and a
+pretend Streamer.bot: a win, a refund, the countdown, the points list and an open damage round.
+**Not tested: real Streamer.bot actions, a real Twitch prediction, or betting in real YouTube chat.**
+
+**Next** · Jack makes the four actions, presses Check Streamer.bot, and plays a battle of each kind with predictions on
+while live. Then kills, surviving and grind questions, then tip alerts once he has picked a provider.
+
 ## Live chat commands handover · 26 December 2026 Taipei
 
 `codex/live-chat-commands` starts at the Live screens commit, `49c125c`. Not merged, nothing deployed. Details:
@@ -15,11 +40,10 @@
 
 **Tests** · 571 Python tests (28 new) and Ruff passed. A throwaway headless app in the browser: every game command,
 saving, a name already taken, removing and switching off. Posting to one platform ran against a fake connection.
-**Not tested: real Streamer.bot, Twitch or YouTube chat.**
+Jack tried `!ship` and `!discord` in his real chats on 26 December: "they both work". He didn't list each check.
+**Not tested: a real broadcast with viewers using them.**
 
-**Next** · Jack fills in his links, then types `!ship` and `!discord` in both chats. Check that each answer comes back
-only there, that YouTube shows the link, and that neither line appears in the on-stream chat box. Then
-predictions (agreed 26 December, not started), then tip alerts once Jack has picked a provider.
+**Next** · Merge after the Live screens branch, which this builds on. Predictions are the next branch, above.
 
 ## Live screens handover · countdown, Starting soon, Be right back, Stream ending · 26 December 2026 Taipei
 

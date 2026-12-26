@@ -15,6 +15,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 
+from .predictions import COMMANDS as POINT_COMMANDS
 from .titles import TITLES
 
 # name → (other names, what it answers)
@@ -27,7 +28,7 @@ GAME = {
     "commands": ((), "The list of commands"),
 }
 ALIASES = {alias: name for name, (others, _) in GAME.items() for alias in others}
-TAKEN = {*GAME, *ALIASES, "vote"}              # !vote belongs to the chaos votes
+TAKEN = {*GAME, *ALIASES, *POINT_COMMANDS, "vote"}      # !vote belongs to the chaos votes
 STARTER = ("discord", "youtube", "twitch", "socials", "subscribe", "donate", "faq", "schedule",
            "server", "mods", "settings", "pc", "newplayer")
 
@@ -212,9 +213,22 @@ class Commands:
             if key in saved:
                 try:
                     self.set({key: saved[key]})
-                except ValueError:
-                    pass                       # a hand-edited value: that part keeps its default
+                except ValueError:             # a hand-edited value: that part keeps its default
+                    if key == "replies" and isinstance(saved[key], list):
+                        self.replies = self._sound(saved[key])
         self.dirty = False
+
+    @staticmethod
+    def _sound(rows: list) -> list[dict]:
+        """Every reply that's fine by itself: one bad row (say, a name the app has since taken) never
+        costs Jack the others."""
+        out: list[dict] = []
+        for row in rows[:MAX_REPLIES]:
+            try:
+                out = _replies([*out, row])
+            except ValueError:
+                pass
+        return out
 
     def set(self, p: dict) -> None:
         """From the dashboard: everything is checked before anything changes."""
@@ -252,7 +266,7 @@ class Commands:
             if not self.game[name]:
                 return None
             if name == "commands":
-                listed = [f"!{n}" for n in self._listed(title)]
+                listed = [f"!{n}" for n in [*self._listed(title), *facts.get("extra", ())]]
                 return _fit(["Commands: " + listed[0], *listed[1:]], " ") if listed else None
             return _clip(ANSWERS[name](facts))
         return next((r["text"] for r in self.replies if r["name"] == name and r["on"] and r["text"]
@@ -260,20 +274,30 @@ class Commands:
 
     def ask(self, platform: str, name: str, facts: Callable[[], dict]) -> str | None:
         """A viewer's command: the answer to post, unless it's off or was answered there just now."""
-        if not self.on:
-            return None
-        name, now = ALIASES.get(name, name), self.clock()
-        if now - self.answered.get((platform, name), float("-inf")) < self.cooldown:
+        name = ALIASES.get(name, name)
+        return self.tell(platform, lambda: self.answer(name, facts()), name)
+
+    def tell(self, platform: str, make: Callable[[], str | None], key: str = "") -> str | None:
+        """An answer within the limits, or None. The same ``key`` waits its turn; no key, no wait."""
+        now = self.clock()
+        if not self.on or key and now - self.answered.get((platform, key), float("-inf")) < self.cooldown:
             return None
         recent = self.recent.setdefault(platform, deque(maxlen=BURST))
         if len(recent) == BURST and now - recent[0] < BURST_SECONDS:
             return None
-        text = self.answer(name, facts())
-        if text is not None:
-            self.answered[platform, name] = now
-            recent.append(now)
-            self.posted.append((now, platform, text))
-        return text
+        text = make()
+        if text is None:
+            return None
+        text = _clip(text)
+        if key:
+            self.answered[platform, key] = now
+        recent.append(now)
+        return self.say(platform, text)
+
+    def say(self, platform: str, text: str) -> str:
+        """Remember a line the app is about to post, so the on-stream chat box leaves it out."""
+        self.posted.append((self.clock(), platform, _clip(text)))
+        return _clip(text)
 
     def is_echo(self, platform: str, text: str) -> bool:
         """Our own answer coming back as a chat message."""

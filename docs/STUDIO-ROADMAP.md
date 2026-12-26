@@ -120,7 +120,9 @@ offline. See [setup and acceptance](LIVE-ANALYTICS.md).
 - [x] Countdown, Starting soon, Be right back and Stream ending in Live, run from the dashboard's Screens tab.
 - [x] Jack confirmed they work in his OBS on 26 December.
 - [ ] Use them on a real broadcast.
-- [ ] Chat commands in Live: built and tested locally, waiting for Jack's check in both real chats.
+- [x] Chat commands in Live. Jack confirmed `!ship` and `!discord` work in his real chats on 26 December.
+- [ ] Use the chat commands on a real broadcast.
+- [ ] Win or loss and damage predictions in Live: built and tested locally, waiting for Jack's Streamer.bot actions and a real battle.
 
 ## M2 · Live markers and creator journal
 

@@ -31,6 +31,7 @@
   <a href="#effects" data-tab="effects">Chaos effects</a>
   <a href="#screens" data-tab="screens">Screens</a>
   <a href="#commands" data-tab="commands">Commands</a>
+  <a href="#predictions" data-tab="predictions">Predictions</a>
   <a href="#broadcast" data-tab="broadcast">Broadcast<span class="dot" id="trackingDot" hidden></span></a>
   <span class="gap"></span>
   <a href="#game" data-tab="game">New game</a>
@@ -329,6 +330,71 @@
           <button>Show the reply</button></form>
         <p id="cmReply" role="status"></p>
         <p class="muted">Only shown here, never posted. Uses the saved replies.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== PREDICTIONS ============================== -->
+<section id="t-predictions">
+  <div class="cols2">
+    <div>
+      <div class="panel stack">
+        <h2>Every battle</h2>
+        <p class="soft">When a battle starts, viewers get 60 seconds to say how it will go. Win or loss settles when the result
+          is saved, damage when the replay is read. If there's no answer, everyone gets their points back.</p>
+        <label><input type="checkbox" id="prOn"> Open one for every battle</label>
+        <p class="muted">Turns itself off after 12 hours.</p>
+        <label>Ask <select id="prAsk"><option value="result">Win or loss</option><option value="damage">Over or under a damage number</option>
+          <option value="turns">Take turns</option></select></label>
+        <p class="muted" id="prAskNote">The number comes from your average in that ship or tank. If you've hardly played it, it leans on what players
+          typically do there. If there's no fair number, it asks win or loss.</p>
+        <div class="row"><label><input type="checkbox" id="prTwitch"> Twitch</label>
+          <label><input type="checkbox" id="prYoutube"> YouTube</label></div>
+      </div>
+      <div class="panel stack">
+        <h2>Now</h2>
+        <p id="prNow" role="status"></p>
+        <p id="prTwitchState" class="soft" role="status"></p>
+        <div class="row" id="prButtons"><button data-pr="win"></button><button data-pr="loss"></button>
+          <button class="danger" data-pr="">Give the points back</button></div>
+        <p id="prLast" class="soft"></p>
+      </div>
+    </div>
+    <div>
+      <div class="panel stack">
+        <h2>YouTube points</h2>
+        <p class="soft">Viewers type <code>!bet win 100</code> (or <code>over</code>), <code>!points</code> or <code>!top</code>. Everyone starts with 500
+          and earns more by chatting. A right answer doubles the bet. Points can't be bought or spent on anything.</p>
+        <table><tbody id="prTop"></tbody></table>
+        <p class="muted" id="prPeople"></p>
+      </div>
+      <div class="panel stack">
+        <h2>Twitch setup</h2>
+        <p id="prSetup" role="status"></p>
+        <details><summary>How to set it up in Streamer.bot</summary>
+          <p style="margin-top:10px">Make these actions with exactly these names. The first three each have one sub-action, from Twitch → Predictions.</p>
+          <ol class="prSteps">
+            <li><code>RW prediction open</code> · Create Prediction. Title “Will this battle be a win?”, first outcome “Win”, second
+              “Loss”, 60 seconds.</li>
+            <li><code>RW prediction settle</code> · Resolve Last Prediction. Winning Index <code>%winner%</code></li>
+            <li><code>RW prediction cancel</code> · Cancel Active Prediction.</li>
+            <li><code>RW prediction damage</code> · Only for damage. Its sub-action is Core → C# → Execute C# Code. Replace what's there with
+              this, then press Compile:
+<pre>using System.Collections.Generic;
+
+public class CPHInline
+{
+    public bool Execute()
+    {
+        CPH.TryGetArg("title", out string title);
+        CPH.TwitchPredictionCreate(title, new List&lt;string&gt; { "Over", "Under" }, 60);
+        return true;
+    }
+}</pre></li>
+          </ol>
+        </details>
+        <div><button id="prCheck">Check Streamer.bot</button></div>
       </div>
     </div>
   </div>
@@ -1237,6 +1303,48 @@ function drawCommands() {
   if (key !== cmDrawn && !cmEdited) { cmDrawn = key; $("cmRows").innerHTML = c.replies.map(cmRow).join(""); }   // never over unsaved edits
 }
 
+// ---- predictions (live/predictions.py) ------------------------------------------------------------
+for (const [id, key] of [["prOn", "on"], ["prTwitch", "twitch"], ["prYoutube", "youtube"]]) {
+  $(id).onchange = ev => liveCmd("predictions", { [key]: ev.target.checked }, "Saved");
+}
+$("prAsk").onchange = ev => liveCmd("predictions", { ask: ev.target.value }, "Saved");
+$("prButtons").onclick = ev => {
+  const b = ev.target.closest("button");
+  if (b) liveCmd("prediction_result", { outcome: b.dataset.pr || null }, "Done");
+};
+$("prCheck").onclick = () => liveCmd("prediction_check", {}, "Asked Streamer.bot");
+setInterval(() => { if (live && live.predictions && live.predictions.current) drawPredictions(); }, 500);     // the countdown
+const PR_TWITCH = { asked: "opening…", open: "open", locked: "betting closed", settling: "settling…", settled: "settled",
+  cancelled: "cancelled, points returned", "not opened": "didn't open. Check the setup, and that no other prediction is running there",
+  "not settled": "didn't settle. Finish it on Twitch yourself" };
+function drawPredictions() {
+  const p = live.predictions;
+  if (!p) return;
+  $("prOn").checked = p.on; $("prTwitch").checked = p.platforms.twitch; $("prYoutube").checked = p.platforms.youtube;
+  const c = p.current, left = c ? Math.max(0, Math.ceil(c.closes - Date.now() / 1000)) : 0;
+  if (document.activeElement !== $("prAsk")) $("prAsk").value = p.ask;
+  $("prAskNote").hidden = p.ask === "result";
+  const a = side => side === "win" || side === "loss" ? "a " + side : side;
+  const num = n => n.toLocaleString("en-GB");
+  const bets = c ? c.sides.map(s => `${num(s.points)} on ${a(s.side)} (${s.people === 1 ? "1 person" : s.people + " people"})`).join(", ") : "";
+  $("prNow").textContent = !c ? (p.on ? "Waiting for the next battle." : "Off.")
+    : `Battle ${c.no}, ${c.line ? `over or under ${num(c.line)} damage in the ${c.vehicle}` : "win or loss"}: ${c.betting ? `betting closes in ${left} s` : "waiting for the result"}.` + (c.youtube ? ` YouTube: ${bets}.` : "");
+  $("prTwitchState").textContent = PR_TWITCH[p.twitch] ? `Twitch: ${PR_TWITCH[p.twitch]}.` : "";
+  $("prTwitchState").classList.toggle("warn", p.twitch.startsWith("not "));
+  $("prButtons").hidden = !c;
+  if (c) c.sides.forEach((s, i) => { const b = $("prButtons").children[i]; b.dataset.pr = s.side; b.textContent = `It was ${a(s.side)}`; });
+  for (const b of $("prButtons").children) b.disabled = !!b.dataset.pr && !!c && c.betting;
+  const l = p.last;
+  $("prLast").textContent = !l ? "" : `Last one, battle ${l.no}: ` + (["win", "loss", "over", "under"].includes(l.outcome)
+    ? `${l.kind === "damage" ? `${l.damage == null ? "" : num(l.damage) + " damage, "}${l.outcome} ${num(l.line)}` : l.outcome}, ${l.right} of ${l.bets} right on YouTube.` : `points given back (${l.why}).`);
+  $("prTop").innerHTML = p.top.map(([name, n], i) => `<tr><td>${i + 1}</td><td>${esc(name)}</td><td>${n.toLocaleString("en-GB")}</td></tr>`).join("");
+  $("prPeople").textContent = p.people ? `${p.people === 1 ? "1 person has" : p.people + " people have"} points.` : "Nobody has points yet.";
+  const m = p.missing;
+  $("prSetup").textContent = m == null ? "Streamer.bot hasn't been checked: it isn't connected yet."
+    : m.length ? `Streamer.bot is missing: ${m.join(", ")}.` : "Streamer.bot has every action it needs.";
+  $("prSetup").classList.toggle("warn", !!(m && m.length));
+}
+
 // ---- settings -----------------------------------------------------------------------------------
 function settingChoice(id, key) {
   $(id).addEventListener("click", ev => {
@@ -1429,7 +1537,7 @@ LiveBus.on((kind, m, data) => {
   if (m === "live") {
     live = data;
     drawTop(); drawNotices(); drawNow(); drawResult(); drawBattles(); drawTonight(); drawGrinds(); drawOnStream();
-    drawSetup(false); drawShipSetup(false); drawGameInfo(); drawScreens(); drawCommands(); drawSettings(); drawShipsTab();
+    drawSetup(false); drawShipSetup(false); drawGameInfo(); drawScreens(); drawCommands(); drawPredictions(); drawSettings(); drawShipsTab();
     lastPhase = live.phase;
   }
 });

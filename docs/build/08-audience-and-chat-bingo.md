@@ -17,7 +17,25 @@
 - **Limits:** one answer per command per platform every 20 seconds (adjustable), five answers per platform in 20 seconds.
 - `!vote` stays with the chaos votes. A reply can't start with `!` or `/`, so it can't set off another command.
 
-### Predictions (agreed with Jack, 26 December 2026; not built)
+### Predictions: win or loss, and damage (built 26 December 2026)
+`live/predictions.py`, saved in `data/live/predictions.json`, run from the dashboard's Predictions tab.
+
+- **Flow:** `LiveApp._watch_predictions` opens one as a battle starts and settles it from that battle's saved outcome.
+  In Warships that is when Jack saves the form (a replay only suggests); in Tanks the replay saves it.
+- **Twitch:** `DoAction` runs `RW prediction open`, `settle` (with `%winner%`, 0 for a win, 1 for a loss) and `cancel`.
+  The app only settles one it saw Twitch confirm, so a prediction Jack opens himself is never touched.
+- **Damage number** (`live/averages.py`): (his damage + 10 × typical) ÷ (his battles + 10), rounded. Typical is the public
+  figure for the vehicle (wows-numbers, XVM's WN8 list; Wargaming's API has only one player's own) times how he usually
+  compares. A vehicle missing from the list uses its tier and class. Fetched weekly into `data/live/damage.json`.
+- **Damage rounds:** exactly the number counts as over. No replay reading, or no fair number, asks win or loss instead. A
+  different vehicle than expected, or a replay without a damage figure, gives the points back. On Twitch the title changes
+  each time, so `RW prediction damage` is a small C# action: the docs don't say Create Prediction can take a variable.
+- **YouTube:** 500 points to start, 10 a minute for chatting, 300 a day at most. One bet per person per battle, and a new one
+  replaces it. A right answer pays double, so it works with a single viewer. A bet counts even if the bot stays quiet.
+- **Quiet chat:** the opening line is only posted if someone wrote in YouTube chat in the last 30 minutes, and the
+  result only if somebody bet.
+
+Agreed rules:
 - Channel Points on Twitch, our own points on YouTube, never exchanged for each other.
 - No prizes: points buy leaderboard places and shoutouts only, and donations never earn them.
 - Only about the games being played (win, damage, kills, a grind), never slots or roulette.

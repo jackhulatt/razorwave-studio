@@ -9,6 +9,12 @@ and its YouTube Analytics reports: views, watch time, audience retention, traffi
 impressions and subscriber counts. These are aggregate figures; no data about individual
 viewers is requested or stored.
 
+**Stream chat points.** During live streams the owner's computer reads the stream's chat. A
+viewer who uses a points command (`!bet`, `!points`) has their YouTube display name, channel
+ID, points balance, current bet and when they were last seen saved on that computer. This isn't uploaded
+or shared, though balances and results are posted in the stream's chat. It's deleted after 90 days without using it.
+Chat messages themselves aren't stored. To have your points deleted sooner, use the contact below.
+
 **Where data goes.** Data is stored in a database on the owner's own computer or server.
 It is not sold, shared with third parties or used for advertising. The OAuth token is stored
 locally and is never committed to this repository.
