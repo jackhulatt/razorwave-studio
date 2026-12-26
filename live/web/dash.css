@@ -159,6 +159,9 @@ td input[data-ship] { min-width: 130px; }
 #grAdd .kv { grid-template-columns: auto minmax(0, 1fr); }
 #grAdd select, #grAdd input { width: 100%; min-width: 0; }
 #grOtherRows { max-height: 260px; overflow-y: auto; }
+#grinds select[data-gr=next] { max-width: 210px; }
+#grOtherRows .row { flex-wrap: wrap; }
+#grOtherRows .going { flex-basis: 100%; }
 #grOtherRows .row { gap: 10px; padding: 5px 0; border-top: 1px solid var(--line); }
 #grAdd select, #grXp { width: 100%; min-width: 0; }
 

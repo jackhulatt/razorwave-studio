@@ -168,6 +168,37 @@ def test_changing_a_target(grinds):
     assert grinds.count(SKODA, 1100, 1200, 500) is None                   # not added again
 
 
+def test_he_picks_which_tank_to_go_for_after_researching_another(grinds):
+    grinds.now.time = 9000.0
+    grinds.in_garage({"at": 1000, "xp": {SKODA: 100}, "unlocks": [SKODA]})
+    grinds.played(SKODA, 2000)
+    grinds.count(SKODA, 2000, 2100, 900)
+    grinds.in_garage({"at": 3000, "xp": {SKODA: 1000}, "unlocks": [SKODA, T17]})
+    r = row(grinds)
+    assert r["next_id"] == T17 and r["researched"]
+    assert {c["id"]: c["got"] for c in r["choices"]} == {T17: True, KON: False}
+    target(grinds, to=KON, xp=None)                                  # the XP stays as it is
+    r = row(grinds)
+    assert (r["next_id"], r["researched"], r["xp"], r["known"]) == (KON, False, 1000, True)
+    assert r["need"] == grinds.next_tanks(SKODA)[KON]
+    grinds.in_garage({"at": 4000, "xp": {SKODA: 1500}, "unlocks": [SKODA, T17]})
+    grinds.played(T17, 5000)                                         # playing the other one changes nothing
+    grinds.played(SKODA, 6000)
+    assert row(grinds)["next_id"] == KON and row(grinds)["xp"] == 1500 and not grinds.undo
+
+
+def test_a_finished_tank_can_go_for_another_one(grinds):
+    target(grinds, xp="60,000")
+    grinds.played(SKODA, 2000)
+    grinds.played(T17, 3000)
+    assert row(grinds) is None and grinds.undo
+    other = next(o for o in grinds.others() if o["tank_id"] == SKODA)
+    assert {c["id"]: c["got"] for c in other["choices"]} == {T17: True, KON: False}
+    grinds.now.time = 4000.0
+    target(grinds, to=KON, xp=None)
+    assert row(grinds)["next_id"] == KON and grinds.undo is None
+
+
 def test_what_can_be_a_target(grinds):
     for bad in ({"tank_id": PREMIUM, "next_id": T17}, {"tank_id": 77, "next_id": T17}, {},
                 {"tank_id": SKODA, "next_id": END}, {"tank_id": SKODA, "next_id": T17, "xp": "lots"},

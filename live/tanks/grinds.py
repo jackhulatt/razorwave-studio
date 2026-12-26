@@ -228,8 +228,15 @@ class Grinds:
 
     def left(self, t: dict) -> dict[int, int]:
         """The tanks after this one that he doesn't have yet, as far as the app knows."""
-        return {i: x for i, x in self.next_tanks(t["tank_id"]).items()
-                if not self._has(i) and i not in self.have and not self._last(i)}
+        return {i: x for i, x in self.next_tanks(t["tank_id"]).items() if not self._got_tank(i)}
+
+    def _got_tank(self, i: int) -> bool:
+        return self._has(i) or i in self.have or bool(self._last(i))
+
+    def _choices(self, t: dict) -> list[dict]:
+        """Every tank after this one, for the dashboard's "Going for" menu. `got`: he has it already."""
+        return [{"id": i, "name": self._name(i), "xp": x, "got": self._got_tank(i)}
+                for i, x in self.next_tanks(t["tank_id"]).items()]
 
     def _has(self, i: int) -> bool:
         """This tank or module is researched, as far as the log or the game mod says."""
@@ -286,6 +293,8 @@ class Grinds:
         t, now = self._ensure(tank_id, self.clock()), self.clock()
         if t["next_id"] != next_id:
             t.update(next_id=next_id, chosen=now, stay=False, need=None)
+            if self.undo and self.undo["tank_id"] == tank_id:      # he's grinding it again: nothing to undo
+                self.undo = None
         if auto:
             t["need"] = None
         elif need is not None and (need != self.need(t) or self._path(t) is None):
@@ -516,8 +525,7 @@ class Grinds:
                         "modules": sum(x for i, x in path.items() if not self._has(i))
                         if t["need"] is None else 0,
                         "price": leads.get(n), **self._source(t),
-                        "choices": [{"id": i, "name": self._name(i), "xp": x}
-                                    for i, x in (self.left(t) or leads).items()]})
+                        "choices": self._choices(t)})
         return out
 
     @staticmethod
@@ -534,6 +542,7 @@ class Grinds:
         rest.sort(key=lambda t: -t["last"])
         return [{"tank_id": t["tank_id"], "name": self._name(t["tank_id"]), "xp": self.total(t),
                  "known": t["known"], "last": t["last"] or None, "hidden": t["hidden"], **self._source(t),
+                 "next_id": self.next_of(t), "choices": self._choices(t),
                  "can_pin": bool(self.left(t) or (t["next_id"] and not self.finished(t)))}
                 for t in rest[:MAX_OTHERS]]
 

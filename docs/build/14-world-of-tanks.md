@@ -199,7 +199,8 @@ Jack grinds several tanks at once and leaves battles early, so results land out 
   or when its next tank is researched and he has played another. Pinned ones stay. Hidden ones stay away, still counted.
 
 **What's next** - the only tank after it that he doesn't have yet, or the one the log saw him research. With several left,
-the dashboard asks, and the row shows XP so far without a bar. "Has" means the log saw it researched, he has a battle
+the dashboard asks, and the row shows XP so far without a bar. Each tank that leads to several has a "Going for" menu,
+so Jack can change it at any time: after the KV-1S, the KV-1 can go for the KV-2 or T-150. "Has" means the log saw it researched, he has a battle
 in it, or Wargaming counts battles in it.
 
 **XP needed** - the next tank, plus the modules before it (from Wargaming's `modules_tree`), minus the ones the log saw him

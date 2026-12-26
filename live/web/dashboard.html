@@ -977,7 +977,6 @@ $("grinds").addEventListener("click", async ev => {
   if (act === "hide") return liveCmd("grind_hide", { tank_id: id }, "Off the stream. Its XP is still counted");
   if (act === "show") return liveCmd("grind_show", { tank_id: id }, "Back when you play it");
   const box = b.closest(".grind"), r = live.grinds.rows.find(x => x.tank_id === id);
-  if (act === "choose") return liveCmd("grind_set", { tank_id: id, next_id: Number(b.dataset.next) }, "Set");
   if (act === "auto") return liveCmd("grind_set", { tank_id: id, next_id: r.next_id, need: "auto" }, "The app works it out again");
   if (act === "price") return liveCmd("grind_set", { tank_id: id, next_id: r.next_id, need: r.price }, "Modules left out");
   const xp = box.querySelector("[name=xp]"), need = box.querySelector("[name=need]");
@@ -988,6 +987,18 @@ $("grinds").addEventListener("click", async ev => {
   document.activeElement.blur();
   await liveCmd("grind_set", body, "Saved");
 });
+$("grinds").addEventListener("change", async ev => {
+  const s = ev.target.closest("select[data-gr=next]");
+  if (!s || !s.value) return;
+  s.blur();
+  await liveCmd("grind_set", { tank_id: Number(s.dataset.id), next_id: Number(s.value) }, `Going for the ${s.selectedOptions[0].dataset.name}`);
+});
+function grGoing(r) {                                       // a menu if it leads to several tanks
+  const c = r.choices || [], next = c.find(x => x.id === r.next_id);
+  if (c.length < 2) return next ? `<span class="soft">to ${esc(next.name)}</span>` : "";
+  return `<label class="soft">Going for <select data-gr="next" data-id="${r.tank_id}" aria-label="${esc(r.name)}: going for">
+    ${next ? "" : '<option value="">Pick a tank</option>'}${c.map(x => `<option value="${x.id}" data-name="${esc(x.name)}"${x === next ? " selected" : ""}>${esc(x.name)}${x.got ? " (you have it)" : ""}</option>`).join("")}</select></label>`;
+}
 const grWhen = at => new Date(at * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 function grSource(r) {                                      // how the app knows
   if (!r.known) return `earned in the last ${plural(r.added, "battle")}, on top of what was there`;
@@ -1011,28 +1022,29 @@ function drawGrinds() {
     $("grUndo").querySelector("button").onclick = () => liveCmd("grind_undo", {}, "Put back");
   }
   const others = g.others || [], key = JSON.stringify([g.rows, others]);
-  if (key === grDrawn || $("grRows").contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+  const busy = document.activeElement;                      // typing, or a menu is open: leave it alone
+  if (key === grDrawn || $("grinds").contains(busy) && !$("grAdd").contains(busy) && /^(INPUT|SELECT)$/.test(busy.tagName)) return;
   grDrawn = key;
   const btn = (act, id, text, more = "") => `<button class="link" data-gr="${act}" data-id="${id}"${more}>${text}</button>`;
   $("grRows").innerHTML = g.rows.map(r => { const bar = r.need && (r.known || r.researched); return `<div class="grind"><div class="row"><b>${esc(r.name)}</b><span class="grow"></span>
       <span class="soft">${r.in_battle ? "In battle" : r.researched ? "Researched" : r.ready ? "Ready to research" : bar ? Math.floor(100 * r.xp / r.need) + "%" : ""}</span></div>
     ${bar ? `<progress max="${r.need}" value="${r.researched ? r.need : Math.min(r.xp, r.need)}" aria-label="${esc(r.name)} progress"></progress>` : ""}
-    <div class="row"><span class="soft">${r.next ? "to " + esc(r.next) : "What's next?"}</span><span class="grow"></span>
+    <div class="row">${grGoing(r)}<span class="grow"></span>
       ${r.pinned ? btn("unpin", r.tank_id, "Unpin") : btn("pin", r.tank_id, "Pin")}${btn("hide", r.tank_id, "Hide")}</div>
     <p class="muted">${full(r.xp)} XP${grSource(r) ? `: ${grSource(r)}` : ""}</p>
+    ${r.researched && r.choices.some(c => !c.got) ? `<p class="soft">You have the ${esc(r.next)} now. Pick what this tank is going for next.</p>` : ""}
     ${r.known ? "" : '<p class="warn">The game hasn\'t logged the XP on this tank yet. It usually does within a battle or two, or type it here.</p>'}
     ${r.missing ? `<p class="warn">${plural(r.missing, "battle")} in this tank ${r.missing === 1 ? "has" : "have"} no result in the replays here. The next figure from the game will include ${r.missing === 1 ? "it" : "them"}, or check the XP yourself.</p>` : ""}
     ${r.next ? `<div class="row"><label>XP <input name="xp" inputmode="numeric" value="${r.known ? full(r.xp) : ""}"></label>
       <label>of <input name="need" inputmode="numeric" value="${full(r.need)}"></label>
       <button class="small" data-gr="save" data-id="${r.tank_id}">Save</button></div>
       ${r.modules ? `<p class="muted">Includes ${full(r.modules)} for modules. ${btn("price", r.tank_id, "I have those already")}</p>` : ""}
-      ${r.auto ? "" : `<p class="muted">You typed the XP needed. ${btn("auto", r.tank_id, "Work it out for me")}</p>`}`
-      : `<div class="row">${r.choices.map(c =>
-        `<button class="small" data-gr="choose" data-id="${r.tank_id}" data-next="${c.id}">${esc(c.name)}</button>`).join("")}</div>`}</div>`; }).join("");
+      ${r.auto ? "" : `<p class="muted">You typed the XP needed. ${btn("auto", r.tank_id, "Work it out for me")}</p>`}` : ""}</div>`; }).join("");
   $("grOthers").hidden = !others.length;
   $("grOthers").querySelector("summary").textContent = `Every other tank (${others.length})`;
   $("grOtherRows").innerHTML = others.map(r => `<div class="row" title="${esc(grSource(r))}"><span>${esc(r.name)}</span><span class="grow"></span>
-    <span class="soft">${r.known ? "" : "+"}${full(r.xp)} XP</span>${r.hidden ? btn("show", r.tank_id, "Show") : r.can_pin ? btn("pin", r.tank_id, "Pin") : ""}</div>`).join("");
+    <span class="soft">${r.known ? "" : "+"}${full(r.xp)} XP</span>${r.hidden ? btn("show", r.tank_id, "Show") : r.can_pin ? btn("pin", r.tank_id, "Pin") : ""}
+    ${(r.choices || []).some(c => !c.got) ? `<div class="going">${grGoing(r)}</div>` : ""}</div>`).join("");
 }
 
 const widgetForm = $("battleWidget"), sample = $("widgetSample");

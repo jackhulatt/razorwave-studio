@@ -8,12 +8,17 @@ Aslain's custom mods folder since 27 December. Details:
 
 - **Mod** · A small read-only mod saves the XP on every tank and everything researched, in the garage only.
 - **App** · Uses that file when it's there, and the log and replays when it isn't. The Grinds box says when it last came.
+- **Going for** · Every tank that leads to several has a menu in the Grinds box for which one it's working towards.
 
-**Tests** · 651 Python tests (10 new) and Ruff passed. The built mod ran in the game's own Python 2.7 with a pretend game
+**Tests** · 654 Python tests (12 new) and Ruff passed. The built mod ran in the game's own Python 2.7 with a pretend game
 around it. A copy of Jack's 37 records took a pretend garage file without changing a known total.
-**Not tested: the mod inside the real game, or its file from a real garage.**
+In Jack's real garage on 27 December it loaded without errors and saved 37 tanks and 3,956 researched items. The app had it
+within a second, and all 37 totals match. Of 11 tanks with an exact figure in the log, 10 are the same, and the Škoda T 17
+differs by exactly the battle played since. **Not tested: a battle, or research, with the mod running.**
 
-**Next** · Jack opens the garage and compares a few tanks. `game.log` should say `[razorwave_xp] version 1.0.0 loaded`.
+The menu was tried in a throwaway app with Jack's data: the KV-1 went from the KV-1S to the T-150, on the card too.
+
+**Next** · Jack plays a battle and researches something with the mod running, and compares with the garage.
 
 ## Live automatic grinds handover · XP for every tank, and pins · 27 December 2026 Taipei
 
