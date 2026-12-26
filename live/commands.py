@@ -5,7 +5,8 @@ Two kinds, both on the dashboard's Commands tab and saved in ``data/live/command
 - replies: Jack's own words (links, FAQs). One without words is off, so nothing half-finished is posted
 
 ``Commands`` decides what to say and how often. The app hands it the facts and does the posting, on the
-main loop. Nobody typing a command changes nothing, and nothing here is ever posted unasked.
+main loop. Nobody typing a command changes nothing. The one thing posted unasked is the ``!donate`` reply,
+on YouTube, every so often while people are chatting there (``reminder``).
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ MAX_REPLIES = 40
 COOLDOWN = 20                                  # seconds before the same command answers again there
 BURST, BURST_SECONDS = 5, 20.0                 # and at most this many answers per platform in that time
 ECHO_SECONDS = 60.0
+REMIND = 60                                    # minutes between the unasked !donate posts
 
 COMMAND = re.compile(r"!([^\W\d_]\w*)(?=\s|$)")
 NAME = re.compile(r"[a-z][a-z0-9]{1,19}")
@@ -198,18 +200,27 @@ def _cooldown(raw) -> int:
     return raw
 
 
+def _minutes(raw) -> int:
+    if type(raw) is not int or not 15 <= raw <= 240:
+        raise ValueError("The donate link can go out every 15 to 240 minutes")
+    return raw
+
+
 class Commands:
     def __init__(self, saved: dict | None = None, clock: Callable[[], float] = time.monotonic):
         self.clock = clock
         self.dirty = False
         self.on, self.cooldown = True, COOLDOWN
+        self.remind, self.remind_minutes = True, REMIND
+        self.seen_at: float | None = None      # the last YouTube message
+        self.remind_from = 0.0                 # the wait for the next !donate post counts from here
         self.game = dict.fromkeys(GAME, True)
         self.replies = _replies([{"name": n} for n in STARTER])
         self.answered: dict[tuple[str, str], float] = {}      # (platform, command) → when
         self.recent: dict[str, deque[float]] = {}
         self.posted: deque[tuple[float, str, str]] = deque(maxlen=20)
         saved = saved if isinstance(saved, dict) else {}
-        for key in ("on", "cooldown", "game", "replies"):
+        for key in ("on", "cooldown", "remind", "remind_minutes", "game", "replies"):
             if key in saved:
                 try:
                     self.set({key: saved[key]})
@@ -232,18 +243,23 @@ class Commands:
 
     def set(self, p: dict) -> None:
         """From the dashboard: everything is checked before anything changes."""
-        on, game = p.get("on", self.on), p.get("game", {})
-        if (type(on) is not bool or not isinstance(game, dict)
+        on, game, remind = p.get("on", self.on), p.get("game", {}), p.get("remind", self.remind)
+        if (type(on) is not bool or type(remind) is not bool or not isinstance(game, dict)
                 or any(k not in GAME or type(v) is not bool for k, v in game.items())):
             raise ValueError("Expected an on/off setting")
         cooldown = _cooldown(p.get("cooldown", self.cooldown))
+        minutes = _minutes(p.get("remind_minutes", self.remind_minutes))
         replies = _replies(p["replies"]) if "replies" in p else self.replies
+        if remind and not self.remind:         # just switched on: a full wait first
+            self.remind_from = self.clock()
+        self.remind, self.remind_minutes = remind, minutes
         self.on, self.cooldown, self.replies = on, cooldown, replies
         self.game.update(game)
         self.dirty = True
 
     def to_dict(self) -> dict:
-        return {"on": self.on, "cooldown": self.cooldown, "game": dict(self.game),
+        return {"on": self.on, "cooldown": self.cooldown, "remind": self.remind,
+                "remind_minutes": self.remind_minutes, "game": dict(self.game),
                 "replies": [dict(r) for r in self.replies]}
 
     def state(self) -> dict:
@@ -293,6 +309,28 @@ class Commands:
             self.answered[platform, key] = now
         recent.append(now)
         return self.say(platform, text)
+
+    def seen(self) -> None:
+        """Someone wrote in YouTube chat. The first message after a long gap is a new stream: the wait
+        for the donate link starts again, so it never greets the first viewer."""
+        now = self.clock()
+        if self.seen_at is None or now - self.seen_at >= self.remind_minutes * 60:
+            self.remind_from = now
+        self.seen_at = now
+
+    def reminder(self, title: str, awake: float) -> str | None:
+        """The !donate reply when it's due on YouTube: only while someone has written there in the last
+        ``awake`` seconds, and a viewer's own !donate starts the wait again."""
+        now = self.clock()
+        if not (self.on and self.remind) or self.seen_at is None or now - self.seen_at >= awake:
+            return None
+        since = max(self.remind_from, self.answered.get(("youtube", "donate"), self.remind_from))
+        if now - since < self.remind_minutes * 60:
+            return None
+        text = self.answer("donate", {"live": {"title": title}})
+        if text:
+            self.remind_from = self.answered["youtube", "donate"] = now
+        return text
 
     def say(self, platform: str, text: str) -> str:
         """Remember a line the app is about to post, so the on-stream chat box leaves it out."""

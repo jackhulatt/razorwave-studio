@@ -319,6 +319,10 @@
         <p class="soft" id="cmChat" role="status"></p>
         <form class="row" id="cmWait"><label>Wait <input id="cmCooldown" type="number" min="5" max="600" required style="width:76px">
           seconds before answering the same command again</label><button>Set</button></form>
+        <label><input type="checkbox" id="cmRemind"> Post the !donate reply in YouTube chat now and then</label>
+        <form class="row" id="cmRemindForm"><label>Every <input id="cmMinutes" type="number" min="15" max="240" required style="width:76px">
+          minutes</label><button>Set</button></form>
+        <p class="muted">Only while someone has written there in the last 30 minutes. The first one waits the full time.</p>
       </div>
       <div class="panel stack">
         <h2>From the game</h2>
@@ -1275,6 +1279,8 @@ $("cmForm").onsubmit = async ev => {
 };
 $("cmOn").onchange = ev => liveCmd("commands", { on: ev.target.checked }, ev.target.checked ? "Commands on" : "Commands off");
 $("cmWait").onsubmit = ev => { ev.preventDefault(); liveCmd("commands", { cooldown: Number($("cmCooldown").value) }, "Saved"); };
+$("cmRemind").onchange = ev => liveCmd("commands", { remind: ev.target.checked }, "Saved");
+$("cmRemindForm").onsubmit = ev => { ev.preventDefault(); liveCmd("commands", { remind_minutes: Number($("cmMinutes").value) }, "Saved"); };
 $("cmGame").onchange = ev => liveCmd("commands", { game: { [ev.target.dataset.g]: ev.target.checked } }, "Saved");
 $("cmTest").onsubmit = async ev => {
   ev.preventDefault();
@@ -1293,6 +1299,8 @@ function drawCommands() {
   if (!c) return;
   $("cmOn").checked = c.on;
   if (document.activeElement !== $("cmCooldown")) $("cmCooldown").value = c.cooldown;
+  $("cmRemind").checked = c.remind;
+  if (document.activeElement !== $("cmMinutes")) $("cmMinutes").value = c.remind_minutes;
   const game = JSON.stringify(c.game);
   if (game !== cmGameDrawn) {
     cmGameDrawn = game;

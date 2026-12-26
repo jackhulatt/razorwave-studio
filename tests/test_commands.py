@@ -190,3 +190,67 @@ def test_posting_to_one_platform():
     assert chat.post("hi", ("youtube",)) and chat.post("all")
     assert [(m["platform"], m["message"]) for m in sent] == [
         ("youtube", "hi"), ("twitch", "all"), ("youtube", "all")]
+
+
+DONATE = [{"name": "donate", "text": "Tips: here"}]
+
+
+def test_the_donate_link_goes_out_now_and_then():
+    now = [0.0]
+    c = Commands({"replies": DONATE}, clock=lambda: now[0])
+
+    def at(minute, chat=False):
+        now[0] = minute * 60.0
+        if chat:
+            c.seen()
+        return c.reminder("wows", 1800.0)
+
+    assert at(500) is None                                              # nobody has written
+    assert at(501, chat=True) is None                                   # never greets the first viewer
+    assert at(540, chat=True) is None
+    assert at(561) == "Tips: here"
+    assert at(562, chat=True) is None                                   # once, then the full wait
+    assert at(621) is None                                              # chat has gone quiet
+    assert at(621.5, chat=True) == "Tips: here"                         # and picks up again
+    now[0] = 650 * 60.0
+    c.seen()
+    c.ask("youtube", "donate", lambda: {"live": {"title": "wows"}})     # a viewer asked for it
+    assert at(682, chat=True) is None and at(710) == "Tips: here"
+    assert at(3000, chat=True) is None                                  # the next stream
+    c.set({"remind_minutes": 15})
+    assert at(3015) == "Tips: here"
+    c.set({"remind": False})
+    assert at(3031, chat=True) is None
+    c.set({"remind": True})
+    assert at(3032, chat=True) is None and at(3046) == "Tips: here"
+    c.set({"replies": [{"name": "donate", "text": ""}]})
+    assert at(3062, chat=True) is None                                  # no reply written, nothing to post
+    for bad in ({"remind": 1}, {"remind_minutes": 5}, {"remind_minutes": "60"}):
+        with pytest.raises(ValueError):
+            c.set(bad)
+    assert Commands(c.to_dict()).remind_minutes == 15
+
+
+def test_the_donate_link_is_posted_on_youtube_only(make_app):  # noqa: F811
+    app, sent, now = make_app(), [], [0.0]
+    app.commands = Commands({"replies": DONATE}, clock=lambda: now[0])
+    app.post_chat = lambda text, platform: sent.append((platform, text))
+    app.engine.dry_run = False
+    app.chat_in(ChatMessage("twitch", "2", "Bob", "hello"))
+    app.step()
+    now[0] = 3700.0
+    app.step()
+    assert sent == []                                                   # Twitch chat doesn't count
+    app.chat_in(ChatMessage("youtube", "1", "Ann", "hello"))
+    app.step()
+    now[0] += 3000
+    app.chat_in(ChatMessage("youtube", "1", "Ann", "hello"))
+    app.step()
+    now[0] += 700
+    app.engine.dry_run = True
+    app.step()
+    assert sent == []                                                   # a dry run never posts
+    app.engine.dry_run = False
+    app.step()
+    app.step()
+    assert sent == [("youtube", "Tips: here")]

@@ -122,6 +122,7 @@ offline. See [setup and acceptance](LIVE-ANALYTICS.md).
 - [ ] Use them on a real broadcast.
 - [x] Chat commands in Live. Jack confirmed `!ship` and `!discord` work in his real chats on 26 December.
 - [ ] Use the chat commands on a real broadcast.
+- [ ] Donate link in YouTube chat every hour while people are chatting: built and tested locally, not yet seen in real chat.
 - [ ] Win or loss and damage predictions in Live: built and tested locally, waiting for Jack's Streamer.bot actions and a real battle.
 
 ## M2 · Live markers and creator journal

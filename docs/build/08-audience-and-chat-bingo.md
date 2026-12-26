@@ -15,6 +15,9 @@
 - **Game commands** answer from the current session, so `!tonight` counts the same battles as the Tonight panel.
 - **Replies** are Jack's own text, 200 characters at most (YouTube's limit), for both games or just one.
 - **Limits:** one answer per command per platform every 20 seconds (adjustable), five answers per platform in 20 seconds.
+- **Donate link:** the `!donate` reply is also posted unasked, on YouTube only, every 60 minutes (15 to 240, or off).
+  Only while someone has written there in the last 30 minutes. The first waits the full time, and a viewer's own `!donate`
+  starts the wait again.
 - `!vote` stays with the chaos votes. A reply can't start with `!` or `/`, so it can't set off another command.
 
 ### Predictions: win or loss, and damage (built 26 December 2026)

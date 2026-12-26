@@ -848,6 +848,9 @@ class LiveApp:
             except OSError as exc:
                 self._error(f"couldn't save the countdown: {exc.strerror or exc}")
         self._watch_predictions()
+        if self.post_chat is not None and not self.engine.dry_run and (
+                text := self.commands.reminder(self.title_id, CHAT_AWAKE)):
+            self._announce(text)
         if self.predictions.dirty:
             self.predictions.dirty = False
             try:
@@ -918,6 +921,7 @@ class LiveApp:
             self._chat_command(p)
         elif cmd == "chat_seen":
             self.youtube_at = self.predictions.clock()
+            self.commands.seen()
             if self.predictions.on:
                 self.predictions.chatted(p["uid"])
         elif cmd == "streamerbot":

@@ -14,16 +14,19 @@
   gives the points back. One at a time: after leaving a Tanks battle early, the next opens once that result is in.
 - **Dashboard** · New Predictions tab: the switch (off again after 12 hours), the two platforms, what's happening now,
   settling by hand, the points list and a check that Streamer.bot has the actions.
+- **Donate link** · The `!donate` reply goes out in YouTube chat every 60 minutes while people are chatting. The switch
+  and the minutes are on the Commands tab. Tips are on Ko-fi, with Ko-fi's own alert box in Jack's seven OBS scenes.
 - **Privacy** · Points save a viewer's YouTube name and channel ID, only once they use `!bet` or `!points`, on this PC.
   Forgotten after 90 days. `PRIVACY.md` says so.
 
-**Tests** · 621 Python tests (50 new) and Ruff passed. Against Jack's recorded battles, 14 of 28 in Warships and 3 of 10
+**Tests** · 623 Python tests (52 new) and Ruff passed. Against Jack's recorded battles, 14 of 28 in Warships and 3 of 10
 in Tanks would have gone over their number. A throwaway app in the browser, with pretend viewers and a
 pretend Streamer.bot: a win, a refund, the countdown, the points list and an open damage round.
-**Not tested: real Streamer.bot actions, a real Twitch prediction, or betting in real YouTube chat.**
+**Not tested: real Streamer.bot actions, a real Twitch prediction, betting in real YouTube chat, the timed donate link
+in real chat, or a real tip.**
 
 **Next** · Jack makes the four actions, presses Check Streamer.bot, and plays a battle of each kind with predictions on
-while live. Then kills, surviving and grind questions, then tip alerts once he has picked a provider.
+while live. Then kills, surviving and grind questions.
 
 ## Live chat commands handover · 26 December 2026 Taipei
 
