@@ -15,6 +15,11 @@ ID, points balance, current bet and when they were last seen saved on that compu
 or shared, though balances and results are posted in the stream's chat. It's deleted after 90 days without using it.
 Chat messages themselves aren't stored. To have your points deleted sooner, use the contact below.
 
+**Supporters.** When someone tips on Ko-fi or subscribes on Twitch, the owner's computer saves their
+display name, which of the two it was and when. The name is thanked in the stream's chat and shown on stream for
+30 days, then deleted. Amounts and messages aren't saved. A Ko-fi payment that isn't marked public is thanked without a
+name, and no name is saved. To be removed sooner, use the contact below.
+
 **Where data goes.** Data is stored in a database on the owner's own computer or server.
 It is not sold, shared with third parties or used for advertising. The OAuth token is stored
 locally and is never committed to this repository.

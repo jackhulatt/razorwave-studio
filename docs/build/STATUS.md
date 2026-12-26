@@ -1,5 +1,24 @@
 # Status
 
+## Live supporters handover · thank-yous, Ko-fi and donate reminders · 27 December 2026 Taipei
+
+`codex/live-supporters` starts at the donate link, `3754de8`. Not merged, nothing deployed. Details:
+[Supporters](08-audience-and-chat-bingo.md#supporters-ko-fi-tips-and-twitch-subs-built-27-december-2026).
+
+- **Commands** · `!tip` and `!kofi` give the `!donate` reply.
+- **Thank-yous** · Ko-fi tips in both chats, Twitch subs and gifts on Twitch. One switch on the Commands tab.
+- **Side panel** · A "Thank you" page between battles: the last 30 days, newest first, no amounts.
+- **Bottom bar** · Ko-fi takes turns with the YouTube and Twitch handles. All three are about 14% smaller so the address fits.
+- **Reminders** · Twitch as well as YouTube, each on its own clock, in changing words. A tip starts the wait again.
+- **Privacy** · Names only, for 30 days, on this PC. Private Ko-fi tips are never named. `PRIVACY.md` says so.
+
+**Tests** · 633 Python tests (10 new) and Ruff passed. A throwaway app in the browser with pretend supporters: both
+stream panels at their OBS sizes with long names, and the new dashboard controls. **Not tested: a real Ko-fi event, a real
+Twitch sub, or any of it in Jack's OBS and chats.** The Ko-fi field names were read from Streamer.bot itself, not its docs.
+
+**Next** · Jack connects Ko-fi: a Ko-Fi webhook on streamer.bot (User Settings, Webhooks), its address into Ko-fi's
+Settings, API, and Ko-fi's verification token back into the webhook. Then a test from that Ko-fi page.
+
 ## Live predictions handover · win or loss, and damage · 26 December 2026 Taipei
 
 `codex/live-predictions` starts at the chat commands, `342d24d`. Not merged, nothing deployed. Details:

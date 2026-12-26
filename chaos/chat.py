@@ -23,6 +23,9 @@ from dataclasses import dataclass
 SUBSCRIBE = {"request": "Subscribe", "id": "chaos-subscribe",
              "events": {"Twitch": ["ChatMessage"], "YouTube": ["Message"]}}
 PREDICTION_EVENTS = ("PredictionCreated", "PredictionLocked", "PredictionCompleted", "PredictionCanceled")
+# people supporting the stream, for the live app's thank-yous (live/supporters.py)
+SUPPORT_EVENTS = {"Twitch": ("Sub", "ReSub", "GiftSub", "GiftBomb"),
+                  "Kofi": ("Donation", "Subscription", "Resubscription", "ShopOrder", "Commission")}
 READ_ONLY = "connected (read-only: turn on WebSocket auth to post)"
 
 
@@ -94,7 +97,7 @@ class StreamerBotClient(threading.Thread):
         self.url, self.on_message, self.on_status, self.password = url, on_message, on_status, password
         self.platforms, self.as_bot, self.on_post = platforms, as_bot, on_post
         # the live app's extras: Twitch prediction events, the names of Streamer.bot's actions ("actions"),
-        # and an action that couldn't run ("action_failed")
+        # an action that couldn't run ("action_failed"), and a tip or a sub ("support", the event as it came)
         self.on_live = on_live
         self._stop = threading.Event()
         self._ws = None
@@ -159,6 +162,8 @@ class StreamerBotClient(threading.Thread):
                 self.on_live("action_failed", rid.removeprefix("live-action-"))
         elif event.get("source") == "Twitch" and str(event.get("type")).startswith("Prediction"):
             self.on_live("prediction", event["type"])
+        elif event.get("type") in SUPPORT_EVENTS.get(str(event.get("source")).capitalize(), ()):
+            self.on_live("support", msg)
         else:
             return False
         return True
@@ -233,13 +238,20 @@ class StreamerBotClient(threading.Thread):
             self._await_ok(ws, "chaos-auth", "auth rejected by Streamer.bot")
         self.can_post = bool(auth)
         if self.on_live is not None:
-            events = {**SUBSCRIBE["events"], "Twitch": ["ChatMessage", *PREDICTION_EVENTS]}
-            ws.send(json.dumps({**SUBSCRIBE, "id": "live-subscribe", "events": events}))
-            try:
-                self._await_ok(ws, "live-subscribe", "refused")
-                return
-            except RuntimeError:
-                pass                             # an older Streamer.bot: just the chat, then
+            twitch = ["ChatMessage", *PREDICTION_EVENTS]
+            wanted = {**SUBSCRIBE["events"], "Twitch": [*twitch, *SUPPORT_EVENTS["Twitch"]],
+                      "Kofi": list(SUPPORT_EVENTS["Kofi"])}
+            # an older Streamer.bot can refuse the lot over one event it doesn't know: ask for less each time
+            for n, events in enumerate((wanted, {**SUBSCRIBE["events"], "Twitch": twitch})):
+                rid = f"live-subscribe-{n}"
+                ws.send(json.dumps({**SUBSCRIBE, "id": rid, "events": events}))
+                try:
+                    self._await_ok(ws, rid, "refused")
+                    return
+                except RuntimeError:
+                    if n == 0:
+                        print("chat: this Streamer.bot won't send Ko-fi tips or Twitch subs, so there are no "
+                              "automatic thank-yous")
         ws.send(json.dumps(SUBSCRIBE))
         self._await_ok(ws, "chaos-subscribe", "Streamer.bot refused the subscription")
 

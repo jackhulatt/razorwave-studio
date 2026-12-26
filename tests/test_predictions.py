@@ -561,7 +561,7 @@ def test_the_client_asks_for_prediction_events_and_falls_back(modern):
             assert check()
         until(lambda: chats)
         assert heard == [("actions", ["A"]), ("prediction", "PredictionCreated")]
-        assert sum(r["request"] == "Subscribe" for r in asked) == (1 if modern else 2)
+        assert sum(r["request"] == "Subscribe" for r in asked) == (1 if modern else 3)
         assert client.run_action("X", {"winner": 1})
         until(lambda: len(heard) == 3)
         assert asked[-1]["action"] == {"name": "X"} and asked[-1]["args"] == {"winner": 1}

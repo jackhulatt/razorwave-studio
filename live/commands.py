@@ -5,8 +5,8 @@ Two kinds, both on the dashboard's Commands tab and saved in ``data/live/command
 - replies: Jack's own words (links, FAQs). One without words is off, so nothing half-finished is posted
 
 ``Commands`` decides what to say and how often. The app hands it the facts and does the posting, on the
-main loop. Nobody typing a command changes nothing. The one thing posted unasked is the ``!donate`` reply,
-on YouTube, every so often while people are chatting there (``reminder``).
+main loop. Nobody typing a command changes nothing. The one thing posted unasked is the donate link, every
+so often on each platform while people are chatting there (``reminder``), in a few wordings taking turns.
 """
 
 from __future__ import annotations
@@ -33,12 +33,23 @@ TAKEN = {*GAME, *ALIASES, *POINT_COMMANDS, "vote"}      # !vote belongs to the c
 STARTER = ("discord", "youtube", "twitch", "socials", "subscribe", "donate", "faq", "schedule",
            "server", "mods", "settings", "pc", "newplayer")
 
+# other names for one of Jack's replies, unless he has written one under that name
+REPLY_ALIASES = {"tip": "donate", "kofi": "donate"}
+
 TEXT_MAX = 200                                 # YouTube's limit for a chat message
 MAX_REPLIES = 40
 COOLDOWN = 20                                  # seconds before the same command answers again there
 BURST, BURST_SECONDS = 5, 20.0                 # and at most this many answers per platform in that time
 ECHO_SECONDS = 60.0
-REMIND = 60                                    # minutes between the unasked !donate posts
+REMIND = 60                                    # minutes between the unasked donate posts, per platform
+PLATFORMS = ("youtube", "twitch")
+MAX_LINES = 5                                  # wordings besides the !donate reply, which goes first
+REMIND_LINES = (
+    "Enjoying the stream? There's a Ko-fi if you fancy chipping in, and no worries if not: "
+    "https://ko-fi.com/razorwavetv",
+    "Thanks for watching. If tonight's been worth a coffee there's a Ko-fi, and if not, fair enough: "
+    "https://ko-fi.com/razorwavetv",
+)
 
 COMMAND = re.compile(r"!([^\W\d_]\w*)(?=\s|$)")
 NAME = re.compile(r"[a-z][a-z0-9]{1,19}")
@@ -206,21 +217,45 @@ def _minutes(raw) -> int:
     return raw
 
 
+def _lines(raw) -> list[str]:
+    if not isinstance(raw, list) or any(not isinstance(x, str) for x in raw):
+        raise ValueError("Expected the reminders, one per line")
+    out = [line for x in raw if (line := " ".join(x.split()))]
+    if len(out) > MAX_LINES:
+        raise ValueError(f"{MAX_LINES} reminders at most, besides the !donate reply")
+    for line in out:
+        if len(line) > TEXT_MAX:
+            raise ValueError(f"Each reminder can be {TEXT_MAX} characters at most")
+        if line[0] in "!/":
+            raise ValueError(f"A reminder can't start with {line[0]}")
+    return out
+
+
+def _remind_in(raw, base: dict[str, bool]) -> dict[str, bool]:
+    if not isinstance(raw, dict) or any(k not in PLATFORMS or type(v) is not bool for k, v in raw.items()):
+        raise ValueError("Expected an on/off setting")
+    return {**base, **raw}
+
+
 class Commands:
     def __init__(self, saved: dict | None = None, clock: Callable[[], float] = time.monotonic):
         self.clock = clock
         self.dirty = False
         self.on, self.cooldown = True, COOLDOWN
         self.remind, self.remind_minutes = True, REMIND
-        self.seen_at: float | None = None      # the last YouTube message
-        self.remind_from = 0.0                 # the wait for the next !donate post counts from here
+        self.remind_in = dict.fromkeys(PLATFORMS, True)
+        self.remind_lines = list(REMIND_LINES)
+        self.seen_at: dict[str, float] = {}    # platform → its last message
+        self.remind_from = dict.fromkeys(PLATFORMS, 0.0)      # its next donate post waits from here
+        self.turn = dict.fromkeys(PLATFORMS, 0)               # which wording is next there
         self.game = dict.fromkeys(GAME, True)
         self.replies = _replies([{"name": n} for n in STARTER])
         self.answered: dict[tuple[str, str], float] = {}      # (platform, command) → when
         self.recent: dict[str, deque[float]] = {}
         self.posted: deque[tuple[float, str, str]] = deque(maxlen=20)
         saved = saved if isinstance(saved, dict) else {}
-        for key in ("on", "cooldown", "remind", "remind_minutes", "game", "replies"):
+        for key in ("on", "cooldown", "remind", "remind_minutes", "remind_in", "remind_lines", "game",
+                    "replies"):
             if key in saved:
                 try:
                     self.set({key: saved[key]})
@@ -250,16 +285,21 @@ class Commands:
         cooldown = _cooldown(p.get("cooldown", self.cooldown))
         minutes = _minutes(p.get("remind_minutes", self.remind_minutes))
         replies = _replies(p["replies"]) if "replies" in p else self.replies
-        if remind and not self.remind:         # just switched on: a full wait first
-            self.remind_from = self.clock()
+        remind_in = _remind_in(p.get("remind_in", {}), self.remind_in)
+        lines = _lines(p["remind_lines"]) if "remind_lines" in p else self.remind_lines
+        for k in PLATFORMS:                    # just switched on: a full wait first
+            if remind and remind_in[k] and not (self.remind and self.remind_in[k]):
+                self.remind_from[k] = self.clock()
         self.remind, self.remind_minutes = remind, minutes
+        self.remind_in, self.remind_lines = remind_in, lines
         self.on, self.cooldown, self.replies = on, cooldown, replies
         self.game.update(game)
         self.dirty = True
 
     def to_dict(self) -> dict:
         return {"on": self.on, "cooldown": self.cooldown, "remind": self.remind,
-                "remind_minutes": self.remind_minutes, "game": dict(self.game),
+                "remind_minutes": self.remind_minutes, "remind_in": dict(self.remind_in),
+                "remind_lines": list(self.remind_lines), "game": dict(self.game),
                 "replies": [dict(r) for r in self.replies]}
 
     def state(self) -> dict:
@@ -274,10 +314,16 @@ class Commands:
         return names + [r["name"] for r in self.replies
                         if r["on"] and r["text"] and r["title"] in ("", title)]
 
+    def _known_as(self, name: str) -> str:
+        """The command behind another name for it."""
+        if name in REPLY_ALIASES and not any(r["name"] == name for r in self.replies):
+            return REPLY_ALIASES[name]
+        return ALIASES.get(name, name)
+
     def answer(self, name: str, facts: dict) -> str | None:
         """What to say, or None for a command that's off, empty or not ours."""
         title = facts["live"]["title"]
-        name = ALIASES.get(name, name)
+        name = self._known_as(name)
         if name in GAME:
             if not self.game[name]:
                 return None
@@ -290,7 +336,7 @@ class Commands:
 
     def ask(self, platform: str, name: str, facts: Callable[[], dict]) -> str | None:
         """A viewer's command: the answer to post, unless it's off or was answered there just now."""
-        name = ALIASES.get(name, name)
+        name = self._known_as(name)
         return self.tell(platform, lambda: self.answer(name, facts()), name)
 
     def tell(self, platform: str, make: Callable[[], str | None], key: str = "") -> str | None:
@@ -310,26 +356,35 @@ class Commands:
         recent.append(now)
         return self.say(platform, text)
 
-    def seen(self) -> None:
-        """Someone wrote in YouTube chat. The first message after a long gap is a new stream: the wait
-        for the donate link starts again, so it never greets the first viewer."""
-        now = self.clock()
-        if self.seen_at is None or now - self.seen_at >= self.remind_minutes * 60:
-            self.remind_from = now
-        self.seen_at = now
+    def seen(self, platform: str) -> None:
+        """Someone wrote in that platform's chat. The first message after a long gap is a new stream: the
+        wait for the donate link starts again, so it never greets the first viewer."""
+        now, last = self.clock(), self.seen_at.get(platform)
+        if last is None or now - last >= self.remind_minutes * 60:
+            self.remind_from[platform] = now
+        self.seen_at[platform] = now
 
-    def reminder(self, title: str, awake: float) -> str | None:
-        """The !donate reply when it's due on YouTube: only while someone has written there in the last
-        ``awake`` seconds, and a viewer's own !donate starts the wait again."""
-        now = self.clock()
-        if not (self.on and self.remind) or self.seen_at is None or now - self.seen_at >= awake:
+    def tipped(self) -> None:
+        """Someone has just tipped: not the moment to ask for another. Every platform waits again."""
+        self.remind_from = dict.fromkeys(PLATFORMS, self.clock())
+
+    def reminder(self, platform: str, title: str, awake: float) -> str | None:
+        """The donate link when it's due there: only while someone has written in the last ``awake`` seconds,
+        and a viewer's own !donate starts the wait again. The !donate reply and Jack's other wordings take
+        turns. No !donate reply, no reminders."""
+        now, last = self.clock(), self.seen_at.get(platform)
+        if not (self.on and self.remind and self.remind_in[platform]) or last is None or now - last >= awake:
             return None
-        since = max(self.remind_from, self.answered.get(("youtube", "donate"), self.remind_from))
+        since = max(self.remind_from[platform], self.answered.get((platform, "donate"), 0.0))
         if now - since < self.remind_minutes * 60:
             return None
-        text = self.answer("donate", {"live": {"title": title}})
-        if text:
-            self.remind_from = self.answered["youtube", "donate"] = now
+        first = self.answer("donate", {"live": {"title": title}})
+        if first is None:
+            return None
+        lines = [first, *self.remind_lines]
+        text = lines[self.turn[platform] % len(lines)]
+        self.turn[platform] += 1
+        self.remind_from[platform] = self.answered[platform, "donate"] = now
         return text
 
     def say(self, platform: str, text: str) -> str:

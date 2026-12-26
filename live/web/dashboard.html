@@ -179,7 +179,8 @@
             <button id="topicSave" class="small">Show</button></div></div>
         <div><label for="handleYt">Handles in the bottom bar</label>
           <div class="row"><span class="muted">YouTube</span><input id="handleYt" maxlength="30" placeholder="@handle" class="grow">
-            <span class="muted">Twitch</span><input id="handleTw" maxlength="30" placeholder="@handle" class="grow">
+            <span class="muted">Twitch</span><input id="handleTw" maxlength="30" placeholder="@handle" class="grow"></div>
+          <div class="row"><span class="muted">Ko-fi</span><input id="handleKo" maxlength="30" placeholder="ko-fi.com/name" class="grow" aria-label="Ko-fi address in the bottom bar">
             <button id="handleSave" class="small">Save</button></div></div>
         <p class="muted" style="margin:0">Changes the stream straight away. Leave a handle empty to hide it.</p>
       </div>
@@ -307,7 +308,7 @@
   <div class="cols2">
     <form class="panel stack" id="cmForm">
       <h2>Links and FAQs</h2>
-      <p class="soft">What the bot says when someone types the command. One without a reply stays off.</p>
+      <p class="soft">What the bot says when someone types the command. One without a reply stays off. !tip and !kofi give the !donate reply.</p>
       <div id="cmRows"></div>
       <div class="row"><button type="button" id="cmAdd">Add a command</button><span class="grow"></span>
         <span class="soft" id="cmUnsaved" role="status"></span><button class="primary">Save</button></div>
@@ -319,10 +320,29 @@
         <p class="soft" id="cmChat" role="status"></p>
         <form class="row" id="cmWait"><label>Wait <input id="cmCooldown" type="number" min="5" max="600" required style="width:76px">
           seconds before answering the same command again</label><button>Set</button></form>
-        <label><input type="checkbox" id="cmRemind"> Post the !donate reply in YouTube chat now and then</label>
-        <form class="row" id="cmRemindForm"><label>Every <input id="cmMinutes" type="number" min="15" max="240" required style="width:76px">
-          minutes</label><button>Set</button></form>
-        <p class="muted">Only while someone has written there in the last 30 minutes. The first one waits the full time.</p>
+      </div>
+      <form class="panel stack" id="cmRemindForm">
+        <h2>Donate reminders</h2>
+        <label><input type="checkbox" id="cmRemind"> Post the donate link in chat now and then</label>
+        <div class="row"><label><input type="checkbox" id="cmInYoutube"> YouTube</label>
+          <label><input type="checkbox" id="cmInTwitch"> Twitch</label></div>
+        <label>Every <input id="cmMinutes" type="number" min="15" max="240" required style="width:76px"> minutes</label>
+        <div><label for="cmLines">Other wordings, one per line. They take turns with the !donate reply.</label></div>
+        <textarea id="cmLines" rows="6" style="width:100%;box-sizing:border-box"></textarea>
+        <div class="row"><span class="soft grow" id="cmLinesUnsaved" role="status"></span><button>Save</button></div>
+        <p class="muted">Each chat only gets one if someone has written there in the last 30 minutes. The first one waits the
+          full time, and so does the next one after a tip.</p>
+      </form>
+      <div class="panel stack">
+        <h2>Supporters</h2>
+        <label><input type="checkbox" id="suThank"> Thank Ko-fi tips and Twitch subs in chat</label>
+        <p class="soft">The last 30 days also show in the side panel between battles. Private Ko-fi tips are thanked without a name and
+          never listed.</p>
+        <div id="suList" class="stack"></div>
+        <form class="row" id="suAdd"><input id="suName" class="grow" maxlength="30" placeholder="Name" aria-label="Supporter's name" required>
+          <select id="suSource" aria-label="Where from"><option value="kofi">Ko-fi</option><option value="twitch">Twitch</option></select>
+          <button>Add</button></form>
+        <p class="muted">Adding someone here doesn't post anything.</p>
       </div>
       <div class="panel stack">
         <h2>From the game</h2>
@@ -893,9 +913,9 @@ const saveTopic = () => liveCmd("settings", { topic: { mode: $("topicMode").valu
 $("topicMode").onchange = saveTopic;
 $("topicSave").onclick = saveTopic;
 $("topicText").onkeydown = ev => { if (ev.key === "Enter") saveTopic(); };
-const saveHandles = () => liveCmd("settings", { topic: { youtube: $("handleYt").value, twitch: $("handleTw").value } }, "Handles updated");
+const saveHandles = () => liveCmd("settings", { topic: { youtube: $("handleYt").value, twitch: $("handleTw").value, kofi: $("handleKo").value } }, "Handles updated");
 $("handleSave").onclick = saveHandles;
-for (const id of ["handleYt", "handleTw"]) $(id).onkeydown = ev => { if (ev.key === "Enter") saveHandles(); };
+for (const id of ["handleYt", "handleTw", "handleKo"]) $(id).onkeydown = ev => { if (ev.key === "Enter") saveHandles(); };
 function drawOnStream() {
   syncWidget();
   const t = (live.settings || {}).topic || {};
@@ -903,6 +923,7 @@ function drawOnStream() {
   if (document.activeElement !== $("topicText")) $("topicText").value = t.text || "";
   if (document.activeElement !== $("handleYt")) $("handleYt").value = t.youtube || "";
   if (document.activeElement !== $("handleTw")) $("handleTw").value = t.twitch || "";
+  if (document.activeElement !== $("handleKo")) $("handleKo").value = t.kofi || "";
   $("topicText").hidden = $("topicSave").hidden = $("topicMode").value !== "text";
   const sel = $("between"), opts = live.between_options || [];
   if (sel.options.length !== opts.length)
@@ -1280,7 +1301,38 @@ $("cmForm").onsubmit = async ev => {
 $("cmOn").onchange = ev => liveCmd("commands", { on: ev.target.checked }, ev.target.checked ? "Commands on" : "Commands off");
 $("cmWait").onsubmit = ev => { ev.preventDefault(); liveCmd("commands", { cooldown: Number($("cmCooldown").value) }, "Saved"); };
 $("cmRemind").onchange = ev => liveCmd("commands", { remind: ev.target.checked }, "Saved");
-$("cmRemindForm").onsubmit = ev => { ev.preventDefault(); liveCmd("commands", { remind_minutes: Number($("cmMinutes").value) }, "Saved"); };
+for (const [id, key] of [["cmInYoutube", "youtube"], ["cmInTwitch", "twitch"]])
+  $(id).onchange = ev => liveCmd("commands", { remind_in: { [key]: ev.target.checked } }, "Saved");
+let cmLinesEdited = false, suDrawn = "";
+const cmLinesTouched = on => { cmLinesEdited = on; $("cmLinesUnsaved").textContent = on ? "Not saved yet" : ""; };
+$("cmMinutes").oninput = $("cmLines").oninput = () => cmLinesTouched(true);
+$("cmRemindForm").onsubmit = async ev => {
+  ev.preventDefault();
+  await liveCmd("commands", { remind_minutes: Number($("cmMinutes").value), remind_lines: $("cmLines").value.split("\n") }, "Reminders saved");
+  cmLinesTouched(false); drawCommands();
+};
+$("suThank").onchange = ev => liveCmd("supporters", { thank: ev.target.checked }, "Saved");
+$("suAdd").onsubmit = async ev => {
+  ev.preventDefault();
+  await liveCmd("supporter_add", { name: $("suName").value, source: $("suSource").value }, "Added");
+  $("suName").value = "";
+};
+$("suList").onclick = ev => {
+  const b = ev.target.closest("[data-gone]");
+  if (b) liveCmd("supporter_remove", { name: b.dataset.gone, source: b.dataset.source }, "Removed");
+};
+function drawSupporters() {
+  const s = live.supporters;
+  if (!s) return;
+  $("suThank").checked = s.thank;
+  const key = JSON.stringify(s.people);
+  if (key === suDrawn) return;
+  suDrawn = key;
+  $("suList").innerHTML = s.people.map(p => `<div class="row"><b class="grow">${esc(p.name)}</b><span class="soft">${esc(p.note)} · ${
+    new Date(p.at * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>
+    <button type="button" class="small danger" data-gone="${esc(p.name)}" data-source="${esc(p.source)}" title="Remove" aria-label="Remove ${esc(p.name)}">✕</button></div>`).join("")
+    || '<p class="muted">Nobody yet.</p>';
+}
 $("cmGame").onchange = ev => liveCmd("commands", { game: { [ev.target.dataset.g]: ev.target.checked } }, "Saved");
 $("cmTest").onsubmit = async ev => {
   ev.preventDefault();
@@ -1300,7 +1352,9 @@ function drawCommands() {
   $("cmOn").checked = c.on;
   if (document.activeElement !== $("cmCooldown")) $("cmCooldown").value = c.cooldown;
   $("cmRemind").checked = c.remind;
-  if (document.activeElement !== $("cmMinutes")) $("cmMinutes").value = c.remind_minutes;
+  $("cmInYoutube").checked = c.remind_in.youtube; $("cmInTwitch").checked = c.remind_in.twitch;
+  if (!cmLinesEdited) { $("cmMinutes").value = c.remind_minutes; $("cmLines").value = c.remind_lines.join("\n"); }
+  drawSupporters();
   const game = JSON.stringify(c.game);
   if (game !== cmGameDrawn) {
     cmGameDrawn = game;

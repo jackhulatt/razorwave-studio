@@ -197,13 +197,13 @@ DONATE = [{"name": "donate", "text": "Tips: here"}]
 
 def test_the_donate_link_goes_out_now_and_then():
     now = [0.0]
-    c = Commands({"replies": DONATE}, clock=lambda: now[0])
+    c = Commands({"replies": DONATE, "remind_lines": []}, clock=lambda: now[0])
 
     def at(minute, chat=False):
         now[0] = minute * 60.0
         if chat:
-            c.seen()
-        return c.reminder("wows", 1800.0)
+            c.seen("youtube")
+        return c.reminder("youtube", "wows", 1800.0)
 
     assert at(500) is None                                              # nobody has written
     assert at(501, chat=True) is None                                   # never greets the first viewer
@@ -213,7 +213,7 @@ def test_the_donate_link_goes_out_now_and_then():
     assert at(621) is None                                              # chat has gone quiet
     assert at(621.5, chat=True) == "Tips: here"                         # and picks up again
     now[0] = 650 * 60.0
-    c.seen()
+    c.seen("youtube")
     c.ask("youtube", "donate", lambda: {"live": {"title": "wows"}})     # a viewer asked for it
     assert at(682, chat=True) is None and at(710) == "Tips: here"
     assert at(3000, chat=True) is None                                  # the next stream
@@ -231,16 +231,24 @@ def test_the_donate_link_goes_out_now_and_then():
     assert Commands(c.to_dict()).remind_minutes == 15
 
 
-def test_the_donate_link_is_posted_on_youtube_only(make_app):  # noqa: F811
+def test_the_donate_link_is_posted_where_people_are_chatting(make_app):  # noqa: F811
     app, sent, now = make_app(), [], [0.0]
-    app.commands = Commands({"replies": DONATE}, clock=lambda: now[0])
+    app.commands = Commands({"replies": DONATE, "remind_lines": []}, clock=lambda: now[0])
     app.post_chat = lambda text, platform: sent.append((platform, text))
     app.engine.dry_run = False
+    app.chat_in(ChatMessage("twitch", "9", "bot", "CHAOS ROLL: Fog (30s). x."))
+    app.step()
+    assert app.commands.seen_at == {}                                   # the bot's own posts don't count
+    app.chat_in(ChatMessage("twitch", "2", "Bob", "hello"))
+    app.step()
+    now[0] = 3500.0
     app.chat_in(ChatMessage("twitch", "2", "Bob", "hello"))
     app.step()
     now[0] = 3700.0
     app.step()
-    assert sent == []                                                   # Twitch chat doesn't count
+    assert sent == [("twitch", "Tips: here")]                           # Twitch only: nobody is on YouTube
+    sent.clear()
+    app.commands.set({"remind_in": {"twitch": False}})
     app.chat_in(ChatMessage("youtube", "1", "Ann", "hello"))
     app.step()
     now[0] += 3000
@@ -254,3 +262,37 @@ def test_the_donate_link_is_posted_on_youtube_only(make_app):  # noqa: F811
     app.step()
     app.step()
     assert sent == [("youtube", "Tips: here")]
+
+
+def test_tip_and_kofi_answer_like_donate():
+    now = [100.0]
+    c = Commands({"replies": DONATE}, clock=lambda: now[0])
+    facts = {"live": {"title": "wows"}}
+    assert c.ask("twitch", "tip", lambda: facts) == "Tips: here"
+    assert c.ask("twitch", "kofi", lambda: facts) is None               # the same command, just answered
+    assert c.ask("youtube", "kofi", lambda: facts) == "Tips: here"
+    c.set({"replies": [*DONATE, {"name": "tip", "text": "Aim ahead."}]})
+    assert c.answer("tip", facts) == "Aim ahead." and c.answer("kofi", facts) == "Tips: here"
+    c.set({"replies": [{"name": "donate", "text": ""}]})
+    assert c.answer("tip", facts) is None
+
+
+def test_the_reminders_take_turns_on_each_platform():
+    now = [0.0]
+    c = Commands({"replies": DONATE, "remind_lines": ["Two", " ", "Three"]}, clock=lambda: now[0])
+    said = {"youtube": [], "twitch": []}
+    for minute in range(0, 260, 10):
+        now[0] = minute * 60.0
+        for platform in said if minute >= 60 else ("youtube",):
+            c.seen(platform)
+            if text := c.reminder(platform, "wows", 1800.0):
+                said[platform].append(text)
+    assert said == {"youtube": ["Tips: here", "Two", "Three", "Tips: here"],
+                    "twitch": ["Tips: here", "Two", "Three"]}
+    for bad in ({"remind_lines": "x"}, {"remind_lines": ["!donate"]}, {"remind_lines": ["x" * 201]},
+                {"remind_lines": ["x"] * 6}, {"remind_in": {"kick": True}}, {"remind_in": {"twitch": 1}}):
+        with pytest.raises(ValueError):
+            c.set(bad)
+    c.set({"remind_in": {"twitch": False}})
+    again = Commands(c.to_dict())
+    assert again.remind_in == {"youtube": True, "twitch": False} and again.remind_lines == ["Two", "Three"]

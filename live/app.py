@@ -47,7 +47,7 @@ from chaos.triggers import RandomTimer, Wheel
 from . import layout
 from .averages import Averages
 from .broadcast import MARKERS, Broadcast, battle_info
-from .commands import Commands, command_name
+from .commands import PLATFORMS, Commands, command_name
 from .content import Content, ContentError, chaos_effect_info, load_content
 from .feed import Feed, SharedModule
 from .games import GameWatcher, title_to_pick
@@ -66,6 +66,7 @@ from .scenes import SceneFollower, SceneWatcher
 from .screens import SCREEN_KEYS, SCREENS, Screens
 from .session import BETWEEN, SHIP_RULES, Session, SessionError
 from .store import StateStore, write_json_atomic
+from .supporters import Supporters, read_event
 from .tanks.grinds import Grinds, GrindThread
 from .tanks.pictures import Pictures
 from .tanks.replay import read_replay
@@ -92,7 +93,8 @@ LIVE_HOTKEYS = {
 CARD_SECONDS = 20.0                                 # how long a new Tanks result has the corner to itself
 CARD_HOURS = 12                                     # an older result isn't tonight's "last battle"
 CARDS_KEPT = 6
-CHAT_AWAKE = 1800.0                                 # YouTube chat quiet for longer: nobody to announce to
+CHAT_AWAKE = 1800.0                                 # a chat quiet for longer: nobody to announce to
+CHAOS_POSTS = ("CHAOS ROLL:", "CHAOS VOTE (")       # the bot's own posts: not someone chatting
 SHIP_KNOWN = 30.0                                   # the game says which vehicle it is by then
 BET_FROM = 60.0                                     # a battle older than this is too far in to bet on
 RESULT_DUE = 1800.0                                 # a battle left early is over by then
@@ -112,8 +114,9 @@ DEFAULT_SETTINGS = {
     # Tried and saved in /preview (live/web/look.js has the fonts)
     "look": {"style": "combined", "font": "montserrat", "backdrop": "charcoal"},
     # the bottom bar between battles: the current activity, or Jack's own text ("Ranked grind")
-    # youtube/twitch: channel handles shown in the bottom bar with the platform's logo; empty hides one
-    "topic": {"mode": "activity", "text": "", "youtube": "@RazorwaveTV", "twitch": "@RazorwaveTV"},
+    # youtube/twitch/kofi: channel handles shown in the bottom bar with the platform's logo; empty hides one
+    "topic": {"mode": "activity", "text": "", "youtube": "@RazorwaveTV", "twitch": "@RazorwaveTV",
+              "kofi": "ko-fi.com/razorwavetv"},
     "battle_widget": {"map": True, "type": True, "number": True, "tier": True, "class": True,
                       "nation": True, "footer": "auto", "text": ""},
     # OBS scene switching (Jack, 9 Dec: bigger facecam between battles). Off until Jack picks the scenes.
@@ -132,7 +135,7 @@ HUD_STYLES = ("synthwave", "flat")
 TOPIC_MODES = ("activity", "text")
 TOPIC_TEXT_MAX = 60
 WIDGET_FOOTERS = ("auto", "topic", "objective", "selection", "results", "custom", "hidden")
-HANDLE_KEYS = ("youtube", "twitch")
+HANDLE_KEYS = ("youtube", "twitch", "kofi")
 HANDLE_MAX = 30
 LOOK_CHOICES = {"style": ("combined", "soft", "flat"),
                 "font": ("montserrat", "inter", "anton", "nunito", "lexend", "atkinson",
@@ -241,7 +244,8 @@ def _clean_topic(raw, base: dict) -> dict:
         if key in raw:
             handle = "".join(str(raw[key]).split())         # a handle has no spaces
             if len(handle) > HANDLE_MAX:
-                raise ValueError(f"{key.capitalize()} handle: {HANDLE_MAX} characters at most")
+                name = "Ko-fi" if key == "kofi" else key.capitalize()
+                raise ValueError(f"{name} handle: {HANDLE_MAX} characters at most")
             out[key] = handle
     return out
 
@@ -587,6 +591,9 @@ class LiveApp:
         # win or loss, for points; the last two are set by the Windows run function too
         self.predictions_path = data_dir / "predictions.json"
         self.predictions = Predictions(self._read_saved(self.predictions_path, "the predictions and points"))
+        # people who tip on Ko-fi or subscribe on Twitch
+        self.supporters_path = data_dir / "supporters.json"
+        self.supporters = Supporters(self._read_saved(self.supporters_path, "the supporters"))
         self.averages = Averages(data_dir / "damage.json")
         self.run_action: Callable[[str, dict], bool] | None = None
         self.list_actions: Callable[[], bool] | None = None
@@ -848,9 +855,16 @@ class LiveApp:
             except OSError as exc:
                 self._error(f"couldn't save the countdown: {exc.strerror or exc}")
         self._watch_predictions()
-        if self.post_chat is not None and not self.engine.dry_run and (
-                text := self.commands.reminder(self.title_id, CHAT_AWAKE)):
-            self._announce(text)
+        if self.post_chat is not None and not self.engine.dry_run:
+            for platform in PLATFORMS:
+                if text := self.commands.reminder(platform, self.title_id, CHAT_AWAKE):
+                    self._announce(text, platform)
+        if self.supporters.dirty:
+            self.supporters.dirty = False
+            try:
+                write_json_atomic(self.supporters_path, self.supporters.to_dict())
+            except OSError as exc:
+                self._error(f"couldn't save the supporters: {exc.strerror or exc}")
         if self.predictions.dirty:
             self.predictions.dirty = False
             try:
@@ -920,12 +934,19 @@ class LiveApp:
         elif cmd == "chat_command":                   # from Streamer.bot
             self._chat_command(p)
         elif cmd == "chat_seen":
-            self.youtube_at = self.predictions.clock()
-            self.commands.seen()
-            if self.predictions.on:
-                self.predictions.chatted(p["uid"])
+            self.commands.seen(p["platform"])
+            if p["platform"] == "youtube":
+                self.youtube_at = self.predictions.clock()
+                if self.predictions.on:
+                    self.predictions.chatted(p["uid"])
         elif cmd == "streamerbot":
             self._streamerbot(p["kind"], p["data"])
+        elif cmd == "supporters":
+            self.supporters.set(p)
+        elif cmd == "supporter_add":
+            self.supporters.add_by_hand(p.get("name"), p.get("source"))
+        elif cmd == "supporter_remove":
+            self.supporters.remove(p.get("name"), p.get("source"))
         elif cmd == "predictions":
             self.predictions.set(p)
         elif cmd == "prediction_result":              # the dashboard's buttons, when Jack can't wait
@@ -1603,6 +1624,7 @@ class LiveApp:
             "screens": self.screens.state(),
             "commands": self.commands.state(),
             "predictions": self.predictions.state(),
+            "supporters": self.supporters.state(),
             "notices": list(self.notices),
             "save_error": self.store.last_error,
             "hotkeys": {k: h.text for k, h in self.hotkeys.items()},
@@ -1624,8 +1646,8 @@ class LiveApp:
         if not text or self.commands.is_echo(msg.platform, text):
             return
         self.broadcast.message(msg.platform)
-        if msg.platform == "youtube":
-            self.calls.put(("chat_seen", {"uid": msg.user_id}))
+        if msg.platform in PLATFORMS and not text.startswith(CHAOS_POSTS):
+            self.calls.put(("chat_seen", {"uid": msg.user_id, "platform": msg.platform}))
         if name := command_name(text):
             self.calls.put(("chat_command", {"platform": msg.platform, "name": name, "uid": msg.user_id,
                                              "user": msg.name, "rest": text.split(maxsplit=1)[1:]}))
@@ -1666,9 +1688,23 @@ class LiveApp:
             return self.commands.tell("youtube", lambda: at + preds.balance(uid, user), f"points {uid}")
         return self.commands.tell("youtube", preds.top, "top")
 
+    def _supported(self, msg: dict) -> None:
+        """A tip or a sub: listed for the side panel and thanked in chat, a Ko-fi one on both platforms."""
+        event = read_event(msg)
+        if event is None:
+            return
+        text = self.supporters.add(event)
+        if event["source"] == "kofi":
+            self.commands.tipped()
+        if text and self.post_chat is not None and not self.engine.dry_run:
+            for platform in PLATFORMS if event["source"] == "kofi" else ("twitch",):
+                self.post_chat(self.commands.say(platform, text), platform)
+
     def _streamerbot(self, kind: str, data) -> None:
         preds = self.predictions
-        if kind == "actions":
+        if kind == "support":
+            self._supported(data)
+        elif kind == "actions":
             preds.actions = data
         elif kind == "prediction":
             preds.twitch_event(data)
@@ -1763,9 +1799,9 @@ class LiveApp:
             raise ValueError("Betting is still open. Wait for it to close, or give the points back")
         self._finish_prediction(outcome, "" if outcome else "you gave the points back")
 
-    def _announce(self, text: str) -> None:
+    def _announce(self, text: str, platform: str = "youtube") -> None:
         if self.post_chat is not None and self.commands.on and not self.engine.dry_run:
-            self.post_chat(self.commands.say("youtube", text), "youtube")
+            self.post_chat(self.commands.say(platform, text), platform)
 
     def session_list(self) -> dict:
         """The Sessions tab: both games' current sessions, the past ones and the deleted ones. Runs on

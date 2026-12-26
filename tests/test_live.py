@@ -314,7 +314,8 @@ def test_battle_widget_options_are_checked_and_saved(make_app):
 def test_bottom_bar_text_is_checked(make_app):
     app = make_app()
     assert app.settings["topic"] == {"mode": "activity", "text": "",
-                                     "youtube": "@RazorwaveTV", "twitch": "@RazorwaveTV"}
+                                     "youtube": "@RazorwaveTV", "twitch": "@RazorwaveTV",
+                                     "kofi": "ko-fi.com/razorwavetv"}
     drive(app, "settings", {"topic": {"mode": "text", "text": "  Ranked\n grind "}})
     assert app.settings["topic"]["text"] == "Ranked grind"
     drive(app, "settings", {"topic": {"twitch": " @Razor waveTV ", "youtube": ""}})

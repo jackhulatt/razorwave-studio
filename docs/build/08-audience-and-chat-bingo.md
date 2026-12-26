@@ -15,10 +15,26 @@
 - **Game commands** answer from the current session, so `!tonight` counts the same battles as the Tonight panel.
 - **Replies** are Jack's own text, 200 characters at most (YouTube's limit), for both games or just one.
 - **Limits:** one answer per command per platform every 20 seconds (adjustable), five answers per platform in 20 seconds.
-- **Donate link:** the `!donate` reply is also posted unasked, on YouTube only, every 60 minutes (15 to 240, or off).
-  Only while someone has written there in the last 30 minutes. The first waits the full time, and a viewer's own `!donate`
-  starts the wait again.
+- **`!tip` and `!kofi`** give the `!donate` reply and share its wait, unless Jack writes a reply under that name.
+- **Donate reminders:** posted unasked every 60 minutes (15 to 240, or off) on YouTube and Twitch, each with its own
+  switch and its own wait. The `!donate` reply goes first, then up to five other wordings take turns. Only while someone
+  has written in that chat in the last 30 minutes. The first waits the full time, and a viewer's own `!donate`, or a
+  Ko-fi tip, starts the wait again. No `!donate` reply, no reminders.
 - `!vote` stays with the chaos votes. A reply can't start with `!` or `/`, so it can't set off another command.
+
+### Supporters: Ko-fi tips and Twitch subs (built 27 December 2026)
+`live/supporters.py`, saved in `data/live/supporters.json`, run from the Commands tab.
+
+- **Flow:** Ko-fi → webhook on Streamer.bot's website → Streamer.bot → `StreamerBotClient` (`support`) →
+  `LiveApp._supported`. Twitch subs, resubs and gifts come from Streamer.bot directly.
+- **In chat:** one line of thanks. A Ko-fi one goes to both chats, a Twitch one to Twitch. Several gifts at once are one line.
+- **On stream:** a "Thank you" page in the side panel between battles, newest first, for 30 days. Nothing without supporters.
+- **Never kept or shown:** amounts and messages. Nobody is ranked, and a tip buys nothing (see the rules below).
+- **Private Ko-fi payments** are thanked as "Someone" and never listed. Only a plain "public" from Ko-fi counts.
+- **Names** on Ko-fi are free text, so links and anything starting with `!` or `/` become "Someone". There is no swear
+  filter: Jack removes a name on the Commands tab. He can add earlier supporters there too, which posts nothing.
+- Streamer.bot's docs don't show the Ko-fi event's fields. The names come from Streamer.bot 1.0.7 itself, and both
+  its spelling and Ko-fi's are read. Not yet confirmed with a real event.
 
 ### Predictions: win or loss, and damage (built 26 December 2026)
 `live/predictions.py`, saved in `data/live/predictions.json`, run from the dashboard's Predictions tab.
