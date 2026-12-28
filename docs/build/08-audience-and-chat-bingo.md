@@ -74,7 +74,8 @@
   count by the Alerts tab's name says "Paused" from every tab. It's never saved: a restart always shows alerts.
 - **Messages:** a Twitch resub's or cheer's, a Super Chat's or YouTube member milestone's, and a public Ko-fi tip's or first monthly
   payment's, up to 160 characters, never with a link. They can be [read out](15-read-aloud.md) (29 December). A
-  shop order's or a commission's never shows, as it can hold somebody's details. A word list, and Ask me first, hold a message until Jack allows it.
+  shop order's or a commission's never shows, as it can hold somebody's details. Jack's word list holds a message
+  until he allows it, and hides names and side-panel chat with a listed word. Ask me first holds every message, and is off.
 - **Never shown:** amounts of money. Names and messages are never saved by the alerts.
 - **Sound (28 December):** an open dashboard asks for it (`alert_take`) and plays it, so Jack hears it and viewers get it through
   Desktop Audio. One page gets it, within 0.5 s; if none asks, `/el/alerts` plays it after 0.75 s, for viewers only. So a

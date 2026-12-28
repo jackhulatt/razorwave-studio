@@ -118,7 +118,7 @@ const Elements = (() => {
     pages.push({ key: "how", html: `<div class="flat-kicker">How tonight works</div>
       <div class="big">${esc(live.mode_name || "Free play")}</div>${how.map(t => `<p>${esc(t)}</p>`).join("")}` });
     // people who tipped or subscribed in the last 30 days, newest first: never an amount (live/supporters.py)
-    const people = (live.supporters && live.supporters.people) || [];
+    const people = ((live.supporters && live.supporters.people) || []).filter(p => !p.listed);
     if (people.length) {
       const shown = people.slice(0, people.length > SUPPORTERS ? SUPPORTERS - 1 : SUPPORTERS), more = people.length - shown.length;
       pages.push({ key: "supporters", html: `<div class="flat-kicker">Thank you</div><div class="list">${shown.map(p =>

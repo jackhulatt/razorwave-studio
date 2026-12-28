@@ -26,13 +26,16 @@ A voice is worse than a card: Jack can't unhear it, and it goes out while he's p
 [suspended for 24 hours](https://reclaimthenet.org/twitch-suspends-alfie) in the past over a donation read out while he was
 away from his PC. No word filter catches everything, so there are several layers:
 
-1. **Word list.** On Jack's computer in `data/live/`, never in this public repo. It ignores case, accents, l33t spelling, and
-   spaces or dots between letters. A message that trips it is held: the person still gets their card, without the message.
+1. **Word list.** On Jack's computer in `data/live/`, never in this public repo. Slurs, not swearing: Jack is fine with that (29
+   December). It ignores case, accents, l33t spelling, look-alike letters, and spaces or dots between letters. A message that trips
+   it is held: the person still gets their card, without the message.
    `word` matches it and its plural, `word*` anything starting with it, `*word*` anywhere. Jack edits it on the Alerts tab, in a
-   section that starts closed. A name on the list is said as "Someone".
+   section that starts closed ("Banned words"). A name with a listed word is shown and said as "Someone", and is left out of the side
+   panel's thank-yous. Chat with one, in the name or the message, stays off the side panel. Twitch's and YouTube's own chat don't change.
+   No list catches everything: a new spelling gets through until Jack adds it.
 2. **Held messages** are marked in the queue. Jack can allow one.
-3. **Ask me first.** A switch that holds every message until Jack allows it, on to begin with. The card waits too, and the others go
-   past it. After 5 minutes it goes out without the message, which can still be shown from Recent.
+3. **Ask me first.** A switch that holds every message until Jack allows it. Off since 29 December, at his word. With it on, the card
+   waits too, and the others go past it. After 5 minutes it goes out without the message, which can still be shown from Recent.
 4. **Skip** cuts the voice off at once, from the dashboard or a new hotkey that works in battle.
 5. **Never while Jack's away.** Nothing is read on Starting soon, Be right back or Stream ending. Those messages wait until he's back, except
    on Stream ending, where the card shows and nothing is said. His own test alerts can still be heard.
@@ -82,7 +85,7 @@ away from his PC. No word filter catches everything, so there are several layers
 | **V1** | Messages on the bits, Super Chat and milestone cards, the word list, held messages, moderators | Tests pass on real event shapes, and Jack can hold and allow messages |
 | **V2** | The voice, in time with the card, and Skip | It's heard once, never cut off, and measured beside the game and mic |
 | **V3** | Settings, hotkey and the away rule | Jack controls it in battle without the dashboard |
-| **V4** | OBS and a real stream | Jack is happy with it, starting with Ask me first on |
+| **V4** | OBS and a real stream | Jack is happy with it |
 
 V1 comes before the voice on purpose: the safety part should work before anything is said out loud.
 
@@ -92,13 +95,23 @@ Jack picked the voice. The rest are the suggestions, built that way for him to c
 | | Question | Answer |
 |---|---|---|
 | 1 | Which voice? | Kokoro's George (Jack, 29 December) |
-| 2 | Read automatically, or ask first? | Automatic with the word list, but Ask me first for the first stream or two |
+| 2 | Read automatically, or ask first? | Automatic, with the word list (Jack, 29 December) |
 | 3 | Fewest bits for a message to be read? | 100. The card shows either way |
 | 4 | Say the name too? | Yes: in battle he won't be looking at the card |
 | 5 | Which hotkey skips? | Ctrl+Alt+Backspace. Not S: let go of it while reversing and the game might never know. Not F4: a slip closes the game |
 
+## The sites' rules (read 29 December 2026)
+- **Twitch** allows it, and holds the streamer responsible for everything on the stream, third parties included. It doesn't suspend
+  people acting in good faith to stop abuse ([Community Guidelines](https://safety.twitch.tv/articles/en_US/Knowledge/Community-Guidelines)).
+  Its [2018 FAQ](https://blog.twitch.tv/en/2018/03/02/community-guidelines-faq-update-a322c82b8038/) gives a word filter or a delay as
+  examples of good faith, and says to turn read-out messages off when away from the PC. Nothing newer was found that changes that.
+- **YouTube**'s help pages say nothing about read-out messages, and
+  [suggest reading chat aloud](https://support.google.com/youtube/answer/15802717). Breaking its Community Guidelines usually means a
+  warning first, then [strikes](https://support.google.com/youtube/answer/2802032): the first stops streams and uploads for a week.
+- **So** Ask me first can be off while Jack's at his PC. The app only knows he's away from the full-screen scenes: if he leaves
+  without switching to one, he should turn off Read messages out.
+
 ## Still to check
-- Twitch's and YouTube's own rules on read-out messages. A search didn't find them, so read them before V4.
 - How fast Kokoro is while a game is running, and what it does to the frame rate.
 - What Ko-fi's message field is called in a real tip.
 - If Jack uses speakers rather than headphones, his mic would pick the voice up.

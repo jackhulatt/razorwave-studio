@@ -1028,6 +1028,8 @@ class LiveApp:
                 text = str(p["text"])
                 self.alerts.set_words(Words(text))
                 self.alert_words_path.write_text(text, encoding="utf-8")
+                with self.chat_lock:
+                    self._show_chat()
             return {"text": "\n".join(self.alerts.words.words)}
         elif cmd == "alert_queue":
             self.alerts.change(p.get("do"), p.get("id"), p.get("on"))
@@ -1731,6 +1733,11 @@ class LiveApp:
             text = f"OBS: {status.get('error')}"
             self.notices[:] = [n for n in self.notices if not n.startswith("OBS: ")] + [text]
 
+    def _thanked(self) -> dict:
+        """The supporters, marking any whose name is on the word list: the side panel leaves those out."""
+        s = self.supporters.state()
+        return {**s, "people": [{**p, "listed": self.alerts.words.found(p["name"])} for p in s["people"]]}
+
     def _read_words(self) -> str:
         """The words that hold back a message. Without the file, none do."""
         try:
@@ -1830,7 +1837,7 @@ class LiveApp:
             "commands": self.commands.state(),
             "predictions": {**self.predictions.state(), "typing": self.commands.on},
             "votes": self.votes.state(),
-            "supporters": self.supporters.state(),
+            "supporters": self._thanked(),
             "alerts": {**self.alerts.state(), "voice_problem": self.voice.problem if self.voice
                        else "The voice only runs in the full app."},
             "notices": list(self.notices),
@@ -1873,9 +1880,12 @@ class LiveApp:
             self._show_chat()
 
     def _show_chat(self) -> None:
-        """The lines as the stream's chat boxes get them, without anyone's IDs. Call it with the lock."""
+        """The lines as the stream's chat boxes get them: without anyone's IDs, or any with a word from the
+        list. Call it with the lock."""
+        listed = self.alerts.words.found
         self.feed.set_state("chat", {"lines": [{k: line[k] for k in ("platform", "name", "text", "at")}
-                                               for line in self.chat_lines]})
+                                               for line in self.chat_lines
+                                               if not (listed(line["name"]) or listed(line["text"]))]})
 
     def _remove_chat(self, gone: Callable[[dict], bool]) -> None:
         with self.chat_lock:

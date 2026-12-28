@@ -203,7 +203,7 @@ class Alerts:
         self.dirty = False
         self.words = Words(words)                  # a message with one of these is held
         self.read = True                           # read messages out
-        self.ask = True                            # and hold every one until Jack allows it
+        self.ask = False                           # and hold every one until Jack allows it
         self.bits_min, self.volume = 100, 100
         self.voice: Callable | None = None         # Voice.ask: text → Take. None: nothing's read out
         self.muted = False                         # every sound on the overlays is off
@@ -428,6 +428,11 @@ class Alerts:
         said = self._voice(card)
         return max(usual, said["at"] + said["seconds"] + VOICE_AFTER) if said else usual
 
+    def _names(self, card: dict) -> dict:
+        """The name and the line, which can name who got a gift, without any that are on the word list."""
+        return {"name": "Someone" if self.words.found(card["name"]) else card["name"],
+                "line": "Thank you." if self.words.found(card["line"]) else card["line"]}
+
     def _held(self, card: dict) -> bool:
         """It has a message that Jack hasn't allowed yet."""
         return bool(self.messages and card["message"] and not card["quiet"] and not card["allowed"]
@@ -503,7 +508,8 @@ class Alerts:
         self.showing, said = card, self._voice(card)
         if said:
             self.said = (card["id"], card["take"].wav)
-        self.current = {**{k: card[k] for k in SHOWN}, "message": self._message(card), "at": now,
+        self.current = {**{k: card[k] for k in SHOWN}, **self._names(card),
+                        "message": self._message(card), "at": now,
                         "taken": False, "seconds": self._seconds(card), "voice": said}
 
     # -- saving and showing ------------------------------------------------------------------------

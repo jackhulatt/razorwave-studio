@@ -10,7 +10,7 @@ import wave
 import numpy as np
 import pytest
 
-from chaos.chat import Removal
+from chaos.chat import ChatMessage, Removal
 from live import voice as voices
 from live.alerts import ASKED, GAP, READING, RUSH, VOICE_ALONE, VOICE_AT, VOICE_WAIT, Alerts, read_alert
 from live.aloud import Words, spoken, spoken_name
@@ -70,6 +70,19 @@ def test_how_a_message_is_said():
 ])
 def test_the_word_list(text, held):
     assert Words("Rude\n\n grim* \n*badge*\ntwo words\nsnail\n***").found(text) is held
+
+
+@pytest.mark.parametrize("text, held", [
+    ("a badger", True), ("megabadger", True), ("b a d g e r", True), ("mega bad germs", False),
+    ("wea sel", True), ("a wea selection", True), ("tweasel", False), ("g o t", True), ("go tonight", False),
+    ("TheSnail_99", True), ("bigSnailFan", True), ("SNAIL", True), ("sNaIl", True), ("Thesnailer", False),
+    ("snai1", True), ("sna1l", True), ("sna!l", True), ("bad9er", True),
+    ("ʙᴀᴅɢᴇʀ", True), ("ｂａｄｇｅｒ", True),
+    ("".join(chr(0x1F170 + ord(c) - 97) for c in "badger"), True),
+    ("".join(chr(0x1F1E6 + ord(c) - 97) for c in "badger"), True), ("\U0001f170\U0001f171", False),
+])
+def test_spaces_and_letters_that_only_look_like_ours(text, held):
+    assert Words("*badger*\nweasel*\ngot\nsnail").found(text) is held
 
 
 def test_a_word_list_that_is_too_long():
@@ -296,11 +309,12 @@ def test_a_moderator_takes_the_message_away(alerts):
 
 def test_the_settings():
     a = Alerts({"volume": 60, "bits_min": 5, "ask": "?", "read": False})
-    assert (a.volume, a.bits_min, a.ask, a.read) == (60, 5, True, False)
+    assert (a.volume, a.bits_min, a.ask, a.read) == (60, 5, False, False)
     for bad in ({"volume": 151}, {"volume": -1}, {"bits_min": 0}, {"read": 1}):
         with pytest.raises(ValueError):
             a.set(bad)
-    assert Alerts(a.to_dict()).to_dict() == a.to_dict() and Alerts().ask      # he's asked, until he says
+    assert Alerts(a.to_dict()).to_dict() == a.to_dict()
+    assert not Alerts().ask and Alerts({"ask": True}).ask        # nothing waits unless he says
 
 
 # -- the app -----------------------------------------------------------------------------------
@@ -405,3 +419,32 @@ def test_a_kokoro_that_stops(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError):
         v._by_kokoro("hello")                                    # its own process says what went wrong
     v.close()
+
+
+# -- names and chat ----------------------------------------------------------------------------
+def test_the_list_covers_names_on_cards(alerts):
+    alerts.set_words(Words("fine"))
+    alerts.voice = None
+    alerts.arrives(sub("xX_fine_Xx", "hello"))
+    later(alerts, GAP)
+    assert alerts.current["name"] == "Someone" and alerts.current["message"] == "hello"
+    shown = alerts._names({"name": "Ann", "line": "A gift for fine_99."})
+    assert shown == {"name": "Ann", "line": "Thank you."}
+
+
+def test_the_list_covers_the_side_panel(make_app, tmp_path):  # noqa: F811
+    app = make_app()
+
+    def lines():
+        return [(x["name"], x["text"]) for x in app.feed.state("chat")["lines"]]
+
+    app.handle("alert_words", {"text": "rude"})
+    app.chat_in(ChatMessage("twitch", "1", "Ann", "hello"))
+    app.chat_in(ChatMessage("twitch", "2", "Bob", "that's r.u.d.e"))
+    app.chat_in(ChatMessage("youtube", "3", "rude_99", "hi"))
+    assert lines() == [("Ann", "hello")]
+    app.handle("alert_words", {"text": "hello"})                # a change counts for what's already there
+    assert lines() == [("Bob", "that's r.u.d.e"), ("rude_99", "hi")]
+    app.handle("supporter_add", {"name": "Hello", "source": "kofi"})
+    app.handle("supporter_add", {"name": "Cat", "source": "kofi"})
+    assert {p["name"]: p["listed"] for p in app._thanked()["people"]} == {"Hello": True, "Cat": False}

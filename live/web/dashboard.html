@@ -421,7 +421,7 @@
         <h2>Messages</h2>
         <p class="soft">What people write with a resub, bits, a Super Chat, a YouTube member milestone or a public Ko-fi tip.</p>
         <div><label><input type="checkbox" id="alAsk"> Ask me first</label>
-          <p class="muted">Nothing people write is shown or read out until you allow it in the queue. After five minutes the card goes without the message.</p></div>
+          <p class="muted">Nothing people write with an alert is shown or read out until you allow it in the queue. After five minutes the card goes without the message.</p></div>
         <div><label><input type="checkbox" id="alRead"> Read messages out</label>
           <p class="muted">Never on Starting soon, Be right back or Stream ending. Ctrl+Alt+Backspace skips the alert that's showing.</p></div>
         <div><label>Only read bits messages from <input id="alBits" type="number" min="1" max="1000000" required style="width:90px"> bits</label></div>
@@ -429,10 +429,10 @@
         <form id="alTry" class="row"><input id="alTryText" class="grow" maxlength="200" required aria-label="Something to hear" placeholder="Something to hear"><button id="alTryGo">Hear it</button></form>
         <p id="alTryNote" class="muted" role="status"></p>
         <p id="alVoiceProblem" class="held"></p>
-        <details id="alWords"><summary>Words to check (<span id="alWordCount">0</span>)</summary>
+        <details id="alWords"><summary>Banned words (<span id="alWordCount">0</span>)</summary>
           <div class="stack">
-            <p class="muted">A message with one of these is held, even with Ask me first off. One on each line. Put * after a word for anything that starts with it, or on both sides to find it anywhere. Keep this closed while you're showing your screen.</p>
-            <textarea id="alWordText" rows="8" style="width:100%" spellcheck="false" aria-label="Words to check"></textarea>
+            <p class="muted">An alert's message with one of these is held until you allow it, and the card goes without it. A name with one shows as “Someone”, and chat with one stays off the side panel. It doesn't change Twitch or YouTube chat. One on each line. Put * after a word for anything that starts with it, or on both sides to find it anywhere. Keep this closed while you're showing your screen.</p>
+            <textarea id="alWordText" rows="8" style="width:100%" spellcheck="false" aria-label="Banned words"></textarea>
             <div class="row"><button type="button" id="alWordSave">Save words</button></div>
           </div></details>
       </div>
@@ -1464,7 +1464,7 @@ $("alTry").onsubmit = async ev => {
     const r = await liveCmd("voice_try", { text: $("alTryText").value });
     AlertSound.stop();
     AlertSound.say("data:audio/wav;base64," + r.wav, 0, 0, Number($("alVolume").value));
-    $("alTryNote").textContent = r.listed ? "This would be held: it has one of your words to check." : "";
+    $("alTryNote").textContent = r.listed ? "This would be held: it has one of your banned words." : "";
   } catch (e) { $("alTryNote").textContent = ""; }
   $("alTryGo").disabled = false;
 };
@@ -1521,7 +1521,7 @@ function drawAlertQueue(a) {
   $("alWaits").textContent = (!a.waiting ? "Nobody waiting." : `${a.waiting} waiting${a.takes ? `, about ${long}${a.paused ? " once you carry on" : ""}` : ""}.`)
     + (a.asking ? ` ${plural(a.asking, "message")} to check.` : "")
     + (c && a.paused ? " Paused after this one." : "") + (a.rush ? " Follows are paused until it's quiet." : "");
-  const held = q => q.held ? `<div class="held">${q.listed ? "Has one of your words to check" : "Waiting for your OK"}</div>`
+  const held = q => q.held ? `<div class="held">${q.listed ? "Has a banned word" : "Waiting for your OK"}</div>`
     : q.waits ? '<div class="muted">Waits until you\'re back, so it can be read out</div>' : "";
   alDraw("alList", a.queue.map(q => `<li${q.held ? ' class="ask"' : ""}>${alWho(q, held(q))}
     ${q.held ? alButton(q, "allow", "Allow", "Allow the message") : alButton(q, "next", a.paused ? "Show this" : "Show next", a.paused ? "Show this" : "Show next")}
