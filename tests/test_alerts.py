@@ -7,7 +7,20 @@ from pathlib import Path
 import pytest
 
 from chaos.chat import ALERT_EVENTS, StreamerBotClient
-from live.alerts import FOLLOWS, GAP, KINDS, READING, SAMPLES, TAKE, Alerts, clean_message, read_alert
+from live.alerts import (
+    FOLLOWS,
+    GAP,
+    KINDS,
+    PAST,
+    READING,
+    RUSH,
+    SAMPLES,
+    SKY,
+    TAKE,
+    Alerts,
+    clean_message,
+    read_alert,
+)
 from live.layout import SCENES, scene_sources
 from tests.test_live import make_app, profile  # noqa: F401 - fixtures
 from tests.test_supporters import kofi, twitch
@@ -27,44 +40,56 @@ def follow(name="Ann"):
 
 def words(msg):
     c = read_alert(msg)
-    return c["before"] + c["name"] + c["after"]
+    return f"{c['label']} | {c['name']} | {c['line']}"
 
 
 @pytest.mark.parametrize("msg, said", [
-    (follow(), "Thank you Ann for following! No returns."),
-    (twitch(), "Thank you Ann for subscribing!"),
-    (twitch("ReSub", cumulativeMonths=1), "Thank you Ann for subscribing!"),
-    (twitch("ReSub", cumulativeMonths=7), "Thank you Ann for subscribing for 7 months!"),
-    (twitch("GiftSub", recipient={"name": "Bob"}), "Thank you Ann for gifting a sub to Bob!"),
-    (twitch("GiftBomb", total=5), "Thank you Ann for gifting 5 subs!"),
-    (twitch("GiftBomb", total=5, isAnonymous=True), "Thank you whoever you are for gifting 5 subs!"),
-    (twitch("Cheer", bits=1500), "Thank you Ann for the 1,500 bits!"),
-    (twitch("Cheer", bits=1, anonymous=True), "Thank you whoever you are for the 1 bit!"),
+    (follow(), "New follower | Ann | Thank you. No returns."),
+    (twitch(), "New sub | Ann | Thank you for the sub."),
+    (twitch("ReSub", cumulativeMonths=1), "New sub | Ann | Thank you for the sub."),
+    (twitch("ReSub", cumulativeMonths=7), "Resubscribed | Ann | 7 months. Thank you."),
+    (twitch("GiftSub", recipient={"name": "Bob"}), "Gift sub | Ann | Gifted Bob a sub. Thank you."),
+    (twitch("GiftBomb", total=5), "Gift subs | Ann | Gifted 5 subs. Thank you."),
+    (twitch("GiftBomb", total=5, isAnonymous=True),
+     "Gift subs | Whoever you are | Gifted 5 subs. Thank you."),
+    (twitch("Cheer", bits=1500), "Bits | Ann | 1,500 bits. Thank you."),
+    (twitch("Cheer", bits=1, anonymous=True), "Bits | Whoever you are | 1 bit. Thank you."),
     (twitch("Raid", raider={"name": "Cat"}, viewers=42),
-     "Thank you Cat for raiding with 42 people! Welcome in."),
-    (twitch("Raid", raider={"name": "Cat"}, viewers=1), "Thank you Cat for raiding! Welcome in."),
-    (youtube("NewSponsor"), "Thank you Bea for becoming a member!"),
-    (youtube("MemberMileStone", months=3), "Thank you Bea for being a member for 3 months!"),
-    (youtube("MembershipGift", count=5), "Thank you Bea for gifting 5 memberships!"),
-    (youtube("MembershipGift", count=1), "Thank you Bea for gifting a membership!"),
-    (youtube("SuperChat", amount="£5.00", message="hello"), "Thank you Bea for the Super Chat!"),
-    (youtube("SuperSticker"), "Thank you Bea for the Super Sticker!"),
+     "Raid | Cat | 42 people. Welcome in."),
+    (twitch("Raid", raider={"name": "Cat"}, viewers=1), "Raid | Cat | Thank you. Welcome in."),
+    (youtube("NewSponsor"), "New member | Bea | Thank you for joining."),
+    (youtube("MemberMileStone", months=3), "Member | Bea | 3 months. Thank you."),
+    (youtube("MembershipGift", count=5), "Gifted | Bea | 5 memberships. Thank you."),
+    (youtube("MembershipGift", count=1), "Gifted | Bea | A membership. Thank you."),
+    (youtube("SuperChat", amount="£5.00", message="hello"), "Super Chat | Bea | Thank you very much."),
+    (youtube("SuperSticker"), "Super Sticker | Bea | Thank you very much."),
+    (kofi(), "Ko-fi tip | Sam | Repair bill sorted. Thank you."),
+    (kofi(isPublic=False), "Ko-fi tip | Whoever you are | Repair bill sorted. Thank you."),
+    (kofi("Subscription"), "Ko-fi monthly | Sam | Every month. Thank you."),
+    (kofi("Resubscription"), "Ko-fi monthly | Sam | Another month. Thank you."),
+    (kofi("ShopOrder"), "Ko-fi shop | Sam | Thank you for the order."),
+    (kofi("Commission"), "Commission | Sam | Thank you very much."),
 ])
 def test_the_wording(msg, said):
     assert words(msg) == said
 
 
-def test_only_a_resubs_message_is_shown():
+def test_which_messages_are_shown():
     assert read_alert(twitch("ReSub", cumulativeMonths=7, text="  still\n bad "))["message"] == "still bad"
     for other in (twitch("Cheer", bits=5, text="hi"), youtube("SuperChat", message="hi", amount="£5.00"),
                   twitch("ReSub", text="see spam.com"), twitch("ReSub", text=None), twitch("ReSub")):
         card = read_alert(other)
         assert card["message"] is None and "£" not in json.dumps(card)
+    for tip in (kofi(), kofi("Subscription")):                  # a tip's message, when the payment is public
+        assert read_alert(tip)["message"] == "secret words" and "5.00" not in json.dumps(read_alert(tip))
+    for other in (kofi(isPublic=False), kofi(isPublic=None), kofi(message="see spam.com"), kofi(message=None),
+                  kofi("Resubscription"), kofi("ShopOrder"), kofi("Commission")):
+        assert read_alert(other)["message"] is None
     assert len(clean_message("x" * 500)) == 160 and clean_message({"a": 1}) is None
 
 
 def test_what_isnt_an_alert():
-    for other in (kofi(), twitch("ChatMessage"), youtube("Message"), follow(""), {},
+    for other in (kofi("Nothing"), twitch("ChatMessage"), youtube("Message"), follow(""), {},
                   twitch("Cheer", bits=5, isFromSharedChatGuest=True), twitch("GiftSub", communityGiftId="g"),
                   {"event": {"source": "Twitch", "type": "Raid"}, "data": "?"}):
         assert read_alert(other) is None
@@ -96,9 +121,9 @@ def test_follows_take_turns_and_wait_for_everything_else(alerts):
         alerts.arrives(follow(name))
     alerts.tick()
     first = alerts.current
-    assert first["name"] == "Ann" and first["seconds"] == 5
+    assert first["name"] == "Ann" and first["seconds"] == 5.5
     alerts.arrives(twitch(user={"name": "Sub"}))
-    alerts.now[0] += 4.9
+    alerts.now[0] += 5.4
     alerts.tick()
     assert alerts.current is first and alerts.state()["waiting"] == 2
     alerts.now[0] += 0.2
@@ -108,12 +133,177 @@ def test_follows_take_turns_and_wait_for_everything_else(alerts):
     assert shown(alerts, 3) == ["Sub", "Bob", None]
 
 
-def test_a_flood_of_follows_shares_the_last_card(alerts):
+def test_a_flood_of_follows_stops_after_the_first_few(alerts):
     for n in range(FOLLOWS + 30):
         alerts.arrives(follow(f"bot{n}"))
-    names = shown(alerts, FOLLOWS + 2)
-    assert names[0] == "bot0" and names[FOLLOWS - 1] == f"bot{FOLLOWS - 1}"
-    assert names[FOLLOWS:] == ["30 more people", None]
+    assert shown(alerts, FOLLOWS + 1) == [f"bot{n}" for n in range(FOLLOWS)] + [None]
+    assert not alerts.state()["rush"]
+    alerts.arrives(follow("Ann"))                                # quiet again
+    assert shown(alerts, 1) == ["Ann"]
+
+
+def test_a_rush_of_subs_is_thanked_one_by_one_without_follows(alerts):
+    alerts.arrives(follow("Early"))
+    for n in range(RUSH - 1):
+        alerts.arrives(twitch(user={"name": f"sub{n}"}))
+    alerts.arrives(follow("Bob"))
+    assert not alerts.state()["rush"] and alerts.state()["waiting"] == RUSH + 1
+    for n in range(RUSH - 1, 80):
+        alerts.arrives(twitch(user={"name": f"sub{n}"}))
+    alerts.arrives(follow("Late"))
+    assert alerts.state()["rush"] and alerts.state()["waiting"] == 80
+    assert shown(alerts, 40) == [f"sub{n}" for n in range(40)]
+    alerts.arrives(follow("Later"))                              # still going
+    assert shown(alerts, 41) == [f"sub{n}" for n in range(40, 80)] + [None]
+    alerts.arrives(follow("Quiet"))
+    assert shown(alerts, 1) == ["Quiet"]
+
+
+def sub(name, **more):
+    return twitch("ReSub", cumulativeMonths=7, user={"name": name}, **more)
+
+
+def names(rows):
+    return [r["name"] for r in rows]
+
+
+def number(a, name, where="queue"):
+    return next(r["id"] for r in a.state()[where] if r["name"] == name)
+
+
+def test_jack_changes_the_order(alerts):
+    for name in ("Fay", "Gus"):
+        alerts.arrives(follow(name))
+    for name in ("Ann", "Bob"):
+        alerts.arrives(sub(name))
+    assert names(alerts.state()["queue"]) == ["Ann", "Bob", "Fay", "Gus"]      # follows go last
+    alerts.change("next", number(alerts, "Gus"))
+    alerts.arrives(sub("Cat"))                                   # ahead of Fay, not of the one he moved
+    alerts.change("remove", number(alerts, "Bob"))
+    assert names(alerts.state()["queue"]) == ["Gus", "Ann", "Cat", "Fay"]
+    for n in range(RUSH):
+        alerts.arrives(sub(f"sub{n}"))
+    left = names(alerts.state()["queue"])
+    assert left[0] == "Gus" and "Fay" not in left                # a rush keeps the one he picked
+    assert [(r["name"], r["how"]) for r in alerts.state()["past"]] == [("Fay", "missed"), ("Bob", "removed")]
+    gone = number(alerts, "Ann")
+    alerts.change("remove", gone)
+    for do in ("next", "remove", "quiet", "again", "dance", None):
+        with pytest.raises(ValueError):
+            alerts.change(do, gone if do != "again" else 999, True)
+
+
+def test_pausing(alerts):
+    alerts.arrives(sub("Ann"))
+    alerts.tick()
+    alerts.change("pause", on=True)
+    for name in ("Bob", "Cat", "Dee"):
+        alerts.arrives(sub(name))
+    assert alerts.current["name"] == "Ann" and shown(alerts, 2) == ["Ann", None]    # hers finishes
+    for name in ("Dee", "Cat"):                                  # let through, in the order he asked
+        alerts.change("next", number(alerts, name))
+    assert shown(alerts, 3) == ["Dee", "Cat", None]
+    alerts.test("raid")                                          # a test shows, paused or not
+    assert shown(alerts, 2) == ["TestViewer", None]
+    alerts.change("pause", on=False)
+    assert shown(alerts, 2) == ["Bob", None]
+    with pytest.raises(ValueError):
+        alerts.change("pause", on="yes")
+    alerts.change("pause", on=True)
+    assert "paused" not in alerts.to_dict()                      # a restart always shows alerts
+
+
+def test_hiding_one_message(alerts):
+    for name in ("Ann", "Bob"):
+        alerts.arrives(sub(name, text="hello"))
+    before = alerts.state()["takes"]
+    alerts.change("quiet", number(alerts, "Ann"), True)
+    assert alerts.state()["queue"][0]["message"] == "hello" and alerts.state()["takes"] < before
+    alerts.tick()
+    assert alerts.current["message"] is None
+    assert shown(alerts, 1) == ["Ann"]
+    alerts.change("again", number(alerts, "Ann", "past"))
+    alerts.tick()
+    assert alerts.current["name"] == "Ann" and alerts.current["message"] is None    # still hidden
+    assert shown(alerts, 1) == ["Ann"]
+    alerts.tick()
+    assert alerts.current["name"] == "Bob" and alerts.current["message"] == "hello"
+
+
+def test_showing_one_again(alerts):
+    for name in ("Ann", "Bob", "Cat"):
+        alerts.arrives(sub(name))
+    assert shown(alerts, 1) == ["Ann"]
+    alerts.tick()
+    bob = alerts.current["id"]
+    alerts.skip(bob - 1)                                         # a click meant for the one before
+    assert alerts.current["id"] == bob
+    alerts.skip(bob)
+    alerts.clear()
+    how = [(r["name"], r["how"]) for r in alerts.state()["past"]]
+    assert how == [("Cat", "removed"), ("Bob", "skipped"), ("Ann", "shown")]
+    alerts.now[0] += GAP
+    old = number(alerts, "Ann", "past")
+    alerts.change("again", old)
+    assert "Ann" not in names(alerts.state()["past"])            # back in the queue, so only listed there
+    alerts.tick()
+    assert alerts.current["name"] == "Ann" and alerts.current["id"] != old      # new, so it's drawn afresh
+    alerts.test("sub")
+    alerts.clear()
+    assert "TestViewer" not in names(alerts.state()["past"])
+    alerts.set({"on": False})
+    with pytest.raises(ValueError):
+        alerts.change("again", number(alerts, "Cat", "past"))
+
+
+def test_a_flood_of_follows_doesnt_push_out_the_rest(alerts):
+    alerts.arrives(sub("Ann"))
+    assert shown(alerts, 1) == ["Ann"]
+    for n in range(FOLLOWS + PAST + 50):
+        alerts.arrives(follow(f"bot{n}"))
+    past = alerts.state()["past"]
+    assert len(past) == PAST and past[-1]["name"] == "Ann" and past[0]["how"] == "missed"
+
+
+def outcome(id="a", users=12, **more):
+    return {"id": id, "title": "Win", "users": users, **more}
+
+
+def top(*rows):
+    return [{"user_name": n, "channel_points_won": won, "channel_points_used": used} for n, won, used in rows]
+
+
+def twitch_win(alerts, data, uid=""):
+    had = alerts.twitch_won(data, uid)
+    alerts.tick()
+    c = alerts.current
+    alerts.clear()
+    alerts.now[0] += GAP
+    return had, c and f"{c['platform']} | {c['name']} | {c['line']}"
+
+
+def test_who_won_on_twitch(alerts):
+    named = outcome(top_predictors=top(("Kim", 900, 600), ("Ann", 3000, 1000)))
+    lost = outcome("b", 90, top_predictors=top(("Bob", 0, 9000)))
+    ann = ("name", "twitch | Ann | Called it. Won 2,000 points.")
+    assert twitch_win(alerts, {"winning_outcome_id": "a", "outcomes": [lost, named]}) == ann
+    camel = {"Id": "a", "TopPredictors": [
+        {"UserName": "Ann", "ChannelPointsWon": 3000, "ChannelPointsUsed": 1000}]}
+    assert twitch_win(alerts, {"prediction": {"winningOutcomeId": "a", "outcomes": [lost, camel]}}) == ann
+    small = outcome(top_predictors=top(("Kim", 300, 200)))       # under the points a winner needs
+    assert twitch_win(alerts, {"winning_outcome_id": "a", "outcomes": [small]}) == ("name", None)
+
+
+def test_twitch_without_names_says_how_many(alerts):
+    many = ("count", "twitch | 12 people | Called it on Twitch.")
+    assert twitch_win(alerts, {"winningOutcome": outcome()}, "p1") == many
+    assert twitch_win(alerts, {"winningOutcome": outcome()}, "p1") == ("count", None)       # sent twice
+    one = twitch_win(alerts, {"winningOutcome": outcome(users=1)})
+    assert one == ("count", "twitch | One person | Called it on Twitch.")
+    for nothing in (None, {}, {"outcomes": "?"}, {"winningOutcome": outcome(users=0)},
+                    {"outcomes": [outcome()]},
+                    {"winningOutcome": {"id": "a", "topPredictors": [3, {"user": 4}]}}):
+        assert twitch_win(alerts, nothing) == ("nothing", None)
 
 
 def test_the_same_event_twice_is_one_card(alerts):
@@ -181,11 +371,29 @@ def test_one_dashboard_plays_the_sound(alerts):
 
 def test_the_overlay_waits_longer_than_a_dashboard_may_take():
     page = (ROOT / "live" / "web" / "elements.js").read_text(encoding="utf-8")
-    assert float(re.search(r"ALERT_WAIT_S = ([\d.]+)", page).group(1)) >= TAKE + 0.2
+    wait = float(re.search(r"ALERT_WAIT_S = ([\d.]+)", page).group(1))
+    assert wait >= TAKE + 0.2
+    sound = (ROOT / "live" / "web" / "alertsound.js").read_text(encoding="utf-8")
+    lead, cut = (float(re.search(rf"\b{name} = ([\d.]+)", sound).group(1)) for name in ("LEAD", "CUT"))
+    assert wait <= lead + cut - 0.15                             # and is settled before the card is cut
+    css = (ROOT / "live" / "web" / "elements.css").read_text(encoding="utf-8")
+    # the white line and the blade together
+    assert f"al-flash .45s calc({cut:.2f}s".replace("0.", ".") in css
 
 
 def test_every_kind_has_a_sample():
     assert set(SAMPLES) == set(KINDS)
+
+
+def test_every_sky_has_its_own_sound():
+    sound = (ROOT / "live" / "web" / "alertsound.js").read_text(encoding="utf-8")
+    assert set(re.findall(r"^    (\w+)\(k, t\) \{", sound, re.M)) == set(SKY.values())
+
+
+def test_the_page_draws_every_sky():
+    page = (ROOT / "live" / "web" / "alertcard.js").read_text(encoding="utf-8")
+    drawn = set(re.findall(r"^    (\w+): \[\"#", page, re.M))
+    assert drawn == set(SKY.values()) == {c["sky"] for c in SAMPLES.values()}
 
 
 def test_the_app(make_app, tmp_path):  # noqa: F811
@@ -200,16 +408,26 @@ def test_the_app(make_app, tmp_path):  # noqa: F811
     app.step()
     assert now()["current"]["taken"]
     assert now()["current"]["name"] == "Ann" and app.supporters.people == []      # a follow isn't support
-    app.calls.put(("streamerbot", {"kind": "support", "data": kofi()}))           # Ko-fi has its own box
+    app.calls.put(("streamerbot", {"kind": "support", "data": kofi()}))
     app.handle("alert_test", {"kind": "raid"})
     app.step()
-    assert now()["waiting"] == 1
+    assert now()["waiting"] == 2 and [p["name"] for p in app.supporters.people] == ["Sam"]
+    app.handle("alert_skip", {"all": True})
+    app.calls.put(("streamerbot", {"kind": "prediction", "data": {
+        "event": "PredictionCompleted", "id": "jacks-own", "data": {"winningOutcome": outcome()}}}))
+    app.step()
+    assert now()["waiting"] + bool(now()["current"]) == 1
+    app.handle("alert_queue", {"do": "pause", "on": True})
+    app.handle("alert_skip", {"all": True})
+    app.handle("alert_queue", {"do": "again", "id": number(app.alerts, "Ann", "past")})
+    app.step()
+    assert now()["paused"] and names(now()["queue"]) == ["Ann"]
     app.handle("alert_skip", {"all": True})
     app.handle("alerts", {"sound": False})
     app.step()
     assert now()["current"] is None and now()["waiting"] == 0
     saved = (tmp_path / "live" / "alerts.json").read_text(encoding="utf-8")
-    assert json.loads(saved)["sound"] is False and "Ann" not in saved
+    assert json.loads(saved)["sound"] is False and "Ann" not in saved and "Sam" not in saved
 
 
 def test_it_goes_in_every_scene():

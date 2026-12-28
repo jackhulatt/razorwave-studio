@@ -5,7 +5,7 @@
 <title>Live dashboard</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="/live/web/bus.js"></script>
-<script src="/sounds.js"></script>
+<script src="/live/web/alertsound.js"></script>
 <script src="/live/web/countdown.js"></script>
 <link rel="stylesheet" href="/flat.css">
 <link rel="stylesheet" href="/live/web/dash.css">
@@ -32,7 +32,7 @@
   <a href="#effects" data-tab="effects">Chaos effects</a>
   <a href="#screens" data-tab="screens">Screens</a>
   <a href="#commands" data-tab="commands">Commands</a>
-  <a href="#alerts" data-tab="alerts">Alerts</a>
+  <a href="#alerts" data-tab="alerts">Alerts<span class="pill" id="alCount" hidden></span></a>
   <a href="#predictions" data-tab="predictions">Predictions</a>
   <a href="#broadcast" data-tab="broadcast">Broadcast<span class="dot" id="trackingDot" hidden></span></a>
   <span class="gap"></span>
@@ -391,24 +391,31 @@
 <section id="t-alerts">
   <div class="cols2">
     <div>
+      <div class="panel stack" id="alQueue">
+        <h2>Queue</h2>
+        <div id="alNow" class="now" role="status"></div>
+        <div class="row"><button id="alPause">Pause</button><button id="alSkip">Skip this one</button><button id="alClear" class="danger">Clear them all</button></div>
+        <p id="alWaits" class="soft"></p>
+        <ol id="alList" class="alerts"></ol>
+      </div>
       <div class="panel stack">
-        <h2>On stream</h2>
-        <label><input type="checkbox" id="alOn"> Show alerts</label>
-        <p class="soft">One card at a time, a few seconds each. The rest wait their turn, with follows after everything else.</p>
-        <div id="alKinds" class="stack"></div>
-        <div><label>Prediction winners need at least <input id="alWin" type="number" min="1" max="1000000" required style="width:100px"> points</label></div>
-        <div><label><input type="checkbox" id="alMessages"> Show what people write when they resubscribe</label></div>
-        <div><label><input type="checkbox" id="alSound"> Play a sound</label></div>
-        <div><label><input type="checkbox" id="alHere"> Play it on this page, so I hear it too</label></div>
-        <p id="alHearing" class="muted" role="status"></p>
-        <p class="muted">Messages with links are never shown. Ko-fi tips have their own alert in OBS.</p>
+        <h2>Recent</h2>
+        <ol id="alPast" class="alerts"></ol>
+        <p class="muted">The last 30, until Live restarts.</p>
       </div>
     </div>
     <div>
       <div class="panel stack">
-        <h2>Right now</h2>
-        <p id="alNow" role="status"></p>
-        <div class="row"><button id="alSkip">Skip this one</button><button id="alClear" class="danger">Clear them all</button></div>
+        <h2>On stream</h2>
+        <label><input type="checkbox" id="alOn"> Show alerts</label>
+        <p class="soft">One card at a time, a few seconds each, so everyone gets their own. Follows go last. When five or more others are waiting, follows get no card until it's quiet again. They're listed under Recent, so you can still show one.</p>
+        <div id="alKinds" class="stack"></div>
+        <div><label>Prediction winners need at least <input id="alWin" type="number" min="1" max="1000000" required style="width:100px"> points</label></div>
+        <div><label><input type="checkbox" id="alMessages"> Show what people write when they resubscribe or tip on Ko-fi</label></div>
+        <div><label><input type="checkbox" id="alSound"> Play a sound</label></div>
+        <div><label><input type="checkbox" id="alHere"> Play it on this page, so I hear it too</label></div>
+        <p id="alHearing" class="muted" role="status"></p>
+        <p class="muted">Messages with links are never shown, and nor are amounts. Turn off Ko-fi's own alert in OBS, or viewers see each tip twice.</p>
       </div>
       <div class="panel stack">
         <h2>Test</h2>
@@ -1429,23 +1436,68 @@ const AL_SWITCH = { alOn: "on", alMessages: "messages", alSound: "sound", alHere
 for (const [id, key] of Object.entries(AL_SWITCH)) $(id).onchange = ev => liveCmd("alerts", { [key]: ev.target.checked }, "Saved");
 $("alKinds").onchange = ev => liveCmd("alerts", { kinds: { [ev.target.dataset.k]: ev.target.checked } }, "Saved");
 $("alWin").onchange = ev => { if (ev.target.reportValidity()) liveCmd("alerts", { win_min: Number(ev.target.value) }, "Saved"); };
-$("alSkip").onclick = () => liveCmd("alert_skip", {});
+// by number, so a click that lands just as the card changes never takes down the next one
+$("alSkip").onclick = () => { const c = live.alerts.current; if (c) liveCmd("alert_skip", { id: c.id }); };
+$("alPause").onclick = () => liveCmd("alert_queue", { do: "pause", on: !live.alerts.paused });
+for (const id of ["alList", "alPast"]) $(id).onclick = ev => {
+  const b = ev.target.closest("[data-do]");
+  if (b) liveCmd("alert_queue", { do: b.dataset.do, id: Number(b.dataset.id), on: b.dataset.on === "1" }).catch(() => {});
+};
 $("alClear").onclick = () => liveCmd("alert_skip", { all: true });
 $("alTest").onclick = ev => { const k = ev.target.dataset.test; if (k) liveCmd("alert_test", { kind: k }); };
 // The alert's sound plays here, so Jack hears it. The app gives it to one page: if it isn't this one, or no
 // dashboard can play it, the overlay in OBS does.
 let alHeard = null;
 for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, () => {
-  ChaosSound.unlock();
+  AlertSound.unlock();
   setTimeout(() => { if (live) drawAlerts(); }, 300);
 }, { capture: true });
 async function hearAlert() {
   const a = live.alerts, c = a?.current;
+  if (!c) AlertSound.stop();
   if (!c || c.id === alHeard) return;
   alHeard = c.id;
-  if (!a.here || !a.sound || live.settings?.sounds === false || c.taken || !ChaosSound.ready || LiveBus.preview) return;
-  try { if ((await LiveBus.post("live", "alert_take", { id: c.id })).play) ChaosSound.alert(c.kind); }
+  if (!a.here || !a.sound || live.settings?.sounds === false || c.taken || !AlertSound.ready || LiveBus.preview) return;
+  try { if ((await LiveBus.post("live", "alert_take", { id: c.id })).play) AlertSound.play(c.sky, Date.now() / 1000 - c.at); }
   catch (e) { /* the overlay plays it */ }
+}
+const alTime = s => new Date(s * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const alWho = (c, end = "") => `<div class="grow"><b>${esc(c.name)}</b> <span class="soft">${esc(c.label)} · ${esc(c.line)}</span>${
+  c.message ? `<q${c.quiet || !live.alerts.messages ? ' class="off" title="Not shown on stream"' : ""}>${esc(c.message)}</q>` : ""}${end}</div>`;
+const alButton = (c, what, text, label, more = "") =>
+  `<button type="button" class="small${what === "remove" ? " danger" : ""}" data-do="${what}" data-id="${Number(c.id)}" ${more} aria-label="${esc(label)}: ${esc(c.name)}">${text}</button>`;
+const AL_HOW = { shown: "Shown", skipped: "Skipped", removed: "Removed", missed: "No card, too busy" };
+// Redraws a list only when it changed, and keeps the keyboard where it was
+function alDraw(id, html) {
+  const box = $(id);
+  if (box._html === html) return;
+  const at = [...box.querySelectorAll("button")].indexOf(document.activeElement);
+  box.innerHTML = box._html = html;
+  const now = box.querySelectorAll("button");
+  if (at >= 0 && now.length) now[Math.min(at, now.length - 1)].focus();
+}
+function drawAlertQueue(a) {
+  const c = a.current, more = a.waiting - a.queue.length;
+  const long = a.takes < 55 ? `${Math.max(5, Math.round(a.takes / 5) * 5)} seconds` : plural(Math.max(1, Math.round(a.takes / 60)), "minute");
+  alDraw("alNow", !a.on ? "Alerts are off." : c ? alWho(c)
+    : a.paused ? "Paused. Nothing shows until you carry on." : "Nothing showing.");
+  $("alWaits").textContent = (a.waiting ? `${a.waiting} waiting, about ${long}${a.paused ? " once you carry on" : ""}.` : "Nobody waiting.")
+    + (c && a.paused ? " Paused after this one." : "") + (a.rush ? " Follows are paused until it's quiet." : "");
+  alDraw("alList", a.queue.map(q => `<li>${alWho(q)}
+    ${alButton(q, "next", a.paused ? "Show this" : "Show next", a.paused ? "Show this" : "Show next")}
+    ${q.message && a.messages ? alButton(q, "quiet", q.quiet ? "Show message" : "Hide message", q.quiet ? "Show message" : "Hide message", `data-on="${q.quiet ? 0 : 1}"`) : ""}
+    ${alButton(q, "remove", "✕", "Remove", 'title="Remove"')}</li>`).join("") + (more > 0 ? `<li class="soft">And ${more} more</li>` : ""));
+  alDraw("alPast", a.past.map(q => `<li>${alWho(q, `<div class="muted">${AL_HOW[q.how]} · ${alTime(q.came)}</div>`)}
+    ${alButton(q, "again", q.how === "shown" ? "Show again" : "Show", q.how === "shown" ? "Show again" : "Show", a.on ? "" : "disabled")}</li>`).join("") || '<li class="soft">Nothing yet.</li>');
+  $("alPause").textContent = a.paused ? "Carry on" : "Pause";
+  $("alPause").classList.toggle("primary", a.paused);
+  $("alPause").disabled = !a.on && !a.paused;
+  $("alSkip").disabled = !c; $("alClear").disabled = !c && !a.waiting;
+  const count = $("alCount");
+  $("alNow").classList.toggle("up", !!c);
+  count.hidden = !a.on || (!a.waiting && !a.paused);
+  count.textContent = a.paused ? `Paused${a.waiting ? ` · ${a.waiting}` : ""}` : a.waiting;
+  count.classList.toggle("paused", a.paused);
 }
 function drawAlerts() {
   const a = live.alerts;
@@ -1457,13 +1509,11 @@ function drawAlerts() {
   }
   $("alKinds").querySelectorAll("input").forEach(b => { b.checked = a.kinds[b.dataset.k]; });
   if (document.activeElement !== $("alWin")) $("alWin").value = a.win_min;
-  const c = a.current, more = a.waiting ? ` ${a.waiting} waiting.` : "";
-  $("alNow").textContent = !a.on ? "Alerts are off." : c ? `“${c.before}${c.name}${c.after}”${more}` : more.trim() || "Nothing showing.";
+  drawAlertQueue(a);
   $("alHearing").textContent = !a.sound || live.settings?.sounds === false ? "Alert sounds are off."
     : !a.here ? "OBS plays the sound for viewers. You won't hear it."
-    : !ChaosSound.ready ? "Click anywhere on this page to turn its sound on. Until then OBS plays it for viewers only."
+    : !AlertSound.ready ? "Click anywhere on this page to turn its sound on. Until then OBS plays it for viewers only."
     : "Viewers hear it through Desktop Audio in OBS. If this page is closed, OBS plays it for viewers only.";
-  $("alSkip").disabled = !c; $("alClear").disabled = !c && !a.waiting;
 }
 function drawSupporters() {
   const s = live.supporters;

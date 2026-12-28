@@ -91,21 +91,6 @@ const ChaosSound = (() => {
         note(600, t, 0.9, { type: "sine", gain: 0.3, endFreq: 40 });
         note(300, t, 0.9, { type: "sawtooth", gain: 0.08, endFreq: 25, filter: { from: 1500, to: 100 } });
       },
-      // the stream's alerts (live/web/elements.js), always in this theme
-      follow: (t) => {
-        const fx = echo(0.16, 0.2, 0.2);
-        note(587.33, t, 0.22, { type: "triangle", gain: 0.16, dest: fx });
-        note(880, t + 0.1, 0.4, { type: "triangle", gain: 0.16, dest: fx });
-      },
-      thanks: (t) => {
-        const fx = echo(0.2, 0.3, 0.3);
-        [440, 554.37, 659.25, 880].forEach((f, i) => note(f, t + i * 0.09, 0.6, { type: "triangle", gain: 0.18, dest: fx }));
-      },
-      big: (t) => {
-        const fx = echo(0.22, 0.35, 0.3);
-        [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) => note(f, t + i * 0.09, 0.9, { type: "triangle", gain: 0.18, dest: fx }));
-        [220, 329.63].forEach(f => note(f, t + 0.36, 1.3, { type: "sine", gain: 0.16, attack: 0.03, dest: fx }));
-      },
       static: (t) => { noise(t, 0.45, { gain: 0.16, band: 3500 }); note(60, t, 0.45, { type: "sawtooth", gain: 0.05 }); },
     },
     arcade: {
@@ -132,11 +117,6 @@ const ChaosSound = (() => {
     setTheme(name) { theme = name; },
     setVolume(v) { volume = v; if (master) master.gain.value = v; },
     get theme() { return theme; },
-    // browsers keep a page silent until it's been clicked: call this on a click, then ask `ready`
-    unlock() { try { audio(); } catch (e) { /* no audio */ } },
-    get ready() { return !!ctx && ctx.state === "running"; },
-    // the stream's alerts: /el/alerts, or an open dashboard
-    alert(kind) { this.play({ follow: "follow", gift: "big", raid: "big" }[kind] || "thanks"); },
     play(name, step = 0) {
       if (theme === "off" || volume <= 0 || !THEMES[theme] || !THEMES[theme][name]) return;
       try { const c = audio(); THEMES[theme][name](c.currentTime + 0.01, step); } catch (e) { /* no audio: stay silent */ }

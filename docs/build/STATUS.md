@@ -1,5 +1,34 @@
 # Status
 
+## Live alerts handover · the new look, and Ko-fi tips · 29 December 2026 Taipei
+
+On `codex/live-alerts` with the work below. Not merged. Details:
+[Alerts](08-audience-and-chat-bingo.md#alerts-on-stream-built-27-december-2026).
+
+- **Look** · Jack's pick from mockups: a card cut along the horizon of his own artwork, the sun breaking out of it, and a
+  different sky for each kind of event. Drawn by the new `live/web/alertcard.js` in the same OBS source.
+- **Ko-fi** · Tips, monthly support, shop orders and commissions get a card too, so Ko-fi's own alert box can go. Never the
+  amount. A tip's message shows if the payment is public, and turns off with the resub messages.
+- **Wording** · Shorter, to fit bigger text: "Thank you. No returns." Tips say "Repair bill sorted", not coffee.
+- **Sounds** · A blade as the card is cut, then a synthwave phrase for each sky (`live/web/alertsound.js`). Jack picked them from
+  previews. They replace the old notes.
+- **Twitch predictions** · The biggest winner gets a card if Streamer.bot passes names on, or it says how many were right.
+- **A rush** · Subs and the rest are thanked one by one. With 5 of them waiting, or 20 follows, follows stop until it's quiet.
+- **Queue** · The Alerts tab lists who's waiting, in order. Jack can show one next, hide its message, remove it, pause them all, or
+  bring back any of the last 30. Never saved.
+
+**Tests** · 777 Python tests and Ruff passed. In a throwaway app: a pretend Ko-fi tip, a private one and the longest
+message and name, on the real overlay page at its OBS size; every test button; and the movement at 5, 10 and 12 seconds.
+The sounds were measured (level, length, clicks) and their timing against the card checked on the overlay and the dashboard.
+The queue in the browser, with pretend events: pause, carry on, let one through, hide a message, remove, a double click on Skip and
+60 subs at once. Show again and Clear are covered by the Python tests only.
+Jack tried it on 29 December and says it's all working. **Not confirmed: a real Ko-fi tip on the new card, a real broadcast, or
+whether Streamer.bot names Twitch's winners.**
+
+**Next** · Jack restarts Live, presses the test buttons on the Alerts tab with OBS open, sends Ko-fi's test tip, then hides
+Ko-fi's own alert box in his seven OBS scenes. After the first real Twitch prediction, read `twitch_prediction_winner` in the
+log.
+
 ## Live chat commands handover · !prime, !lurk, !build and a Prime reminder · 28 December 2026 Taipei
 
 On `codex/live-alerts` with the work below. Not merged. Details:

@@ -205,9 +205,11 @@ class StreamerBotClient(threading.Thread):
         elif event.get("source") == "Twitch" and str(event.get("type")).startswith("Prediction"):
             data = msg.get("data") if isinstance(msg.get("data"), dict) else {}
             inner = data.get("prediction") if isinstance(data.get("prediction"), dict) else {}
-            self.on_live("prediction", {"event": event["type"],
-                                        "id": str(data.get("id") or data.get("Id") or inner.get("id")
-                                                  or inner.get("Id") or "")})
+            heard = {"event": event["type"], "id": str(data.get("id") or data.get("Id") or inner.get("id")
+                                                       or inner.get("Id") or "")}
+            if event["type"] == "PredictionCompleted":
+                heard["data"] = data                             # who won, for the alerts
+            self.on_live("prediction", heard)
         elif (str(event.get("source")).lower(), event.get("type")) in THANKED:
             self.on_live("support", msg)
         elif event.get("type") in MOD_EVENTS.get(event.get("source"), ()):

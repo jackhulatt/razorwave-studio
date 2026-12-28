@@ -1012,7 +1012,9 @@ class LiveApp:
         elif cmd == "alert_take":
             return {"play": self.alerts.take(p.get("id"))}
         elif cmd == "alert_skip":
-            self.alerts.clear() if p.get("all") is True else self.alerts.skip()
+            self.alerts.clear() if p.get("all") is True else self.alerts.skip(p.get("id"))
+        elif cmd == "alert_queue":
+            self.alerts.change(p.get("do"), p.get("id"), p.get("on"))
         elif cmd == "predictions":
             self.predictions.set(p)
         elif cmd == "prediction_result":              # the dashboard's buttons, when Jack can't wait
@@ -1932,6 +1934,9 @@ class LiveApp:
             if preds.twitch["state"] != was:
                 self.log({"tool": "live", "type": "twitch_prediction", "state": preds.twitch["state"],
                           "has_id": bool(data["id"])})
+            if data["event"] == "PredictionCompleted":           # never the name: only whether there was one
+                self.log({"tool": "live", "type": "twitch_prediction_winner",
+                          "had": self.alerts.twitch_won(data.get("data"), data["id"])})
             if preds.twitch["state"] == "open" and not any(map(preds.on_twitch, preds.going())):
                 preds.twitch_ask(["cancel", {}])                 # over before Twitch answered
         elif kind == "action_failed" and data in ACTIONS.values():

@@ -128,6 +128,8 @@ offline. See [setup and acceptance](LIVE-ANALYTICS.md).
 - [ ] Donate link in YouTube and Twitch chat every hour while people are chatting, in changing words: built and tested locally, not yet seen in real chat.
 - [ ] Thanks in chat and on stream for Ko-fi tips and Twitch subs: Jack's Ko-fi test tip worked on 27 December. Still to see: a real tip and a real Twitch sub.
 - [ ] Alerts on stream for follows, subs, bits, raids, YouTube members and prediction winners: built 27 December. Still to see: OBS and a real broadcast.
+- [ ] An alerts queue on the dashboard: see who's waiting, reorder, hide a message, pause, and show one again. Built and checked in the browser on 29 December. Still to do: Jack tries it on a stream.
+- [ ] The alerts' new look, with a sky for each event, and Ko-fi tips as our own alert: built and checked in the browser on 29 December. Still to do: Jack tests it in OBS, sends a Ko-fi test tip and turns off Ko-fi's own alert box.
 - [ ] Votes in both chats from the Live tab: built and tested locally on 27 December. Still to see: real chats and a real broadcast.
 - [ ] Bottom bar shows a second handle until the first battle ends: built and checked in the browser on 27 December. Still to see: OBS.
 - [ ] Banned, timed-out and deleted messages come off the stream's chat: built and tested locally on 27 December. Still to see: a real ban on Twitch, and a deleted message on YouTube.

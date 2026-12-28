@@ -1,9 +1,9 @@
-"""Alerts: a card on stream for each follow, sub, gift, cheer, raid, YouTube member and Super Chat, and for
-whoever won the most points on a prediction. One at a time, each for a few seconds.
+"""Alerts: a card on stream for each follow, sub, gift, cheer, raid, YouTube member, Super Chat and Ko-fi tip,
+and for whoever won the most points on a prediction. One at a time, each for a few seconds.
 
-Streamer.bot sends the events (chaos/chat.py subscribes) and /el/alerts draws ``current``. Ko-fi tips have
-Ko-fi's own alert box in OBS, so they aren't here. Names and messages stay in memory: only the switches
-are saved, in ``data/live/alerts.json``. Never an amount of money.
+Streamer.bot sends the events (chaos/chat.py subscribes) and /el/alerts draws ``current``
+(live/web/alertcard.js). Names and messages stay in memory: only the switches are saved, in
+``data/live/alerts.json``. Never an amount of money.
 """
 
 from __future__ import annotations
@@ -15,16 +15,25 @@ from collections.abc import Callable
 from .supporters import AGAIN, LINK, _count, _first, _person, read_event
 
 KINDS = {"follow": "Follows", "sub": "Subs and resubs", "gift": "Gift subs", "bits": "Bits", "raid": "Raids",
-         "youtube": "YouTube members and Super Chats", "win": "Prediction winners"}
+         "youtube": "YouTube members and Super Chats", "kofi": "Ko-fi tips", "win": "Prediction winners"}
+# the sky on the card says what happened, whichever site it's from (alertcard.js draws them)
+SKY = {"follow": "dusk", "sub": "sunset", "gift": "golden", "bits": "moon", "raid": "blaze", "kofi": "aurora",
+       "win": "daybreak"}
 YOUTUBE = ("NewSponsor", "MemberMileStone", "MembershipGift", "SuperChat", "SuperSticker")
-SECONDS = {"follow": 5.0, "raid": 10.0, "gift": 10.0}
-USUAL = 8.0
-READING = 12.0                   # a card with somebody's message on it
-GAP = 0.6                        # between two cards
+# how long each is up. The first half second is empty: the card comes in once it's settled who plays its sound
+# (alertsound.js, LEAD)
+SECONDS = {"follow": 5.5, "raid": 10.5, "gift": 10.5}
+USUAL = 8.5
+READING = 12.5                   # a card with somebody's message on it
+GAP = 0.2                        # between two cards, besides that half second
 TAKE = 0.5                       # an open dashboard may take the sound for this long, or the overlay plays it
-FOLLOWS = 20                     # waiting at once; any more share one card at the end (follow bots)
-WAITING = 60
+FOLLOWS = 20                     # waiting at once; past that, or in a rush, new ones get no card
+RUSH = 5                         # this many others waiting: no follow cards until everyone's had theirs
+WAITING = 500                    # only so a runaway can't fill the memory
+LISTED = 50                      # how many of those waiting the dashboard lists
+PAST = 30                        # how many it lists once they've been
 MESSAGE_MAX = 160
+SHOWN = ("id", "kind", "platform", "label", "name", "line", "message", "sky")
 WIN_MOST = 1_000_000
 
 
@@ -38,14 +47,10 @@ def clean_message(raw) -> str | None:
     return text if len(text) <= MESSAGE_MAX else text[:MESSAGE_MAX - 1].rstrip() + "…"
 
 
-def _card(kind: str, platform: str, label: str, name: str | None, after: str,
-          message: str | None = None) -> dict:
-    return {"kind": kind, "platform": platform, "label": label, "before": "Thank you ",
-            "name": name or "whoever you are", "after": after, "message": message}
-
-
-def _months(n: int) -> str:
-    return f" for {n} months" if n > 1 else ""
+def _card(kind: str, platform: str, label: str, name: str | None, line: str,
+          message: str | None = None, sky: str | None = None) -> dict:
+    return {"kind": kind, "platform": platform, "label": label, "name": name or "Whoever you are",
+            "line": line, "message": message, "sky": sky or SKY[kind]}
 
 
 def read_alert(msg: dict) -> dict | None:
@@ -56,56 +61,105 @@ def read_alert(msg: dict) -> dict | None:
         return None
     if source == "youtube" and kind in YOUTUBE:
         name, n = _person(data.get("user")), _count(data.get("count"))
-        label, after = {
-            "NewSponsor": ("New member", " for becoming a member!"),
-            "MemberMileStone": ("Member", f" for being a member{_months(_count(data.get('months')))}!"),
-            "MembershipGift": ("Gift memberships", f" for gifting {n} memberships!" if n > 1
-                               else " for gifting a membership!"),
-            "SuperChat": ("Super Chat", " for the Super Chat!"),
-            "SuperSticker": ("Super Sticker", " for the Super Sticker!")}[kind]
-        return {**_card("youtube", source, label, name, after), "id": str(data.get("eventId") or "")}
+        months = _count(data.get("months"))
+        label, line, sky = {
+            "NewSponsor": ("New member", "Thank you for joining.", "sunset"),
+            "MemberMileStone": ("Member", f"{months} months. Thank you." if months > 1
+                                else "Thank you for staying.", "sunset"),
+            "MembershipGift": ("Gifted", f"{n} memberships. Thank you." if n > 1
+                               else "A membership. Thank you.", "golden"),
+            "SuperChat": ("Super Chat", "Thank you very much.", "moon"),
+            "SuperSticker": ("Super Sticker", "Thank you very much.", "moon")}[kind]
+        return {**_card("youtube", source, label, name, line, sky=sky), "id": str(data.get("eventId") or "")}
+    if source == "kofi":
+        return _tip(msg, data)
     if source != "twitch":
         return None
     if kind == "Follow":
         name = _person(data.get("user")) or _person(data.get("targetUser"))
-        return {**_card("follow", source, "New follower", name, " for following! No returns."), "id": ""} \
+        return {**_card("follow", source, "New follower", name, "Thank you. No returns."), "id": ""} \
             if name else None
     if kind == "Cheer":
         bits = _count(data.get("bits"))
         name = None if data.get("anonymous") else _person(data.get("user"))
-        return {**_card("bits", source, "Bits", name, f" for the {bits:,} bit{'s' * (bits != 1)}!"),
+        return {**_card("bits", source, "Bits", name, f"{bits:,} bit{'s' * (bits != 1)}. Thank you."),
                 "id": str(data.get("messageId") or "")}
     if kind == "Raid":
         n = _count(data.get("viewers"))
-        crowd = f" with {n:,} people" if n > 1 else ""
         return {**_card("raid", source, "Raid", _person(data.get("raider")),
-                        f" for raiding{crowd}! Welcome in."), "id": ""}
+                        f"{n:,} people. Welcome in." if n > 1 else "Thank you. Welcome in."), "id": ""}
     e = read_event(msg)                            # subs and gifts, read as the supporters list reads them
     if e is None or e.get("quiet"):                # quiet: one of several gifts, on their own card already
         return None
     if e["kind"] == "gift":
-        n, to = e.get("count", 1), f" to {e['to']}" if e.get("to") else ""
+        n, to = e.get("count", 1), f"{e['to']} a sub" if e.get("to") else "a sub"
         card = _card("gift", source, "Gift subs" if n > 1 else "Gift sub", e["name"],
-                     f" for gifting {n} subs!" if n > 1 else f" for gifting a sub{to}!")
+                     f"Gifted {n} subs. Thank you." if n > 1 else f"Gifted {to}. Thank you.")
     else:
         months = e.get("months", 1)
-        card = _card("sub", source, "Resubscribed" if months > 1 else "New subscriber", e["name"],
-                     f" for subscribing{_months(months)}!",
+        card = _card("sub", source, "Resubscribed" if months > 1 else "New sub", e["name"],
+                     f"{months} months. Thank you." if months > 1 else "Thank you for the sub.",
                      clean_message(_first(data, "text", "message")) if e["kind"] == "resub" else None)
     return {**card, "id": e["id"]}
 
 
+def _tip(msg: dict, data: dict) -> dict | None:
+    """Support on Ko-fi. The message shows only when the payment is public, and never a shop order's or a
+    commission's: those can hold somebody's details."""
+    e = read_event(msg)
+    if e is None:
+        return None
+    label, line = {"tip": ("Ko-fi tip", "Repair bill sorted. Thank you."),
+                   "monthly": ("Ko-fi monthly", "Every month. Thank you."),
+                   "monthly_again": ("Ko-fi monthly", "Another month. Thank you."),
+                   "shop": ("Ko-fi shop", "Thank you for the order."),
+                   "commission": ("Commission", "Thank you very much.")}[e["kind"]]
+    public = _first(data, "isPublic", "is_public") is True
+    message = clean_message(data.get("message")) if public and e["kind"] in ("tip", "monthly") else None
+    return {**_card("kofi", "kofi", label, e["name"], line, message), "id": e["id"]}
+
+
+def _plain(raw) -> dict:
+    """The same keys whether they came as top_predictors, topPredictors or TopPredictors."""
+    return {str(k).replace("_", "").lower(): v for k, v in raw.items()} if isinstance(raw, dict) else {}
+
+
+def read_twitch_win(data) -> tuple[str | None, int, int]:
+    """Who won most on a Twitch prediction, how many points they gained, and how many people were right.
+    Twitch names the top predictors, but Streamer.bot's docs don't say if it passes them on: no name then."""
+    p = _plain(data)
+    p = _plain(p.get("prediction")) or p
+    winner = _plain(p.get("winningoutcome"))
+    which = p.get("winningoutcomeid") or winner.get("id")
+    outcomes = p.get("outcomes") if isinstance(p.get("outcomes"), list) else []
+    won = next((o for o in map(_plain, outcomes) if which and o.get("id") == which), winner)
+    best = (None, 0)
+    top = won.get("toppredictors")
+    for who in map(_plain, top if isinstance(top, list) else []):
+        name = _person({"name": _first(who, "username", "name", "userlogin", "login")}) \
+            or _person(who.get("user"))
+        got = _first(who, "channelpointswon", "pointswon")
+        used = _first(who, "channelpointsused", "pointsused")
+        gain = got - (used if type(used) is int else 0) if type(got) is int else 0
+        if name and gain > best[1]:
+            best = (name, gain)
+    people = won.get("users")
+    return *best, people if type(people) is int and people > 0 else 0
+
+
 # what the dashboard's test buttons show
 SAMPLES = {
-    "follow": _card("follow", "twitch", "New follower", "TestViewer", " for following! No returns."),
-    "sub": _card("sub", "twitch", "Resubscribed", "TestViewer", " for subscribing for 7 months!",
+    "follow": _card("follow", "twitch", "New follower", "TestViewer", "Thank you. No returns."),
+    "sub": _card("sub", "twitch", "Resubscribed", "TestViewer", "7 months. Thank you.",
                  "Seven months of this and you still can't angle a tank."),
-    "gift": _card("gift", "twitch", "Gift subs", "TestViewer", " for gifting 5 subs!"),
-    "bits": _card("bits", "twitch", "Bits", "TestViewer", " for the 500 bits!"),
-    "raid": _card("raid", "twitch", "Raid", "TestViewer", " for raiding with 42 people! Welcome in."),
-    "youtube": _card("youtube", "youtube", "New member", "TestViewer", " for becoming a member!"),
-    "win": {**_card("win", "youtube", "Prediction", "TestViewer", " called it and won 750 points!"),
-            "before": ""},
+    "gift": _card("gift", "twitch", "Gift subs", "TestViewer", "Gifted 5 subs. Thank you."),
+    "bits": _card("bits", "twitch", "Bits", "TestViewer", "500 bits. Thank you."),
+    "raid": _card("raid", "twitch", "Raid", "TestViewer", "42 people. Welcome in."),
+    "youtube": _card("youtube", "youtube", "New member", "TestViewer", "Thank you for joining.",
+                     sky="sunset"),
+    "kofi": _card("kofi", "kofi", "Ko-fi tip", "TestViewer", "Repair bill sorted. Thank you.",
+                  "That last battle looked expensive. This should cover some of it."),
+    "win": _card("win", "youtube", "Prediction", "TestViewer", "Called it. Won 750 points."),
 }
 
 
@@ -117,11 +171,14 @@ class Alerts:
         self.here = True                           # the dashboard plays the sound, so Jack hears it too
         self.win_min = 500
         self.kinds = dict.fromkeys(KINDS, True)
-        self.queue: list[dict] = []
-        self.more_follows = 0
+        self.queue: list[dict] = []                # in the order they'll show
+        self.past: list[dict] = []                 # shown, skipped, removed or missed: he can show them again
+        self.paused = False                        # by hand, and never saved: a restart always shows alerts
+        self.rush = False                          # no follow cards until everyone waiting has had theirs
         self.followed: set[str] = set()            # following again and again gets one card a night
         self.recent: deque[tuple[float, str]] = deque(maxlen=50)
-        self.current: dict | None = None
+        self.current: dict | None = None           # as the overlay draws it
+        self.showing: dict = {}                    # the same one as it was in the queue
         self.next_at = 0.0
         self.number = 0
         if isinstance(saved, dict):
@@ -160,42 +217,123 @@ class Alerts:
         card = read_alert(msg)
         if card is None:
             return
-        now, uid = self.clock(), card.pop("id")
-        if uid:
-            if any(uid == old and now - at < AGAIN for at, old in self.recent):
-                return
-            self.recent.append((now, uid))
+        if self._again(card.pop("id")):
+            return
         if card["kind"] == "follow":
             if (who := card["name"].casefold()) in self.followed:
                 return
             self.followed.add(who)
         self.add(card)
 
-    def won(self, name: str, points: int) -> None:
-        """The biggest winner of a prediction, for our own points."""
+    def _again(self, uid: str) -> bool:
+        """The same event sent twice."""
+        now = self.clock()
+        if uid and any(uid == old and now - at < AGAIN for at, old in self.recent):
+            return True
+        if uid:
+            self.recent.append((now, uid))
+        return False
+
+    def won(self, name: str, points: int, platform: str = "youtube") -> None:
+        """The biggest winner of a prediction, for our own points or Twitch's."""
         if points >= self.win_min:
-            self.add({**SAMPLES["win"], "name": name.lstrip("@"),
-                      "after": f" called it and won {points:,} points!"})
+            self.add(_card("win", platform, "Prediction", name.lstrip("@"),
+                           f"Called it. Won {points:,} points."))
+
+    def twitch_won(self, data, uid: str = "") -> str:
+        """A Twitch prediction that ended, ours or one Jack ran himself. Says what it had to go on."""
+        name, points, people = read_twitch_win(data)
+        if not self._again(uid and f"prediction:{uid}"):
+            if name:
+                self.won(name, points, "twitch")
+            elif people:
+                self.add(_card("win", "twitch", "Prediction", f"{people:,} people" if people > 1
+                               else "One person", "Called it on Twitch."))
+        return "name" if name else "count" if people else "nothing"
 
     def add(self, card: dict) -> None:
         if not self.on or not self.kinds[card["kind"]]:
             return
-        if card["kind"] == "follow" and sum(c["kind"] == "follow" for c in self.queue) >= FOLLOWS:
-            self.more_follows += 1
-        elif len(self.queue) < WAITING:
-            self.queue.append(card)
+        card = self._numbered(card)
+        follows = [c for c in self.queue if c["kind"] == "follow"]
+        if card["kind"] == "follow":
+            self.rush = self.rush or len(follows) >= FOLLOWS
+            if self.rush:
+                return self._been(card, "missed")
+        elif len(self.queue) - len(follows) + 1 >= RUSH:   # waiting follows go too: they'd come far too late
+            self.rush = True
+            for late in [c for c in follows if not c["first"]]:
+                self.queue.remove(late)
+                self._been(late, "missed")
+        if len(self.queue) >= WAITING:
+            return self._been(card, "missed")
+        self._join(card)
+
+    def _numbered(self, card: dict) -> dict:
+        self.number += 1
+        return {**card, "id": self.number, "came": self.clock(), "quiet": card.get("quiet", False),
+                "first": False, "let": bool(card.get("test"))}
+
+    def _join(self, card: dict) -> None:
+        """At the end, but ahead of waiting follows, except any that Jack moved to the front."""
+        at = len(self.queue)
+        while card["kind"] != "follow" and at and self.queue[at - 1]["kind"] == "follow" \
+                and not self.queue[at - 1]["first"]:
+            at -= 1
+        self.queue.insert(at, card)
+
+    def _been(self, card: dict, how: str) -> None:
+        if card.get("test"):
+            return
+        self.past.append({**card, "how": how})
+        if len(self.past) > PAST:                  # missed follows go first, so a flood keeps the rest
+            self.past.remove(next((c for c in self.past if (c["kind"], c["how"]) == ("follow", "missed")),
+                                  self.past[0]))
 
     def test(self, kind) -> None:
         if kind not in SAMPLES:
             raise ValueError("Pick an alert to test")
         if not self.on:
             raise ValueError("Turn alerts on first")
-        self.queue.append(SAMPLES[kind])           # even when that kind is off
+        self._join(self._numbered({**SAMPLES[kind], "test": True}))        # even when that kind is off
 
-    def skip(self) -> None:
-        """Take down the one showing; the next one follows."""
-        if self.current:
-            self.current, self.next_at = None, self.clock() + GAP
+    def skip(self, number=None) -> None:
+        """Take down the one showing; the next one follows. Given a number, only if it's still that one."""
+        if self.current and number in (None, self.current["id"]):
+            self._down("skipped")
+
+    def _down(self, how: str) -> None:
+        self._been(self.showing, how)
+        self.current, self.next_at = None, self.clock() + GAP
+
+    def change(self, do, number=None, on=None) -> None:
+        """Jack's buttons on the queue: pause it, or move, remove, quieten or bring back one alert.
+        One he moves or brings back shows even while it's paused."""
+        if do == "pause":
+            if type(on) is not bool:
+                raise ValueError("Expected an on/off setting")
+            self.paused = on
+            return
+        if do not in ("next", "remove", "quiet", "again"):
+            raise ValueError("Unknown change to the queue")
+        card = next((c for c in (self.past if do == "again" else self.queue) if c["id"] == number), None)
+        if card is None:
+            raise ValueError("That alert isn't in the list any more")
+        if do == "again":
+            if not self.on:
+                raise ValueError("Turn alerts on first")
+            self.past.remove(card)
+            self._to_front(self._numbered({k: v for k, v in card.items() if k != "how"}))
+        elif do == "quiet":
+            if type(on) is not bool:
+                raise ValueError("Expected an on/off setting")
+            card["quiet"] = on
+        else:
+            self.queue.remove(card)
+            if do == "next":
+                self._to_front(card)
+            else:
+                self._been(card, "removed")
 
     def take(self, number) -> bool:
         """An open dashboard asks to play the sound of the card showing. Only one page gets it, and the
@@ -207,29 +345,41 @@ class Alerts:
         self.current = {**c, "taken": True}        # a new one: the feed only sends what changed
         return True
 
+    def _to_front(self, card: dict) -> None:
+        at = 0
+        while self.paused and at < len(self.queue) and self.queue[at]["let"]:
+            at += 1                                # let through one at a time, in the order he asked
+        self.queue.insert(at, {**card, "first": True, "let": self.paused})
+
     def clear(self) -> None:
-        self.queue, self.more_follows = [], 0
+        """Everything, the one showing too. The last few can still be brought back."""
         self.skip()
+        for card in self.queue:
+            self._been(card, "removed")
+        self.queue, self.rush = [], False
+
+    def _seconds(self, card: dict) -> float:
+        return READING if self._message(card) else SECONDS.get(card["kind"], USUAL)
+
+    def _message(self, card: dict) -> str | None:
+        return card["message"] if self.messages and not card["quiet"] else None
 
     def tick(self) -> None:
         now = self.clock()
         if self.current and now >= self.current["at"] + self.current["seconds"]:
-            self.skip()
+            self._down("shown")
         if self.current or now < self.next_at:
             return
-        if self.queue:                             # everything else goes ahead of waiting follows
-            card = next((c for c in self.queue if c["kind"] != "follow"), self.queue[0])
-            self.queue.remove(card)
-        elif self.more_follows:
-            n, self.more_follows = self.more_follows, 0
-            who = f"{n:,} more people" if n > 1 else "one more person"
-            card = _card("follow", "twitch", "New followers", who, " for following! No returns.")
-        else:
+        if not self.queue:
+            self.rush = False
             return
-        self.number += 1
-        message = card["message"] if self.messages else None
-        self.current = {**card, "message": message, "id": self.number, "at": now, "taken": False,
-                        "seconds": READING if message else SECONDS.get(card["kind"], USUAL)}
+        card = next((c for c in self.queue if c["let"] or not self.paused), None)
+        if card is None:                           # paused, and none let through
+            return
+        self.queue.remove(card)
+        self.showing = card
+        self.current = {**{k: card[k] for k in SHOWN}, "message": self._message(card), "at": now,
+                        "taken": False, "seconds": self._seconds(card)}
 
     # -- saving and showing ------------------------------------------------------------------------
     def to_dict(self) -> dict:
@@ -237,5 +387,11 @@ class Alerts:
                 "win_min": self.win_min, "kinds": self.kinds}
 
     def state(self) -> dict:
+        def row(c: dict, **more) -> dict:
+            return {**{k: c[k] for k in SHOWN}, "came": c["came"], "quiet": c["quiet"],
+                    "test": c.get("test", False), **more}
         return {**self.to_dict(), "kinds": dict(self.kinds), "labels": KINDS, "current": self.current,
-                "waiting": len(self.queue) + self.more_follows}
+                "waiting": len(self.queue), "rush": self.rush, "paused": self.paused,
+                "queue": [row(c) for c in self.queue[:LISTED]],
+                "takes": round(sum(self._seconds(c) + GAP for c in self.queue)),
+                "past": [row(c, how=c["how"]) for c in reversed(self.past)]}

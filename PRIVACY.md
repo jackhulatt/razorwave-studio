@@ -20,8 +20,9 @@ display name, which of the two it was and when. The name is thanked in the strea
 30 days, then deleted. Amounts and messages aren't saved. A Ko-fi payment that isn't marked public is thanked without a
 name, and no name is saved. To be removed sooner, use the contact below.
 
-**Alerts.** The name of someone who follows, subscribes, cheers, raids, becomes a member, sends a Super Chat or wins a
-prediction is shown on stream for a few seconds, with the message a Twitch subscriber chose to share when they resubscribed.
+**Alerts.** The name of someone who follows, subscribes, cheers, raids, becomes a member, sends a Super Chat, supports on Ko-fi
+or wins a prediction is shown on stream for a few seconds. So is the message a Twitch subscriber chose to share when they
+resubscribed, or one sent with a public Ko-fi tip. A Ko-fi payment that isn't marked public shows no name and no message.
 The alerts don't save either.
 
 **Votes.** When the owner asks chat a question, viewers' answers are counted while the vote is open. Who answered what isn't

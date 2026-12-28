@@ -38,7 +38,8 @@
   `LiveApp._supported`. Twitch subs, resubs and gifts come from Streamer.bot directly.
 - **In chat:** one line of thanks. A Ko-fi one goes to both chats, a Twitch one to Twitch. Several gifts at once are one line.
 - **On stream:** a "Thank you" page in the side panel between battles, newest first, for 30 days. Nothing without supporters.
-- **Never kept or shown:** amounts and messages. Nobody is ranked, and a tip buys nothing (see the rules below).
+- **Never kept:** amounts and messages. The only message shown is a public tip's, on its [alert](#alerts-on-stream-built-27-december-2026).
+  Nobody is ranked, and a tip buys nothing (see the rules below).
 - **Private Ko-fi payments** are thanked as "Someone" and never listed. Only a plain "public" from Ko-fi counts.
 - **Names** on Ko-fi are free text, so links and anything starting with `!` or `/` become "Someone". There is no swear
   filter: Jack removes a name on the Commands tab. He can add earlier supporters there too, which posts nothing.
@@ -51,17 +52,36 @@
 - **Flow:** Streamer.bot → `StreamerBotClient` (`support`) → `Alerts.arrives` → one `current` card in the live state. The app
   decides what shows and for how long, so every page agrees.
 - **Kinds:** Twitch follows, subs, resubs, gifts, bits and raids; YouTube members, milestones, gifted memberships, Super Chats
-  and Super Stickers; the biggest winner of a prediction, from 500 of our own points up. Streamer.bot's docs list no winners
-  for Twitch predictions, so those have no card. Ko-fi tips keep Ko-fi's own alert box.
-- **Wording (Jack, 27 Dec):** sincere, "Thank you Ann for following! No returns."
-- **Queue:** each follower gets a card of 5 seconds, others 8 to 12. Follows wait behind everything else. Past 20 waiting, the
-  rest share one card, in case of follow bots. Following again gets no second card until the app restarts.
-- **Messages:** only a Twitch resub's, up to 160 characters, never with a link. There is no swear filter: Skip takes it down.
+  and Super Stickers; the biggest winner of a prediction, from 500 points up.
+- **Twitch predictions (29 December):** the app's or one Jack runs himself. Twitch names the top predictors, but Streamer.bot's
+  docs don't say whether it passes them on. With names, the biggest winner gets the card. Without, it says "12 people · Called
+  it on Twitch." The log's `twitch_prediction_winner` lines say which it was (`had`: `name`, `count` or `nothing`).
+- **Ko-fi (29 December, in place of Ko-fi's own alert box):** tips, monthly support, shop orders and commissions, from the
+  same Streamer.bot events as the thank-yous. A payment that isn't public shows no name and no message.
+- **Look (Jack, 29 December):** `live/web/alertcard.js`. The card is cut along the horizon of his Starting soon artwork. The sun
+  rises out of the cut past the top edge, then sinks as the time runs out. A sky for each event: blue dusk for follows, his
+  purple sunset for subs and members, golden for gifts, moonlight for bits and Super Chats, blazing red for raids, green
+  northern lights for Ko-fi (Jack doesn't drink coffee, so tips say "Repair bill sorted"), daybreak for predictions. He turned down a number inside the sun.
+- **Wording:** sincere and short, with the name on its own line: "New follower · Ann · Thank you. No returns." Nothing on a
+  paid alert should read as a refund policy.
+- **Queue:** each follower gets a card of 5 seconds, others 8 to 12, after an empty half second. Everyone else is thanked one by one, however many are waiting.
+  Follows wait behind them, and stop altogether once 5 others are waiting or 20 follows are (follow bots): new ones get no
+  card until the queue has emptied (Jack, 29 December). Following again gets no second card until the app restarts.
+- **Queue on the Alerts tab (29 December):** who's showing and who's waiting, in order, with their messages, so Jack can read
+  one before it goes out. He can show one next, hide its message or remove it (`alert_queue`). Recent lists the last 30: shown,
+  skipped, removed, or missed in a rush. Any of them can be shown again. Names stay in memory, so a restart empties both.
+- **Pause:** the card showing finishes, then nothing shows until Jack carries on, except a test or one he lets through. The
+  count by the Alerts tab's name says "Paused" from every tab. It's never saved: a restart always shows alerts.
+- **Messages:** a Twitch resub's, and a public Ko-fi tip's or first monthly payment's, up to 160 characters, never with a link. A
+  shop order's or a commission's never shows, as it can hold somebody's details. There is no swear filter: Skip takes it down.
 - **Never shown:** amounts of money. Names and messages are never saved by the alerts.
 - **Sound (28 December):** an open dashboard asks for it (`alert_take`) and plays it, so Jack hears it and viewers get it through
   Desktop Audio. One page gets it, within 0.5 s; if none asks, `/el/alerts` plays it after 0.75 s, for viewers only. So a
   closed, sleeping or never-clicked dashboard (browsers block sound until a click) costs viewers nothing. "Play it on this
   page" on the Alerts tab turns it off, which is needed if Desktop Audio is ever muted in OBS.
+- **What it sounds like (Jack, 29 December):** `live/web/alertsound.js`, made in code with no samples. A blade as the card is cut
+  (he picked it over a swish), then a short synthwave phrase for each sky, kept at the loudness of the old ones. The card comes
+  in half a second after the alert starts, so by the cut it's settled which page plays the sound, and the two land together.
 - **Older Streamer.bot:** if it refuses these events, the app asks again without them, so chat and thank-yous still work.
 
 ### Votes from the dashboard (built 27 December 2026)

@@ -670,27 +670,26 @@ const Elements = (() => {
       fill: true, title: "Alerts",
       draw(el, live, sel, size) {
         const a = live.alerts?.current;
-        if (!a) return false;
+        if (!a) { AlertSound.stop(); return false; }
         el.className = "fill alerts";
-        el.style.setProperty("--u", `${Math.min(size.w / 520, size.h / 380)}px`);
-        const age = Math.max(0, Date.now() / 1000 - a.at);
-        const logo = LOGOS[a.platform];
-        const html = `<div class="alert ${esc(a.platform)}" data-id="${Number(a.id)}">
-          <div class="kind">${logo ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${logo[2]}"/></svg>` : ""}${esc(a.label)}</div>
-          <p>${esc(a.before)}<b>${esc(a.name)}</b>${esc(a.after)}</p>${a.message ? `<q>${esc(a.message)}</q>` : ""}</div>`;
+        const u = Math.min(size.w / 520, size.h / 380), age = Math.max(0, Date.now() / 1000 - a.at);
+        const card = compact => AlertCard.html(a, LOGOS[a.platform], compact);
         const fresh = el._alert !== a.id;
-        if (put(el, html) || fresh) {
-          const card = el.firstElementChild;
-          card.style.animationDuration = `${a.seconds}s`;
-          card.style.animationDelay = `${-age}s`;        // a page that loads halfway through joins in
-          // a long name with a long message: smaller until it fits
-          for (let u = parseFloat(el.style.getPropertyValue("--u")), k = 0.95; card.offsetHeight > size.h && k > 0.5; k -= 0.05) {
-            card.style.setProperty("--u", `${u * k}px`);
-          }
+        if (put(el, `<div class="alert" data-id="${Number(a.id)}">${card(false)}</div>`) || fresh) {
+          const box = el.firstElementChild, over = () => box.offsetHeight * u / size.h;
+          box.style.transform = `scale(${u})`;
+          // it comes in LEAD after the alert starts, in time with its sound. A page that loads halfway joins in
+          box.style.setProperty("--s", `${a.seconds - AlertSound.LEAD}s`);
+          box.style.setProperty("--age", `${age - AlertSound.LEAD}s`);
+          AlertCard.fit(box);
+          // a long message: a little too tall shrinks the whole card, more than that has its own sizes
+          if (over() > 1.08) { box.innerHTML = card(true); AlertCard.fit(box); }
+          if (over() > 1) box.style.transform = `scale(${size.h / box.offsetHeight})`;
         }
         el._alert = a.id;
         if (fresh && age < 2 && live.alerts.sound && live.settings?.sounds !== false) {
-          const play = () => ChaosSound.alert(a.kind);
+          AlertSound.unlock();                           // ready to go by the time it's needed
+          const play = () => AlertSound.play(a.sky, Date.now() / 1000 - a.at);
           if (!live.alerts.here) play();
           else setTimeout(() => {                        // an open dashboard goes first (alerts.py, TAKE)
             const now = LiveBus.states.live?.alerts?.current;

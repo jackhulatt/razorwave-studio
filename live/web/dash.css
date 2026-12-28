@@ -206,3 +206,18 @@ td input[data-ship] { min-width: 130px; }
 #sessions .link { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 #sessions tr.sel .link { font-weight: 600; }
 #deletedBox summary { cursor: pointer; color: var(--soft); }
+
+/* the alerts queue */
+nav .pill { margin-left: 6px; padding: 0 7px; }
+ol.alerts { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow-y: auto; }
+ol.alerts:empty { display: none; }
+ol.alerts li { display: flex; gap: 8px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+ol.alerts button { flex: none; }
+#alQueue .grow, ol.alerts .grow { min-width: 0; overflow-wrap: anywhere; }
+/* always the same box, so the buttons under it don't move as cards come and go */
+#alQueue .now { min-height: 66px; display: flex; align-items: center; padding: 10px 14px; background: var(--bg);
+  border-left: 3px solid var(--line-2); border-radius: 6px; }
+#alQueue .now.up { border-left-color: var(--go); }
+@media (max-width: 600px) { ol.alerts li { flex-wrap: wrap; } ol.alerts .grow { flex-basis: 100%; } }
+#alQueue q, ol.alerts q { display: block; }
+#alQueue q.off, ol.alerts q.off { color: var(--faint); text-decoration: line-through; }

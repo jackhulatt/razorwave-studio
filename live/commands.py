@@ -56,7 +56,7 @@ REMIND_TWITCH = (                              # only there, and straight after 
 REMIND_LINES = (
     "Enjoying the stream? There's a Ko-fi if you fancy chipping in, and no worries if not: "
     "https://ko-fi.com/razorwavetv",
-    "Thanks for watching. If tonight's been worth a coffee there's a Ko-fi, and if not, fair enough: "
+    "Thanks for watching. If tonight's been worth a repair bill there's a Ko-fi, and if not, fair enough: "
     "https://ko-fi.com/razorwavetv",
 )
 
