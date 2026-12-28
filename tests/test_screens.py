@@ -151,7 +151,7 @@ def test_each_screen_goes_into_its_own_obs_scene(make_app):  # noqa: F811
     live.handle("settings", {"obs": {"starting_scene": "Soon", "break_scene": "BRB"}})
     live.obs_sources({})
     assert [a[:2] for a in asked] == [("Soon", "starting"), ("BRB", "break")]
-    assert [s["url"] for s in scene_sources("break")] == ["/screen/break"]
+    assert [s["url"] for s in scene_sources("break")] == ["/screen/break", "/el/alerts"]
     switched = []
     live.obs.switch = switched.append
     live.handle("obs_scene", {"which": "starting_scene"})
@@ -166,9 +166,9 @@ def test_the_page_goes_under_the_camera_and_hides_the_old_file():
     sw, _ = switcher(obs)
     try:
         done = sw.add_sources("BRB", "break", "http://localhost:8765")
-        assert done == {"added": ["Screen: be right back"], "hidden": ["Old"]}
-        assert obs.names("BRB") == ["Screen: be right back", "Old", "Cam"]
-        assert [i["sceneItemEnabled"] for i in obs.items["BRB"]] == [True, False, True]
+        assert done == {"added": ["Screen: be right back", "Overlay: alerts"], "hidden": ["Old"]}
+        assert obs.names("BRB") == ["Screen: be right back", "Old", "Cam", "Overlay: alerts"]
+        assert [i["sceneItemEnabled"] for i in obs.items["BRB"]] == [True, False, True, True]
     finally:
         sw.stop()
         obs.close()

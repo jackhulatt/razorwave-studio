@@ -241,7 +241,8 @@ def test_adds_missing_sources_scaled_to_the_obs_canvas(obs):
         # battle: the masks Jack added by hand count (matched on the page), the rest are added
         done = sw.add_sources("Battle", "battle", "http://127.0.0.1:8765")
         assert done["hidden"] == []
-        assert done["added"] == ["Overlay: battle widget", "Overlay: battle chat", "Overlay: chaos"]
+        assert done["added"] == ["Overlay: battle widget", "Overlay: battle chat", "Overlay: chaos",
+                                 "Overlay: alerts"]
         assert obs.names("Battle").count("Chaos Agent Masks") == 1
 
         # a second go adds nothing and moves nothing

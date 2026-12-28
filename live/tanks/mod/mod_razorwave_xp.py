@@ -1,8 +1,8 @@
 """Razorwave XP: a World of Tanks mod that writes down the XP on Jack's own tanks for the Live app.
 
-It listens for the game saying that the account data is up to date, copies three things from it (the XP on
-each tank, what's been researched, and the account number), and saves them in
-`mods/configs/razorwave_xp.json`.
+It listens for the game saying that the account data is up to date or another tank was picked, copies four
+things (the XP on each tank, what's been researched, the account number, and the equipment and crew skills on
+each tank picked since the game started), and saves them in `mods/configs/razorwave_xp.json`.
 That is all: it changes nothing, sends nothing anywhere, shows nothing, and does nothing during a battle.
 
 This file runs inside the game, on Python 2.7. Build it with `build.py`. If anything here goes wrong, the game
@@ -18,17 +18,46 @@ from helpers import dependency
 from PlayerEvents import g_playerEvents
 from skeletons.gui.shared import IItemsCache
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 FORMAT = 1
 FOLDER = os.path.join("mods", "configs")      # the game runs from its own folder
 PATH = os.path.join(FOLDER, "razorwave_xp.json")
 AGAIN = 60.0                                  # nothing new: still say so, but at most this often
 
-_last = {"data": None, "at": 0.0, "problem": None}
+_last = {"data": None, "at": 0.0, "problem": None, "build_problem": None}
+_builds = {}                                  # tank -> its build, for tanks picked since the game started
 
 
 def _say(text):
     print("[razorwave_xp] " + text)           # goes to the game's log
+
+
+def _current():
+    """The tank picked in the garage. Imported here, so a change in the game can't cost him the XP."""
+    from CurrentVehicle import g_currentVehicle
+    return g_currentVehicle
+
+
+def _note_build():
+    """The names of what's on the picked tank: equipment, and crew skills with the most shared ones first."""
+    try:
+        tank = _current().item
+        if tank is None:
+            return
+        equipment = [device.userName for device in tank.optDevices.installed.getItems()]
+        skills, count = [], {}
+        for _slot, man in tank.crew:
+            for skill in (man.skills if man is not None else ()):
+                if skill.userName not in count:
+                    skills.append(skill.userName)
+                count[skill.userName] = count.get(skill.userName, 0) + 1
+        skills.sort(key=lambda name: -count[name])                   # keeps the crew's order otherwise
+        _builds[str(int(tank.intCD))] = {"equipment": equipment, "skills": skills}
+        _last["build_problem"] = None
+    except Exception as exc:                  # the XP is still saved
+        if _last["build_problem"] != type(exc).__name__:
+            _last["build_problem"] = type(exc).__name__
+            _say("couldn't read the build: " + type(exc).__name__)
 
 
 def _read():
@@ -42,7 +71,9 @@ def _read():
     unlocks = stats.getCacheValue("unlocks", None)
     if xp is None or not unlocks:             # every account has something researched
         return None
-    return {"account": int(account), "xp": dict((str(int(k)), int(v or 0)) for k, v in xp.items()),
+    _note_build()
+    return {"account": int(account), "builds": dict(_builds),
+            "xp": dict((str(int(k)), int(v or 0)) for k, v in xp.items()),
             "unlocks": sorted(int(i) for i in unlocks)}
 
 
@@ -80,6 +111,10 @@ def _garage(*_args, **_kwargs):
     except Exception as exc:
         _say("couldn't start: " + type(exc).__name__)
         return
+    try:
+        _current().onChanged += _update       # another tank picked: the account data stays the same
+    except Exception as exc:
+        _say("couldn't follow the picked tank: " + type(exc).__name__)
     _update()
 
 
@@ -93,5 +128,6 @@ def fini():
         g_playerEvents.onAccountShowGUI -= _garage
         cache = dependency.instance(IItemsCache)
         cache.onSyncCompleted -= _update
+        _current().onChanged -= _update
     except Exception:                         # the game is closing
         pass

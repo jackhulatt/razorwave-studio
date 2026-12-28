@@ -16,11 +16,20 @@
 - **Replies** are Jack's own text, 200 characters at most (YouTube's limit), for both games or just one.
 - **Limits:** one answer per command per platform every 20 seconds (adjustable), five answers per platform in 20 seconds.
 - **`!tip` and `!kofi`** give the `!donate` reply and share its wait, unless Jack writes a reply under that name.
-- **Donate reminders:** posted unasked every 60 minutes (15 to 240, or off) on YouTube and Twitch, each with its own
+- **`!prime` and `!lurk`** (28 December) are ordinary replies, so Jack can reword them on the Commands tab.
+- **One chat only:** a reply can be for both chats, YouTube or Twitch. In the other chat it stays quiet and isn't in
+  `!commands`. A Twitch-only one can be 500 characters, Twitch's limit. `!prime` is Twitch only (Jack: "it's only a twitch thing").
+- **`!build`** (28 December) gives what's on the ship or tank being played, next or last, the same one as `!ship`. Until the app
+  has read a build since it started, it stays quiet and isn't in `!commands`.
+  - Tanks: equipment and crew skills, the ones most of the crew share first, from the [game mod](14-world-of-tanks.md) (1.1.0).
+  - Warships: upgrades and captain skills, the most expensive first, from the
+    [battle's own file](11-replays.md#upgrades-and-captain-skills-built-28-december-2026). No mod.
+  - One message on Twitch. On YouTube, two if it's over 200 characters: what's fitted, then the skills, as many as fit.
+- **Chat reminders** (the donate link, and on Twitch the Prime sub second): posted unasked every 60 minutes (15 to 240, or off) on YouTube and Twitch, each with its own
   switch and its own wait. The `!donate` reply goes first, then up to five other wordings take turns. Only while someone
   has written in that chat in the last 30 minutes. The first waits the full time, and a viewer's own `!donate`, or a
   Ko-fi tip, starts the wait again. No `!donate` reply, no reminders.
-- `!vote` stays with the chaos votes. A reply can't start with `!` or `/`, so it can't set off another command.
+- `!vote` answers the vote that's open, Jack's own or a chaos one. A reply can't start with `!` or `/`, so it can't set off another command.
 
 ### Supporters: Ko-fi tips and Twitch subs (built 27 December 2026)
 `live/supporters.py`, saved in `data/live/supporters.json`, run from the Commands tab.
@@ -36,20 +45,64 @@
 - Streamer.bot's docs don't show the Ko-fi event's fields. The names come from Streamer.bot 1.0.7 itself, and both
   its spelling and Ko-fi's are read. Ko-fi's own test tip worked on 27 December.
 
+### Alerts on stream (built 27 December 2026)
+`live/alerts.py`, switches saved in `data/live/alerts.json`, run from the Alerts tab, drawn by `/el/alerts`.
+
+- **Flow:** Streamer.bot → `StreamerBotClient` (`support`) → `Alerts.arrives` → one `current` card in the live state. The app
+  decides what shows and for how long, so every page agrees.
+- **Kinds:** Twitch follows, subs, resubs, gifts, bits and raids; YouTube members, milestones, gifted memberships, Super Chats
+  and Super Stickers; the biggest winner of a prediction, from 500 of our own points up. Streamer.bot's docs list no winners
+  for Twitch predictions, so those have no card. Ko-fi tips keep Ko-fi's own alert box.
+- **Wording (Jack, 27 Dec):** sincere, "Thank you Ann for following! No returns."
+- **Queue:** each follower gets a card of 5 seconds, others 8 to 12. Follows wait behind everything else. Past 20 waiting, the
+  rest share one card, in case of follow bots. Following again gets no second card until the app restarts.
+- **Messages:** only a Twitch resub's, up to 160 characters, never with a link. There is no swear filter: Skip takes it down.
+- **Never shown:** amounts of money. Names and messages are never saved by the alerts.
+- **Sound (28 December):** an open dashboard asks for it (`alert_take`) and plays it, so Jack hears it and viewers get it through
+  Desktop Audio. One page gets it, within 0.5 s; if none asks, `/el/alerts` plays it after 0.75 s, for viewers only. So a
+  closed, sleeping or never-clicked dashboard (browsers block sound until a click) costs viewers nothing. "Play it on this
+  page" on the Alerts tab turns it off, which is needed if Desktop Audio is ever muted in OBS.
+- **Older Streamer.bot:** if it refuses these events, the app asks again without them, so chat and thank-yous still work.
+
+### Votes from the dashboard (built 27 December 2026)
+`live/votes.py`, run from the Votes panel on the Live tab. Not Twitch's or YouTube's own polls: those can't share a count.
+
+- **Flow:** `vote_open` posts one line in both chats → answers come back through `LiveApp.chat_in` → `Votes.cast` on the main
+  loop → the combined count in the live state → `vote_close`, or the time running out, posts the result in both.
+- **Answers:** `1`, `#1`, `!1`, `!vote 1` or the option's own words, and nothing else in the message. One per person, and a new one
+  replaces it. Someone who answers in both chats counts twice: nothing links the two accounts.
+- **Length:** the whole question has to fit YouTube's 200 characters. The form shows the line, or what's wrong with it.
+- **Time:** 30 seconds to 10 minutes, or until Jack closes it (an hour at most).
+- **Nobody votes:** nothing is posted, and nothing waits for it. A tie is called a tie. Jack decides either way.
+- **On stream:** no card yet. Answers are left out of the chat box while a vote is open.
+- **Chaos votes** use the same numbers, so the two are never open together: a chaos roll goes random while Jack's is open, and
+  Jack's can't open during a chaos vote.
+- **Kept:** the question and totals in the local event log. Who voted for what is only in memory until the vote closes. A
+  tracked broadcast counts each voter, with no name, in the same Votes column as chaos votes.
+
 ### Predictions: win or loss, and damage (built 26 December 2026)
 `live/predictions.py`, saved in `data/live/predictions.json`, run from the dashboard's Predictions tab.
 
 - **Flow:** `LiveApp._watch_predictions` opens one as a battle starts and settles it from that battle's saved outcome.
-  In Warships that is when Jack saves the form (a replay only suggests); in Tanks the replay saves it.
-- **Twitch:** `DoAction` runs `RW prediction open`, `settle` (with `%winner%`, 0 for a win, 1 for a loss) and `cancel`.
-  The app only settles one it saw Twitch confirm, so a prediction Jack opens himself is never touched.
+  The outcome comes by itself in both games, also for battles left early (`11-replays.md`, "Results that come late").
+- **Several at once:** one takes bets (`current`); battles left early wait for their result (`waiting`). Their result names the
+  battle: "Battle 3 was a win."
+- **On stream (28 December):** a card at the top of `/el/battle-chat` while bets are open: the question, what to type on
+  each platform, the countdown and the YouTube bets. If anyone bet, it stays 8 seconds after closing.
+- **Twitch:** `DoAction` runs `RW prediction open`, `settle` (with `%winner%`, 0 for a win, 1 for a loss) and `cancel` (with `%id%`).
+  The app only settles one it saw Twitch confirm, so a prediction Jack opens himself is never touched. Twitch takes one at
+  a time: the next waits until Twitch says the last is over, or sits out if that takes over a minute.
+- **Cancelling on Twitch** is a C# action. Streamer.bot's Cancel Active Prediction only finds one that isn't locked yet
+  (its docs, checked 28 December), which left one open and blocked 16 on 27 December.
 - **Damage number** (`live/averages.py`): (his damage + 10 × typical) ÷ (his battles + 10), rounded. Typical is the public
   figure for the vehicle (wows-numbers, XVM's WN8 list; Wargaming's API has only one player's own) times how he usually
   compares. A vehicle missing from the list uses its tier and class. Fetched weekly into `data/live/damage.json`.
 - **Damage rounds:** exactly the number counts as over. No replay reading, or no fair number, asks win or loss instead. A
   different vehicle than expected, or a replay without a damage figure, gives the points back. On Twitch the title changes
   each time, so `RW prediction damage` is a small C# action: the docs don't say Create Prediction can take a variable.
-- **YouTube:** 500 points to start, 10 a minute for chatting, 300 a day at most. One bet per person per battle, and a new one
+- **YouTube:** `win` or `loss` alone bets 100 (or what's left), `win 250` or `win all` another amount, and `!bet win 250` still
+  works. It only counts when it's the whole message. 3 minutes to bet; for a minute after that the bot answers that it's
+  too late. 500 points to start, 10 a minute for chatting, 300 a day at most. One bet per person per battle, and a new one
   replaces it. A right answer pays double, so it works with a single viewer. A bet counts even if the bot stays quiet.
 - **Quiet chat:** the opening line is only posted if someone wrote in YouTube chat in the last 30 minutes, and the
   result only if somebody bet.
@@ -58,7 +111,7 @@ Agreed rules:
 - Channel Points on Twitch, our own points on YouTube, never exchanged for each other.
 - No prizes: points buy leaderboard places and shoutouts only, and donations never earn them.
 - Only about the games being played (win, damage, kills, a grind), never slots or roulette.
-- Settled from the replay; no result means everyone is refunded.
+- Settled from the replay or Wargaming's stats; no result means everyone is refunded.
 
 ## Chat bingo (viewers play along; hosted on the VPS)
 Build after Bingo works and the VPS deployment (analytics branch `brief-06-analytics-upkeep`, `docs/DEPLOY.md`) is live.

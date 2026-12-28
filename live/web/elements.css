@@ -202,6 +202,7 @@ html.look-soft .frame { border: 0; border-radius: var(--radius); box-shadow: ins
 .topic .handle .hd { display: flex; align-items: center; gap: calc(var(--u) * 18); white-space: nowrap; overflow: hidden;
   font: 800 calc(var(--u) * 46)/1 var(--sans); }
 .topic .handle svg { width: calc(var(--u) * 56); height: calc(var(--u) * 56); flex: none; }
+.topic .handle.early .hd { justify-content: center; }       /* in the middle box until the first battle ends */
 .topic .handle span { overflow: hidden; }
 .topic .handle[data-h="kofi"] span { font-size: calc(var(--kofi-text, 1) * 1em); }
 .topic .handle.turn .hd { animation: handle-in 0.6s ease-out; }
@@ -228,8 +229,25 @@ html.look-soft .frame { border: 0; border-radius: var(--radius); box-shadow: ins
 @keyframes land-line { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
 /* Battle browser source only. The panel disappears with the last message. */
-.battle-chat { display: flex; flex-direction: column; justify-content: flex-end; gap: calc(5 * var(--u)); }
-.battle-chat.from-top { justify-content: flex-start; }
+.battle-chat { display: flex; flex-direction: column; gap: calc(5 * var(--u)); }
+.battle-chat .messages { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column;
+  justify-content: flex-end; gap: calc(5 * var(--u)); overflow: hidden; }
+.battle-chat.from-top .messages { justify-content: flex-start; }
+.battle-chat .predict { flex: none; border-radius: calc(7 * var(--u)); background: rgba(11,17,25,.95); color: #f7f9fc;
+  font: 550 calc(22 * var(--u))/1.3 var(--sans); padding: calc(12 * var(--u)) calc(14 * var(--u)); box-sizing: border-box; }
+.predict .ask { display: flex; justify-content: space-between; align-items: baseline; gap: calc(12 * var(--u));
+  font-size: calc(26 * var(--u)); font-weight: 750; }
+.predict time { font-variant-numeric: tabular-nums; }
+.predict em { font: 550 calc(20 * var(--u))/1.3 var(--sans); white-space: nowrap; }
+.predict .how { margin-top: calc(6 * var(--u)); }
+.predict .how div { display: flex; align-items: baseline; gap: calc(8 * var(--u)); }
+.battle-chat .predict .how b { flex: none; margin: 0; }
+.predict strong { font-weight: 800; color: #ffd766; }
+.predict .split { height: calc(10 * var(--u)); margin-top: calc(10 * var(--u)); border-radius: calc(5 * var(--u));
+  overflow: hidden; background: #e88a5a; }
+.predict .split i { display: block; height: 100%; background: #5cc8a0; transition: width .4s; }
+.predict .sides { display: flex; justify-content: space-between; margin-top: calc(4 * var(--u));
+  font-size: calc(20 * var(--u)); }
 .battle-chat .message { flex: none; border-radius: calc(7 * var(--u)); background: rgba(11,17,25,.90);
   color: #f7f9fc; font: 550 calc(24 * var(--u))/1.27 var(--sans); padding: calc(10 * var(--u)) calc(14 * var(--u));
   overflow-wrap: anywhere; box-sizing: border-box; }
@@ -267,3 +285,17 @@ html.look-soft .frame { border: 0; border-radius: var(--radius); box-shadow: ins
 .shipcard.last .res.loss { color: #b3261e; }
 .shipcard.last .res.draw { color: #7a5600; }
 .look-combined .shipcard.last .stats div { padding-block: calc(var(--u) * 13); }
+
+/* alerts: one card at a time, over the game or a full screen, so it stays small and dark */
+.alerts .alert { --edge: var(--accent); box-sizing: border-box; padding: calc(var(--u) * 18) calc(var(--u) * 24) calc(var(--u) * 20);
+  background: rgba(11, 17, 25, .96); color: #f7f9fc; border-left: calc(var(--u) * 6) solid var(--edge); border-radius: calc(var(--u) * 6);
+  overflow-wrap: anywhere; animation: alert 5s both; }
+.alerts .alert.twitch { --edge: #a970ff; }
+.alerts .alert.youtube { --edge: #ff4d4d; }
+.alerts .kind { display: flex; align-items: center; gap: calc(var(--u) * 10); font: 700 calc(var(--u) * 24)/1.2 var(--sans); color: #b4bfcc; }
+.alerts .kind svg { width: calc(var(--u) * 24); height: calc(var(--u) * 24); fill: var(--edge); flex: none; }
+.alerts p { margin: calc(var(--u) * 8) 0 0; font: 600 calc(var(--u) * 34)/1.22 var(--sans); letter-spacing: -.02em; }
+.alerts p b { font-weight: 800; color: #fff; }
+.alerts q { display: block; margin-top: calc(var(--u) * 12); padding-top: calc(var(--u) * 12); border-top: calc(var(--u) * 2) solid #ffffff24;
+  font: 500 calc(var(--u) * 27)/1.3 var(--sans); color: #d5dee9; }
+@keyframes alert { 0% { opacity: 0; transform: translateY(-24px); } 5%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-12px); } }

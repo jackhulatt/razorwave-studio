@@ -17,7 +17,7 @@ Ask before the milestone that needs the answer. Record the answer and date here.
 - Show the tier buttons and mouse deliberation on the recording page. Hide top bar, chat connection status and OBS controls.
 - Tier lists use the Combined overlay style. Include ship names, Roman numeral tiers and class codes even on crowded lists. Support all 150 Christmas drops, manual ranking with optional chat, OBS, editing markers and a full PNG.
 - Use the large API artwork on ship cards. Keep the existing card dimensions.
-- Align viewer chat with the team panel, wrap long messages and let them disappear. Initial timeout is 30 seconds.
+- Align viewer chat with the team panel, wrap long messages and let them disappear. Initial timeout was 30 seconds; 2 minutes since 28 December.
 - Keep the port geometry. Combined uses Montserrat and dark information panels, reserving light styling for the ship selection. Keep the battle widget dark with orange emphasis.
 - Show YouTube and Twitch messages to OBS viewers only, over the WoWS team chat area until the camera is added. Keep the player's monitor unchanged.
 
@@ -28,7 +28,7 @@ Ask before the milestone that needs the answer. Record the answer and date here.
 - Agreed order: map names and responsive text first, then in-app customisation and presets. Keep the layout.
 - Later idea: spin a shortlist of ships (suggested four) and let chat vote by number. Use eligible ships from the selector and keep a zero-vote fallback. Decide how to handle small pools, ties and clashes with chaos votes before building.
 - Keep the working port layout. Make it easier to tailor in-app for individual streams. Long topics and map names need to remain readable. Use the game's map names.
-- Tracking worked on Sunday. Leaving early still requires manual result entry.
+- Tracking worked on Sunday. Leaving early needed manual result entry until 28 December (`11-replays.md`, "Results that come late").
 
 ## Before M1
 - None left (1–5 answered 9 Dec, see below)

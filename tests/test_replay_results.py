@@ -296,7 +296,8 @@ def wait_for_results(app):
     import time
     for _ in range(200):
         app.step()
-        if (app.state().get("current") or {}).get("replay") or app.state()["replays"].get("note"):
+        st = app.state()
+        if any(b and b.get("replay") for b in (st["current"], *st["battles"])) or st["replays"].get("note"):
             return
         time.sleep(0.01)
 
@@ -311,14 +312,16 @@ def test_app_fills_the_form_from_the_replay(make_app):  # noqa: F811
     wait_for_results(app)
     st = app.state()
     assert seen == ["D:\\replays\\x.wowsreplay"] or seen == ["D:/replays/x.wowsreplay"]
-    assert st["phase"] == "result"
-    assert st["current"]["replay"] == {"outcome": "win", "survived": False, "damage": 61234, "kills": 2,
+    assert st["phase"] == "intermission"                        # nothing left to ask: it saved itself
+    b = st["battles"][-1]
+    assert (b["outcome"], b["survived"]) == ("win", False)
+    assert b["replay"] == {"outcome": "win", "survived": False, "damage": 61234, "kills": 2,
                                        "spotting": 9000, "potential": 1200000, "assists": 1, "captures": 0,
                                        "finished": True}
-    assert st["current"].get("outcome") is None                 # a suggestion: Jack still saves
-    drive(app, "result", {"outcome": "loss", "survived": False})
+    drive(app, "edit_result", {"n": 1, "outcome": "loss"})      # Jack knows better
+    app.session.attach_results("x.wowsreplay", {"outcome": "win", "survived": True, "damage": 5})
     b = app.state()["battles"][-1]
-    assert b["outcome"] == "loss" and b["replay"]["damage"] == 61234
+    assert (b["outcome"], b["survived"], b["replay"]["damage"]) == ("loss", False, 5)
 
 
 def test_results_after_saving_land_on_the_saved_battle(make_app):  # noqa: F811
@@ -360,7 +363,7 @@ def test_a_replay_still_being_written_is_read_again(make_app):  # noqa: F811
     finish_battle(app)
     wait_for_results(app)
     st = app.state()
-    assert len(tries) == 2 and st["current"]["replay"]["damage"] == 47599
+    assert len(tries) == 2 and st["battles"][-1]["replay"]["damage"] == 47599
     assert not st["replays"].get("note")
 
 

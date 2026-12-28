@@ -39,7 +39,28 @@ The last live snapshot (4–5 s before the end) matched the finished replay in a
 - `playersStates` (player ↔ entity map) and the minimap packing not decoded yet. Vehicle creation already gives team, owner and ship id
 - Ship id → name: from `GameParams.data` (zlib + pickle) or the WG encyclopedia
 - Own HP at the end matches `remained_hp` in three battles but not in two survived ones (Thor 28,562 vs 25,054; Indiana 24,731 vs 23,654). Cause unknown. Use results `remained_hp` for anything shown; live HP only for approximate "under X%" triggers
-- Winner when results are missing (Jack left early): not checked yet. Candidates: victory points, the battle-end packets
+- Winner when results are missing (Jack left early): not in the replay. It comes from Wargaming's stats instead (below)
+
+### Results that come late (built 28 December 2026)
+`live/replays/late.py`. When Jack leaves early the replay stops before the game writes who won.
+- As a random battle starts, the app reads his public stats for that ship (`ships/stats`, no sign-in), and again every 30 s after he
+  leaves until they change. The difference is the result. After 30 minutes it stops, and Jack fills it in
+- Wargaming's `last_battle_time` is the battle's start: 27–43 s after the app's in nine ships on 27 December. That tells battles in
+  the same ship apart. Two that finish between readings only count when both went the same way
+- Sunk comes from the replay. If he left afloat, survived comes from the stats too
+- A battle whose replay has the result saves itself. What Jack enters always stays, and he can still change anything in the table
+
+### Upgrades and captain skills (built 28 December 2026)
+`live/replays/build.py`, for `!build`. Only Jack's own ship is read, never other players'.
+- As a battle starts, the app reads the first 1 MB of `temp.wowsreplay` every 2 s until his ship is in it (3 minutes at most). In
+  his replays it's in the first 40 KB
+- `Vehicle.shipConfig`: u32s with a count and list of modules, a list that has always been empty, then each upgrade slot: the one
+  fitted, how many fit there, and which. If the ship is another one, or an upgrade isn't among its choices, nothing is used
+- `Vehicle.crewModifiersCompactParams.learnedSkills`: a list per kind of ship, in the order carrier, battleship, cruiser,
+  destroyer, other, submarine
+- Names come from Wargaming (`encyclopedia/consumables`, `encyclopedia/crewskills`), kept in `data/live/ship-build-names.json`
+  and asked for again when a patch brings a new one
+- Like results, it needs the game definitions extracted again after a patch. Until then `!build` has no build for that battle
 
 ## Rules for this feature
 - **Read-only.** Never write, rename, move, delete or lock anything in the game folder. Open for reading, read, close at once (each poll); never hold a file open between polls. `temp.wowsreplay` and `tempArenaInfo.json` are read while the game writes them (Jack's tests, 9–10 Dec: no lock, no effect on the game). Finished replays: wait until the size stops changing

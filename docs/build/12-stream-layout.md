@@ -1,6 +1,6 @@
 # 12: Stream layout (chat, alerts, facecam, scenes)
 
-**15 Dec 2026 update.** The Combined look is the default. Before the camera arrives, `/el/battle-chat` uses a 467×450 box at (8,604) aligned to the team list in OBS. It shows up to six recent YouTube and Twitch messages, newest at the bottom. Messages wrap, scroll if taller than the slot and fade out over the last two seconds of a 30-second lifetime. Chaos status and effect cards take priority when space runs out. Port chat keeps its own five-minute timeout and rotating facts. The in-game chat source never appears on Jack's monitor over the game.
+**15 Dec 2026 update.** The Combined look is the default. Before the camera arrives, `/el/battle-chat` uses a 467×450 box at (8,604) aligned to the team list in OBS. It shows up to six recent YouTube and Twitch messages, newest at the bottom. Messages wrap, scroll if taller than the slot and fade out over the last two seconds of a two-minute lifetime (30 seconds until 28 December). While a prediction takes bets, its card holds the top of the box. Chaos status and effect cards take priority when space runs out. Port chat keeps its own five-minute timeout and rotating facts. The in-game chat source never appears on Jack's monitor over the game.
 
 Jack, 9 Dec 2026: "build this towards being a stream overlay too, so it can include sources that have the chat, alerts, potential space for a facecam, etc, both in-game and out-of-game."
 
@@ -38,7 +38,7 @@ The between-battles OBS scene ("WOWS Stream Port" on Jack's PC) shrinks the game
 | Ship card (`/el/card`) | the spun or locked ship, with its picture and stats | **Ship pool**: the pool's name, ship count and a bar per class (with the "pick" rule: "In port" and the classes Jack owns); while the ship spins: the spin itself, a strip of names scrolling and slowing to the winner, which then pops in the accent colour with an underline and "Next ship" for about 2 s before the full card (Jack, 11 Dec: the old reel seemed to hang on one name, then switch) |
 | Side panel (`/el/chat`) | chat, while someone has spoken in the last 5 minutes | facts that rotate every 15 s with dots: **How tonight works** (mode, ship rule, battle limit, chaos timer and whether chat votes), **Spins tonight**, **Most played** (top 5 and career totals), **Ship pool** (only when the card shows a ship) |
 | Corner (`/el/tonight`) | **Tonight**: "Tonight · n played · n% won", then as many of the latest battles as fit, each row filling the panel's height (number, Win/Loss/Draw, ship with "Tier X destroyer" under it, "Survived"). Once battles have replay numbers (M1b, `battle.replay`), the rows take turns every 7 s between the ship and "damage · kills · spotting"; until then they stay on the ship (Jack, 11 Dec); tonight = this game's battles in the 12 hours up to the latest one | **Last stream** (day, played, won, W/L chips, most played ship), then **Career** (battles, ships, most played) with no saved games |
-| Bottom bar (`/el/topic`) | battle number, mode, next ship, results chips | Jack's channel handles, with the YouTube, Twitch and (27 Dec) Ko-fi logos (`settings.topic.youtube` / `.twitch` / `.kofi`, default @RazorwaveTV, set on the dashboard; empty hides one). They fill the bar's spare room at all times and take turns, one every 8 s with a short fade, when only one fits, and drop out only if none fits (Jack, 11 Dec: in place of career totals and "picked from") |
+| Bottom bar (`/el/topic`) | battle number, mode, next ship, results chips | Jack's channel handles, with the YouTube, Twitch and (27 Dec) Ko-fi logos (`settings.topic.youtube` / `.twitch` / `.kofi`, default @RazorwaveTV, set on the dashboard; empty hides one). They fill the bar's spare room at all times and take turns, one every 8 s with a short fade, when only one fits, and drop out only if none fits (Jack, 11 Dec: in place of career totals and "picked from"). Until the first battle ends the Combined look has no results for the middle box, so the first handle holds it and the others take turns on the right (Jack, 27 Dec) |
 
 Code: `selector/controller.py` `career()` and `class_counts()` (in the selector's state), `live/app.py` `summarise_game()` / `last_stream()` (in the live state), `live/web/elements.js` and `elements.css`.
 
@@ -95,10 +95,11 @@ The overlay supports the stream and isn't the show. Every slot earns its place b
    - It shows the last few messages with a small platform mark (YouTube or Twitch).
    - **Where (in battle):** see "In-battle layout" above. The box is anchored at the bottom of its space and grows upwards.
    - Messages fade after a while, and no message is longer than two lines.
+   - **Moderation:** a ban, timeout, deleted message or cleared chat takes the same messages off both chat boxes (Jack, 27 Dec: he banned a spammer and the message stayed). `parse_removal()` in `chaos/chat.py` reads the events, `_moderated()` in `live/app.py` removes the lines, and the dashboard can clear them all.
    - **Zero chatters:** it shows nothing at all (no label, no empty box). It never fakes activity.
    - Commands (`!vote`, `!bingo`) are hidden from the box.
    - Never in preview or dry-run for real chat. Preview uses sample lines.
-5. **Alerts** (new follower, subscriber, member, super chat):
+5. **Alerts** (new follower, subscriber, member, super chat). Built 27 December: [Alerts](08-audience-and-chat-bingo.md#alerts-on-stream-built-27-december-2026).
    - Jack has no alert source (Q26), so ours: Streamer.bot events (YouTube and Twitch) drive flat alert cards, one at a time, a few seconds each, queued. Small sound optional.
    - Needs a check that Streamer.bot sends these events for both platforms (subscription list in `chaos/chat.py`).
    - With nothing happening, nothing shows.

@@ -243,7 +243,7 @@ class ObsSwitcher(threading.Thread):
             self._do("SetSceneItemTransform", {"sceneName": scene, "sceneItemId": sid, "sceneItemTransform": {
                 "positionX": round(box["x"] * k, 1), "positionY": round(box["y"] * k, 1),
                 "scaleX": k, "scaleY": k, "alignment": 5, "rotation": 0, "boundsType": "OBS_BOUNDS_NONE"}})
-            if src["name"] == "background" or which in SCREENS:      # under everything else in the scene
+            if src["name"] in ("background", *SCREENS):      # under everything else in the scene
                 self._do("SetSceneItemIndex", {"sceneName": scene, "sceneItemId": sid, "sceneItemIndex": 0})
             if src["name"] == "battle-chat":
                 # Keep chat underneath existing chaos and cover sources.

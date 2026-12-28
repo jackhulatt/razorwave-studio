@@ -55,6 +55,8 @@ SOURCES = [
     # Starting soon, Be right back and Stream ending, each in its own scene (live/screens.py)
     *(_src(name, f"Screen: {s['label'].lower()}", f"/screen/{name}", (name,), 0, 0, 2560, 1440)
       for name, s in SCREENS.items()),
+    # follows, subs, raids...: under the battle timers, on top of every scene (live/alerts.py)
+    _src("alerts", "Overlay: alerts", "/el/alerts", SCENES, 1020, 245, 520, 380),
 ]
 BY_NAME = {s["name"]: s for s in SOURCES}
 

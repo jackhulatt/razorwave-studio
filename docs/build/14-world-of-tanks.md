@@ -234,6 +234,9 @@ result in the replays are reported once two of Wargaming's answers agree.
 - `live/tanks/mod/mod_razorwave_xp.py` runs inside the game, in the garage only. When the game says its account data is
   up to date, it saves the exact XP on every tank, everything researched and the account number to
   `mods/configs/razorwave_xp.json`. It changes nothing, sends nothing, shows nothing and does nothing in a battle.
+- **Builds** (1.1.0, 28 December, for `!build`): it also saves the names of the equipment and crew skills on each tank picked
+  in the garage since the game started. The build is what was fitted in the garage, so switching to a second loadout as a battle
+  loads isn't seen. If reading it fails, the XP is still saved.
 - The app reads that file once a second when it changes, and only if it's Jack's account (`read_garage`,
   `Grinds.in_garage`). Every tank's XP is then known, and modules researched long ago come off what's needed.
 - The newest figure wins, from the mod or the log. Replays still count in between, because they arrive first. If the XP on a
@@ -243,7 +246,7 @@ result in the replays are reported once two of Wargaming's answers agree.
 - **Build:** `uv run python -m live.tanks.mod.build`. It compiles with the game's own `python27.dll` and puts the
   `.wotmod` in `data/live/mod/mods/version/`.
 - **Install:** with the game closed, copy it to `mods/<game version>/`, and to `Aslain_custom_mods/mods/version/` so that
-  Aslain puts it back after each update. To remove it, delete both.
+  Aslain puts it back after each update. Delete the older version from both. To remove it, delete both.
 - **Rules:** nothing on Wargaming's [prohibited mods list](https://worldoftanks.eu/en/content/guide/fair-play/prohibited-mods/)
   (read 27 December) describes a mod like this; the list is about advantages in battle. It doesn't say outright that such
   mods are fine, and the Asia page and the licence agreement weren't checked.

@@ -502,6 +502,13 @@ def test_reading_the_game_mods_file(tmp_path):
             "unlocks": [1, 2]}
     path.write_text(json.dumps(good))
     assert read_garage(tmp_path, 7) == {"at": 3000.5, "xp": {SKODA: 5}, "unlocks": [1, 2]}
+    build = {"equipment": ["Improved  Rammer"], "skills": ["Repairs", ""]}
+    path.write_text(json.dumps({**good, "builds": {str(SKODA): build, "x": build, "5": {"skills": [1]}}}))
+    assert read_garage(tmp_path, 7) == {
+        "at": 3000.5, "xp": {SKODA: 5}, "unlocks": [1, 2],
+        "builds": {SKODA: {"equipment": ["Improved Rammer"], "skills": ["Repairs"]}}}
+    path.write_text(json.dumps({**good, "builds": 3}))                   # never costs him the XP
+    assert read_garage(tmp_path, 7) == {"at": 3000.5, "xp": {SKODA: 5}, "unlocks": [1, 2]}
     assert read_garage(tmp_path, 8) is None and read_garage(tmp_path, None) is None
     for bad in ({**good, "format": 2}, {**good, "xp": {"1": -1}}, {**good, "unlocks": []},
                 {**good, "xp": [1]}, {**good, "at": 9e12}, {**good, "at": None}, [], {}):

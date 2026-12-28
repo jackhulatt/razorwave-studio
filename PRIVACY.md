@@ -20,6 +20,13 @@ display name, which of the two it was and when. The name is thanked in the strea
 30 days, then deleted. Amounts and messages aren't saved. A Ko-fi payment that isn't marked public is thanked without a
 name, and no name is saved. To be removed sooner, use the contact below.
 
+**Alerts.** The name of someone who follows, subscribes, cheers, raids, becomes a member, sends a Super Chat or wins a
+prediction is shown on stream for a few seconds, with the message a Twitch subscriber chose to share when they resubscribed.
+The alerts don't save either.
+
+**Votes.** When the owner asks chat a question, viewers' answers are counted while the vote is open. Who answered what isn't
+shown or saved, only the totals.
+
 **Where data goes.** Data is stored in a database on the owner's own computer or server.
 It is not sold, shared with third parties or used for advertising. The OAuth token is stored
 locally and is never committed to this repository.

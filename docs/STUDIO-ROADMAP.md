@@ -121,10 +121,19 @@ offline. See [setup and acceptance](LIVE-ANALYTICS.md).
 - [x] Jack confirmed they work in his OBS on 26 December.
 - [ ] Use them on a real broadcast.
 - [x] Chat commands in Live. Jack confirmed `!ship` and `!discord` work in his real chats on 26 December.
+- [x] `!prime`, `!lurk`, `!build` and a Prime reminder built on 28 December.
+- [x] `!build` in Warships too, and the 1.1.0 game mod installed for Tanks (28 December).
+- [ ] Try `!build` in both games.
 - [ ] Use the chat commands on a real broadcast.
 - [ ] Donate link in YouTube and Twitch chat every hour while people are chatting, in changing words: built and tested locally, not yet seen in real chat.
 - [ ] Thanks in chat and on stream for Ko-fi tips and Twitch subs: Jack's Ko-fi test tip worked on 27 December. Still to see: a real tip and a real Twitch sub.
-- [ ] Win or loss and damage predictions in Live: built and tested locally, waiting for Jack's Streamer.bot actions and a real battle.
+- [ ] Alerts on stream for follows, subs, bits, raids, YouTube members and prediction winners: built 27 December. Still to see: OBS and a real broadcast.
+- [ ] Votes in both chats from the Live tab: built and tested locally on 27 December. Still to see: real chats and a real broadcast.
+- [ ] Bottom bar shows a second handle until the first battle ends: built and checked in the browser on 27 December. Still to see: OBS.
+- [ ] Banned, timed-out and deleted messages come off the stream's chat: built and tested locally on 27 December. Still to see: a real ban on Twitch, and a deleted message on YouTube.
+- [ ] Win or loss and damage predictions in Live: used on the broadcast of 27 December, when one YouTube bet was paid out and Twitch got stuck after three. One-word bets, 3 minutes, an on-screen card and the Twitch fix built 28 December. Still to do: Jack's changes in Streamer.bot, then a real broadcast.
+- [ ] Warships results save themselves, also for battles left early: built 28 December and tested with the battles of the 27th. Still to see: a real battle.
+- [ ] Battle chat keeps each message for 2 minutes: built 28 December. Still to see: OBS.
 
 ## M2 · Live markers and creator journal
 

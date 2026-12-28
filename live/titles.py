@@ -22,7 +22,6 @@ class Title:
     auto_battles: bool = False   # battles start and end by themselves
     spin: bool = False           # the selector
     chaos: bool = False
-    late_results: bool = False   # leave a battle early and its result comes when the battle is over
 
     def scene_key(self, role: str) -> str:
         return f"{self.scene_prefix}{role}_scene"
@@ -36,7 +35,7 @@ TITLES = {t.id: t for t in (
     Title("wot", "Tanks",
           {"vehicle": "tank", "vehicles": "tanks", "port": "garage", "lost": "destroyed"},
           scene_prefix="wot_", id_suffix="-wot", programs=("worldoftanks.exe",),
-          auto_battles=True, spin=True, late_results=True),
+          auto_battles=True, spin=True),
 )}
 DEFAULT_TITLE = "wows"           # and what sessions saved before the switch belong to
 ROLES = ("battle", "between")

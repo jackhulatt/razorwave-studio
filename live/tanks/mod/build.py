@@ -64,7 +64,7 @@ def pack(code: bytes, path: Path) -> None:
     """A .wotmod is a zip without compression, with an entry for every folder."""
     meta = (f"<root>\n  <id>razorwave.xp</id>\n  <version>{version()}</version>\n"
             "  <name>Razorwave XP</name>\n"
-            "  <description>Saves the XP on your own tanks to a file, for the Razorwave Live app."
+            "  <description>Saves the XP and builds on your own tanks to a file, for the Razorwave Live app."
             "</description>\n</root>\n").encode()
     folders = [INSIDE[:m.end()] for m in re.finditer("/", INSIDE)]
     with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:

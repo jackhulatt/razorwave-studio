@@ -24,8 +24,17 @@ SUBSCRIBE = {"request": "Subscribe", "id": "chaos-subscribe",
              "events": {"Twitch": ["ChatMessage"], "YouTube": ["Message"]}}
 PREDICTION_EVENTS = ("PredictionCreated", "PredictionLocked", "PredictionCompleted", "PredictionCanceled")
 # people supporting the stream, for the live app's thank-yous (live/supporters.py)
+MESSAGE_MAX = {"youtube": 200, "twitch": 500}             # characters in one chat message
 SUPPORT_EVENTS = {"Twitch": ("Sub", "ReSub", "GiftSub", "GiftBomb"),
                   "Kofi": ("Donation", "Subscription", "Resubscription", "ShopOrder", "Commission")}
+# more that only gets a card on stream (live/alerts.py)
+ALERT_EVENTS = {"Twitch": ("Follow", "Cheer", "Raid"),
+                "YouTube": ("NewSponsor", "MemberMileStone", "MembershipGift", "SuperChat", "SuperSticker")}
+# someone banned, timed out or deleted: their messages come off the stream too
+MOD_EVENTS = {"Twitch": ("UserBanned", "UserTimedOut", "ChatMessageDeleted", "ChatCleared"),
+              "YouTube": ("UserBanned", "UserTimedout", "MessageDeleted")}
+THANKED = {(source.lower(), kind) for events in (SUPPORT_EVENTS, ALERT_EVENTS)
+           for source, kinds in events.items() for kind in kinds}
 READ_ONLY = "connected (read-only: turn on WebSocket auth to post)"
 
 
@@ -35,10 +44,20 @@ class ChatMessage:
     user_id: str
     name: str
     text: str
+    message_id: str = ""
 
     @property
     def user_key(self) -> str:
         return f"{self.platform}:{self.user_id}"
+
+
+@dataclass(frozen=True)
+class Removal:
+    """What a moderator took down: one message, everything from one person, or (neither) the whole chat."""
+    platform: str
+    user_id: str = ""
+    name: str = ""         # only when there's no user_id to go by
+    message_id: str = ""
 
 
 def auth_string(password: str, salt: str, challenge: str) -> str:
@@ -84,7 +103,29 @@ def parse_chat(msg: dict) -> ChatMessage | None:
         return None
     if not text or not uid:
         return None
-    return ChatMessage(platform, _s(uid), _s(name or uid), _s(text))
+    mid = data.get("messageId") or legacy.get("msgId") if platform == "twitch" else data.get("eventId")
+    return ChatMessage(platform, _s(uid), _s(name or uid), _s(text), _s(mid))
+
+
+def parse_removal(msg: dict) -> Removal | None:
+    """What a ban, timeout, deleted message or cleared chat takes down, or None. Never guesses: an event
+    that doesn't say who or which message removes nothing."""
+    event = msg.get("event") or {}
+    source, kind = event.get("source"), event.get("type")
+    if kind not in MOD_EVENTS.get(source, ()):
+        return None
+    data, platform = msg.get("data") or {}, source.lower()
+    if kind == "ChatCleared":
+        return Removal(platform)
+    if kind.endswith("MessageDeleted"):
+        mid = _s(data.get("messageId") or data.get("targetMessageId") or data.get("eventId"))
+        return Removal(platform, message_id=mid) if mid else None
+    who = data.get("targetUser") if isinstance(data.get("targetUser"), dict) else {}
+    uid = _s(who.get("id") or data.get("target_user_id"))
+    if uid:
+        return Removal(platform, uid)
+    name = _s(who.get("name") or who.get("login") or data.get("target_user_login"))
+    return Removal(platform, name=name) if name else None
 
 
 class StreamerBotClient(threading.Thread):
@@ -97,7 +138,8 @@ class StreamerBotClient(threading.Thread):
         self.url, self.on_message, self.on_status, self.password = url, on_message, on_status, password
         self.platforms, self.as_bot, self.on_post = platforms, as_bot, on_post
         # the live app's extras: Twitch prediction events, the names of Streamer.bot's actions ("actions"),
-        # an action that couldn't run ("action_failed"), and a tip or a sub ("support", the event as it came)
+        # an action that couldn't run ("action_failed"), a tip, a sub, a follow... ("support", as it came),
+        # and messages a moderator took down ("removed", a Removal)
         self.on_live = on_live
         self._stop = threading.Event()
         self._ws = None
@@ -122,7 +164,7 @@ class StreamerBotClient(threading.Thread):
                     msg_id = f"chaos-msg-{self._msg_id}"
                     ws.send(json.dumps({"request": "SendMessage", "id": msg_id,
                                         "platform": platform, "bot": self.as_bot, "internal": False,
-                                        "message": text[:200]}))       # YouTube's limit is 200 characters
+                                        "message": text[:MESSAGE_MAX.get(platform, 200)]}))
                     self._report(stage="sent", id=msg_id, platform=platform, bot=self.as_bot, text=text[:80])
             except Exception as exc:
                 self._report(stage="send_error", error=str(exc))
@@ -161,9 +203,16 @@ class StreamerBotClient(threading.Thread):
             if msg.get("status") != "ok":
                 self.on_live("action_failed", rid.removeprefix("live-action-"))
         elif event.get("source") == "Twitch" and str(event.get("type")).startswith("Prediction"):
-            self.on_live("prediction", event["type"])
-        elif event.get("type") in SUPPORT_EVENTS.get(str(event.get("source")).capitalize(), ()):
+            data = msg.get("data") if isinstance(msg.get("data"), dict) else {}
+            inner = data.get("prediction") if isinstance(data.get("prediction"), dict) else {}
+            self.on_live("prediction", {"event": event["type"],
+                                        "id": str(data.get("id") or data.get("Id") or inner.get("id")
+                                                  or inner.get("Id") or "")})
+        elif (str(event.get("source")).lower(), event.get("type")) in THANKED:
             self.on_live("support", msg)
+        elif event.get("type") in MOD_EVENTS.get(event.get("source"), ()):
+            if removal := parse_removal(msg):
+                self.on_live("removed", removal)
         else:
             return False
         return True
@@ -239,19 +288,25 @@ class StreamerBotClient(threading.Thread):
         self.can_post = bool(auth)
         if self.on_live is not None:
             twitch = ["ChatMessage", *PREDICTION_EVENTS]
-            wanted = {**SUBSCRIBE["events"], "Twitch": [*twitch, *SUPPORT_EVENTS["Twitch"]],
+            thanks = {**SUBSCRIBE["events"], "Twitch": [*twitch, *SUPPORT_EVENTS["Twitch"]],
                       "Kofi": list(SUPPORT_EVENTS["Kofi"])}
+            wanted = {**thanks, "Twitch": [*thanks["Twitch"], *ALERT_EVENTS["Twitch"]],
+                      "YouTube": [*thanks["YouTube"], *ALERT_EVENTS["YouTube"]]}
+            moderated = {**wanted, **{p: [*wanted[p], *kinds] for p, kinds in MOD_EVENTS.items()}}
+            missing = ("bans or deleted messages, so those stay on the stream's chat until they scroll off",
+                       "follows, bits, raids or YouTube members, so those get no alert",
+                       "Ko-fi tips or Twitch subs, so there are no automatic thank-yous")
             # an older Streamer.bot can refuse the lot over one event it doesn't know: ask for less each time
-            for n, events in enumerate((wanted, {**SUBSCRIBE["events"], "Twitch": twitch})):
+            least = {**SUBSCRIBE["events"], "Twitch": twitch}
+            for n, events in enumerate((moderated, wanted, thanks, least)):
                 rid = f"live-subscribe-{n}"
                 ws.send(json.dumps({**SUBSCRIBE, "id": rid, "events": events}))
                 try:
                     self._await_ok(ws, rid, "refused")
                     return
                 except RuntimeError:
-                    if n == 0:
-                        print("chat: this Streamer.bot won't send Ko-fi tips or Twitch subs, so there are no "
-                              "automatic thank-yous")
+                    if n < len(missing):
+                        print(f"chat: this Streamer.bot won't send {missing[n]}")
         ws.send(json.dumps(SUBSCRIBE))
         self._await_ok(ws, "chaos-subscribe", "Streamer.bot refused the subscription")
 

@@ -1,5 +1,5 @@
-"""The World of Tanks mod that saves the XP on Jack's tanks: its logic with a pretend game, and, where the
-game is installed, the built file in the game's own Python 2.7."""
+"""The World of Tanks mod that saves the XP and builds on Jack's tanks: its logic with a pretend
+game, and, where the game is installed, the built file in the game's own Python 2.7."""
 
 from __future__ import annotations
 
@@ -42,12 +42,23 @@ synced = [True]
 stats = Thing(getCacheValue=lambda key, default=None: data.get(key, default))
 cache = Thing(onSyncCompleted=Event(), isSynced=lambda: synced[0], items=Thing(stats=stats))
 events = Thing(onAccountShowGUI=Event())
+def names(*all): return [Thing(userName=n) for n in all]
+def tank(cd, equipment, *crew):
+    fitted = Thing(getItems=lambda: names(*equipment))
+    return Thing(intCD=cd, optDevices=Thing(installed=fitted), crew=list(enumerate(crew)))
+picked = Thing(onChanged=Event(), item=tank(
+    1393, ["Rammer", "Vents"], Thing(skills=names("Recon", "Repairs")), None,
+    Thing(skills=names("Repairs", "Deadeye"))))
+module("CurrentVehicle", g_currentVehicle=picked)
 world = module("BigWorld", player=lambda: player)
 module("helpers", dependency=Thing(instance=lambda cls: cache))
 module("PlayerEvents", g_playerEvents=events)
 module("skeletons"); module("skeletons.gui")
 module("skeletons.gui.shared", IItemsCache=object)
 '''
+
+
+BUILD = {"equipment": ["Rammer", "Vents"], "skills": ["Repairs", "Recon", "Deadeye"]}      # most shared first
 
 
 @pytest.fixture
@@ -63,7 +74,8 @@ def mod(tmp_path, monkeypatch):
     m.now = now
     yield m
     for name in set(sys.modules) - set(before):
-        if name.split(".")[0] in ("BigWorld", "helpers", "PlayerEvents", "skeletons"):
+        if name.split(".")[0] in (
+                "BigWorld", "helpers", "PlayerEvents", "skeletons", "CurrentVehicle"):
             del sys.modules[name]
 
 
@@ -74,15 +86,17 @@ def test_it_saves_the_numbers_in_the_garage_and_nothing_else(mod, capsys):
     g.events.onAccountShowGUI({})
     assert json.loads((mod.root / mod.PATH).read_text()) == {
         "format": 1, "version": mod.VERSION, "account": 7, "at": 1000.0,
-        "xp": {"1393": 38470, "4977": 0}, "unlocks": [101, 1393, 4977]}
+        "xp": {"1393": 38470, "4977": 0}, "unlocks": [101, 1393, 4977],
+        "builds": {"1393": BUILD}}
     assert read_garage(mod.root, 7) == {
-        "at": 1000.0, "xp": {1393: 38470, 4977: 0}, "unlocks": [101, 1393, 4977]}
+        "at": 1000.0, "xp": {1393: 38470, 4977: 0}, "unlocks": [101, 1393, 4977],
+        "builds": {1393: BUILD}}
     g.events.onAccountShowGUI({})                                    # back from a battle: still one listener
-    assert len(g.cache.onSyncCompleted) == 1
+    assert len(g.cache.onSyncCompleted) == len(g.picked.onChanged) == 1
     assert [p.name for p in (mod.root / mod.FOLDER).iterdir()] == ["razorwave_xp.json"]
     assert capsys.readouterr().out.count("[razorwave_xp]") == 2
     mod.fini()
-    assert not g.cache.onSyncCompleted and not g.events.onAccountShowGUI
+    assert not g.cache.onSyncCompleted and not g.picked.onChanged and not g.events.onAccountShowGUI
 
 
 def test_it_writes_when_something_changed_or_now_and_then(mod):
@@ -99,6 +113,35 @@ def test_it_writes_when_something_changed_or_now_and_then(mod):
     mod.now[0] = 1075.0
     mod.game.cache.onSyncCompleted(1, {})
     assert at() == 1075.0
+
+
+def test_it_keeps_the_build_of_every_tank_he_picks(mod, capsys):
+    g = mod.game
+    mod.init()
+    g.events.onAccountShowGUI()
+    g.picked.item = g.tank(4977, [])
+    g.picked.onChanged()                                             # nothing else changed
+    assert read_garage(mod.root, 7)["builds"] == {1393: BUILD, 4977: {"equipment": [], "skills": []}}
+    g.picked.item = None                                             # no tank picked
+    g.cache.onSyncCompleted()
+    g.picked.item = g.Thing(intCD=1)                                 # a game update moved something
+    g.data["vehTypeXP"][1393] = 40000
+    g.cache.onSyncCompleted()
+    g.cache.onSyncCompleted()
+    found = read_garage(mod.root, 7)
+    assert found["xp"][1393] == 40000 and set(found["builds"]) == {1393, 4977}      # the XP is still saved
+    assert capsys.readouterr().out.count("couldn't read the build") == 1
+
+
+def test_without_the_picked_tank_the_xp_still_works(mod, capsys):
+    del sys.modules["CurrentVehicle"].g_currentVehicle
+    mod.init()
+    mod.game.events.onAccountShowGUI()
+    found = read_garage(mod.root, 7)
+    assert found["xp"][1393] == 38470 and "builds" not in found
+    assert "couldn't follow the picked tank" in capsys.readouterr().out
+    mod.fini()
+    assert not mod.game.cache.onSyncCompleted
 
 
 def test_it_never_saves_half_the_story_or_breaks_the_game(mod, capsys):
@@ -152,4 +195,5 @@ m.fini()
     done = subprocess.run([sys.executable, "-c", run, str(GAME / "win64/python27.dll"), str(script)],
                           capture_output=True, text=True, timeout=60, cwd=ROOT)
     assert done.returncode == 0, done.stderr
-    assert read_garage(tmp_path, 7)["xp"] == {1393: 40000, 4977: 0}
+    found = read_garage(tmp_path, 7)
+    assert found["xp"] == {1393: 40000, 4977: 0} and found["builds"] == {1393: BUILD}

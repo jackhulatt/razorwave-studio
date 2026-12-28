@@ -36,6 +36,7 @@ from functools import partial
 from pathlib import Path
 
 from chaos import settings as chaos_settings
+from chaos.chat import Removal
 from chaos.config import Profile, load_calibration, load_profile, resolve_regions
 from chaos.controller import Controller
 from chaos.engine import Engine
@@ -46,6 +47,7 @@ from chaos.server import PUSHED_EVENTS as CHAOS_PUSHED
 from chaos.triggers import RandomTimer, Wheel
 
 from . import layout
+from .alerts import Alerts
 from .averages import Averages
 from .broadcast import MARKERS, Broadcast, battle_info
 from .commands import PLATFORMS, Commands, command_name
@@ -56,10 +58,12 @@ from .microphone import Microphone
 from .modes import MODE_CLASSES
 from .monitor import Monitor
 from .obs import ObsSwitcher
-from .predictions import ACTIONS, LONGEST, QUESTIONS, Predictions
+from .predictions import ACTIONS, LONGEST, QUESTIONS, TWITCH_TRIES, Predictions
 from .predictions import COMMANDS as POINT_COMMANDS
+from .replays import late
+from .replays.build import fetch_names, named, wait_for_build
 from .replays.header import BATTLE_TYPES, DEFAULT_TYPES
-from .replays.reader import ReadError, read_results
+from .replays.reader import ReadError, read_results, scripts_dir
 from .replays.stats import ReplayStats
 from .replays.stats import summarise as summarise_replays
 from .replays.watcher import WatcherThread, find_replays_folder
@@ -75,6 +79,7 @@ from .tanks.stats import TankStats
 from .tanks.vehicles import Vehicles
 from .tanks.watcher import TanksThread, find_game
 from .titles import DEFAULT_TITLE, ROLES, SCENE_KEYS, TITLES, Title, game_title, scene_for, scene_roles
+from .votes import Votes, asking, read_vote
 
 DATA_DIR = Path("data") / "live"
 PORT = 8765
@@ -99,6 +104,7 @@ CHAOS_POSTS = ("CHAOS ROLL:", "CHAOS VOTE (")       # the bot's own posts: not s
 SHIP_KNOWN = 30.0                                   # the game says which vehicle it is by then
 BET_FROM = 60.0                                     # a battle older than this is too far in to bet on
 RESULT_DUE = 1800.0                                 # a battle left early is over by then
+STATS_AGAIN = 30.0                                  # how often Wargaming is asked while a result is due
 STATS_EVERY = 30.0                                  # seconds between replays folder rescans
 
 SELECTOR_PUSHED = {"ship_spin_start", "ship_spin_result", "ship_locked", "ship_cleared",
@@ -480,11 +486,17 @@ class LiveApp:
         self.notices: list[str] = []
         self.replay_note = self.tank_note = ""
         self.read_results = read_results          # tests swap in a stub
+        # a ship's random battles so far, from Wargaming; None (tests, previews): results never come late
+        self.ship_stats: Callable[[int], dict] | None = None
+        self._stats_asked: dict[int, float] = {}
+        # replays folder, ship and kind of ship → what's on it; None (tests, previews): not looked for
+        self.ship_build: Callable[[Path, int, str | None], dict] | None = None
         self.read_tries, self.read_wait = 4, 2.0   # the game can still be writing the replay
         self.calls: queue.SimpleQueue[_Call | tuple[str, dict]] = queue.SimpleQueue()
         self.feed = Feed({"chaos": CHAOS_PUSHED, "selector": SELECTOR_PUSHED})
         # the latest chat lines from Streamer.bot, for the chat overlay element (nothing is saved)
         self.chat_lines: deque[dict] = deque(maxlen=40)
+        self.chat_lock = threading.Lock()         # lines arrive on the chat thread and are removed on ours
         self.feed.set_state("chat", {"lines": []})
         self.log = log or EventLog.for_session(data_dir / "logs")
         self.store = StateStore(data_dir)
@@ -591,13 +603,20 @@ class LiveApp:
         # chat commands and their answers; `post_chat` is set by the Windows run function
         self.commands_path = data_dir / "commands.json"
         self.commands = Commands(self._read_saved(self.commands_path, "the chat commands"))
+        # game → ship or tank → what's on it: from the game mod in Tanks, from the battle's file in Warships
+        self.builds: dict[str, dict[int, dict]] = {t: {} for t in TITLES}
         self.post_chat: Callable[[str, str], object] | None = None      # (text, platform)
         # win or loss, for points; the last two are set by the Windows run function too
         self.predictions_path = data_dir / "predictions.json"
         self.predictions = Predictions(self._read_saved(self.predictions_path, "the predictions and points"))
+        # a question from the dashboard, answered in both chats
+        self.votes = Votes()
         # people who tip on Ko-fi or subscribe on Twitch
         self.supporters_path = data_dir / "supporters.json"
         self.supporters = Supporters(self._read_saved(self.supporters_path, "the supporters"))
+        # a card on stream for each follow, sub, raid...
+        self.alerts_path = data_dir / "alerts.json"
+        self.alerts = Alerts(self._read_saved(self.alerts_path, "the alerts"))
         self.averages = Averages(data_dir / "damage.json")
         self.run_action: Callable[[str, dict], bool] | None = None
         self.list_actions: Callable[[], bool] | None = None
@@ -672,10 +691,10 @@ class LiveApp:
             self._switch_title(title, source)
 
     def _can_leave(self) -> bool:
-        """Between battles. A Tanks battle left early may wait minutes for its result; it's saved as it
+        """Between battles. A battle left early may wait minutes for its result; it's saved as it
         stands, and the result finds it later."""
         s = self.session
-        if s.phase == "result" and s.title.late_results and s.game["current"].get("entered"):
+        if s.phase == "result" and self._result_comes(s.game["current"]):
             self._save_result(s, {})
         return s.phase not in ("battle", "result")
 
@@ -858,11 +877,22 @@ class LiveApp:
                 write_json_atomic(self.screens_path, self.screens.to_dict())
             except OSError as exc:
                 self._error(f"couldn't save the countdown: {exc.strerror or exc}")
+        self._watch_results()
         self._watch_predictions()
+        if self.votes.due():
+            self._close_vote()
+        self.ctrl.chat_busy = self.votes.current is not None
         if self.post_chat is not None and not self.engine.dry_run:
             for platform in PLATFORMS:
                 if text := self.commands.reminder(platform, self.title_id, CHAT_AWAKE):
                     self._announce(text, platform)
+        self.alerts.tick()
+        if self.alerts.dirty:
+            self.alerts.dirty = False
+            try:
+                write_json_atomic(self.alerts_path, self.alerts.to_dict())
+            except OSError as exc:
+                self._error(f"couldn't save the alerts: {exc.strerror or exc}")
         if self.supporters.dirty:
             self.supporters.dirty = False
             try:
@@ -929,6 +959,10 @@ class LiveApp:
             self._replay_event(cmd.removeprefix("replay_"), p)
         elif cmd == "replay_results":
             self._replay_results(p)
+        elif cmd == "ship_build":
+            self.builds[DEFAULT_TITLE][p["ship_id"]] = p["build"]
+        elif cmd == "ship_stats":                     # from Wargaming
+            self._stats_in(p["ship_id"], p["now"])
         elif cmd.startswith("tank_"):                 # from the watcher
             self._tank_event(cmd.removeprefix("tank_"), p)
         elif cmd.startswith("grinds_"):               # from the grind thread
@@ -943,6 +977,26 @@ class LiveApp:
                 self.youtube_at = self.predictions.clock()
                 if self.predictions.on:
                     self.predictions.chatted(p["uid"])
+        elif cmd == "vote_cast":
+            if self.votes.cast(p["platform"], p["uid"], p["text"]):
+                self.broadcast.capture("vote_cast", platform=p["platform"])
+        elif cmd == "vote_open":
+            if self.ctrl.vote:
+                raise ValueError("A chaos vote is open. Try again when it's over")
+            text = self.votes.open(p)
+            self.ctrl.chat_busy = True
+            self.votes.current["sent"] = self._post_vote(text)
+        elif cmd == "vote_preview":
+            vote = read_vote(p)
+            return {"text": asking(vote, vote["seconds"])}
+        elif cmd == "vote_again":
+            self.votes.current["sent"] = self._post_vote(self.votes.again())
+        elif cmd == "vote_close":
+            self._close_vote()
+        elif cmd == "vote_cancel":
+            self.votes.cancel()
+        elif cmd == "chat_clear":                     # by hand, on the dashboard
+            self._remove_chat(lambda line: True)
         elif cmd == "streamerbot":
             self._streamerbot(p["kind"], p["data"])
         elif cmd == "supporters":
@@ -951,6 +1005,14 @@ class LiveApp:
             self.supporters.add_by_hand(p.get("name"), p.get("source"))
         elif cmd == "supporter_remove":
             self.supporters.remove(p.get("name"), p.get("source"))
+        elif cmd == "alerts":
+            self.alerts.set(p)
+        elif cmd == "alert_test":
+            self.alerts.test(p.get("kind"))
+        elif cmd == "alert_take":
+            return {"play": self.alerts.take(p.get("id"))}
+        elif cmd == "alert_skip":
+            self.alerts.clear() if p.get("all") is True else self.alerts.skip()
         elif cmd == "predictions":
             self.predictions.set(p)
         elif cmd == "prediction_result":              # the dashboard's buttons, when Jack can't wait
@@ -1120,6 +1182,89 @@ class LiveApp:
         if s.phase == "finished":
             self._archive(s.record())
 
+    # -- results that come late (live/replays/late.py) ----------------------------------------------
+    def _result_comes(self, b: dict) -> bool:
+        """The app will find out by itself how this battle went: Tanks from its replay, Warships from
+        Wargaming's stats."""
+        return "waits" in b or b.get("entered") is not None
+
+    def _watch_results(self) -> None:
+        """Save a Warships battle once its result is known, and ask Wargaming about the ones left early."""
+        s = self.sessions[DEFAULT_TITLE]
+        b = s.game["current"]
+        if s.phase == "result" and b["outcome"]:
+            self._save_result(s, {})
+        now = s.clock()
+        for b in [*([s.game["current"]] if s.game["current"] else []), *s.battles]:
+            if "waits" not in b:
+                continue
+            age = now - datetime.fromisoformat(b["started"]).timestamp()
+            if age > RESULT_DUE:                      # never counted: Jack can still fill it in
+                del b["waits"]
+                s.dirty = True
+            elif b["waits"]["before"] is None or b["ended"] and b["outcome"] is None:
+                self._ask_stats(b["waits"]["ship"], now)
+
+    def _ask_stats(self, ship_id: int, now: float) -> None:
+        if self.ship_stats is None or now - self._stats_asked.get(ship_id, 0) < STATS_AGAIN:
+            return
+        self._stats_asked[ship_id] = now
+
+        def work():
+            try:
+                self.calls.put(("ship_stats", {"ship_id": ship_id, "now": self.ship_stats(ship_id)}))
+            except Exception as exc:                  # offline, or Wargaming is down: it asks again
+                self.log({"tool": "live", "type": "ship_stats_failed", "ship_id": ship_id,
+                          "error": f"{type(exc).__name__}: {exc}"[:200]})
+        threading.Thread(target=work, name="ship-stats", daemon=True).start()
+
+    def _stats_in(self, ship_id: int, now: dict) -> None:
+        s = self.sessions[DEFAULT_TITLE]
+        current = s.game["current"]
+        waiting = [b for b in [*s.battles, *([current] if current else [])]
+                   if (b.get("waits") or {}).get("ship") == ship_id]
+        for b, result in late.settle(waiting, now):
+            s.fill(b, result)
+            if s.phase == "finished":
+                self._archive(s.record())             # the game was over: update its History entry
+        if waiting:
+            s.dirty = True
+
+    def _ship_stats(self, ship_id: int) -> dict:
+        """Off the main loop. Set as ``ship_stats`` by the Windows run function."""
+        app = self.selectors[DEFAULT_TITLE].app
+        if app is None or app.client is None:
+            raise LookupError("the ship selector isn't ready")
+        return late.fetch(app.client, app.account_id, ship_id)
+
+    def _find_build(self, ship_id: int | None, kind: str | None) -> None:
+        """What's on Jack's ship, for !build (live/replays/build.py). Off the main loop: the game writes it
+        while the battle loads."""
+        watcher = self.replays.watcher
+        if self.ship_build is None or ship_id is None or watcher is None:
+            return
+        folder = watcher.folder()
+
+        def work():
+            try:
+                build = self.ship_build(folder, ship_id, kind)
+                self.calls.put(("ship_build", {"ship_id": ship_id, "build": build}))
+            except Exception as exc:                  # !build says it hasn't got this ship's
+                self.log({"tool": "live", "type": "ship_build_failed", "ship_id": ship_id,
+                          "error": f"{type(exc).__name__}: {exc}"[:200]})
+        threading.Thread(target=work, name="ship-build", daemon=True).start()
+
+    def _ship_build(self, folder: Path, ship_id: int, kind: str | None) -> dict:
+        """Off the main loop. Set as ``ship_build`` by the Windows run function."""
+        found = wait_for_build(folder, ship_id, scripts_dir(self.settings["replays"].get("defs", "")))
+        app = self.selectors[DEFAULT_TITLE].app
+
+        def fetch() -> dict:
+            if app is None or app.client is None:
+                raise LookupError("the ship selector isn't ready")
+            return fetch_names(app.client)
+        return named(found, kind, self.data_dir / "ship-build-names.json", fetch)
+
     def _need_spin(self) -> None:
         if not self.title.spin:
             raise ValueError(f"There's no {self.title.words['vehicle']} spin yet")
@@ -1159,10 +1304,14 @@ class LiveApp:
             if s.phase in ("intermission", "result"):
                 s.start_battle(ship)
                 self._obs_scene("battle")
+            self._find_build(h.get("ship_id"), ship.get("class_short"))
             battle = s.attach_replay(info, ship)
             if battle:
                 self.broadcast.capture("battle_info", game=s.game["id"], mode=s.mode_id,
                                        **battle_info(battle))
+                if self.ship_stats is not None and h["match_group"] == late.GROUP and h.get("ship_id"):
+                    battle.setdefault("waits", {"ship": h["ship_id"], "before": None})
+                    self._stats_asked.pop(h["ship_id"], None)          # now, before it can be over
         elif kind == "end":
             if s.phase == "battle":
                 s.attach_replay(info)
@@ -1314,6 +1463,7 @@ class LiveApp:
             self.grinds.module_paths(p["paths"])
         elif kind == "garage":                        # everything at once, from the game mod
             self.grinds.in_garage(p)
+            self.builds["wot"].update(p.get("builds", {}))
         elif kind == "log":                           # exact XP, research and bonuses from the game's log
             for u in p["updates"]:
                 self.grinds.update(u)
@@ -1635,8 +1785,10 @@ class LiveApp:
             "grinds": self._grind_state(),
             "screens": self.screens.state(),
             "commands": self.commands.state(),
-            "predictions": self.predictions.state(),
+            "predictions": {**self.predictions.state(), "typing": self.commands.on},
+            "votes": self.votes.state(),
             "supporters": self.supporters.state(),
+            "alerts": self.alerts.state(),
             "notices": list(self.notices),
             "save_error": self.store.last_error,
             "hotkeys": {k: h.text for k, h in self.hotkeys.items()},
@@ -1653,33 +1805,70 @@ class LiveApp:
 
     def chat_in(self, msg) -> None:
         """A chat message from Streamer.bot (any thread): shown by the chat element, never stored.
-        Commands and our own answers to them aren't shown."""
+        Commands, our own answers to them and answers to an open vote aren't shown."""
         text = (msg.text or "").strip()
         if not text or self.commands.is_echo(msg.platform, text):
             return
         self.broadcast.message(msg.platform)
         if msg.platform in PLATFORMS and not text.startswith(CHAOS_POSTS):
             self.calls.put(("chat_seen", {"uid": msg.user_id, "platform": msg.platform}))
-        if name := command_name(text):
-            self.calls.put(("chat_command", {"platform": msg.platform, "name": name, "uid": msg.user_id,
-                                             "user": msg.name, "rest": text.split(maxsplit=1)[1:]}))
+        if self.votes.reads(text) is not None:
+            self.calls.put(("vote_cast", {"platform": msg.platform, "uid": msg.user_id, "text": text}))
             return
-        self.chat_lines.append({"platform": msg.platform, "name": msg.name, "text": text[:300],
-                                "at": time.time()})
-        self.feed.set_state("chat", {"lines": list(self.chat_lines)})
+        name, rest = command_name(text), text.split(maxsplit=1)[1:]
+        if name is None and self._plays_for_points(msg.platform) and self.commands.on and (
+                bet := self.predictions.reads(text)):
+            name, rest = "bet", [bet]                                      # "win", without the !bet
+        if name:
+            self.calls.put(("chat_command", {"platform": msg.platform, "name": name, "uid": msg.user_id,
+                                             "user": msg.name, "rest": rest}))
+            return
+        with self.chat_lock:
+            self.chat_lines.append({"platform": msg.platform, "name": msg.name, "text": text[:300],
+                                    "at": time.time(), "uid": msg.user_id, "id": msg.message_id})
+            self._show_chat()
+
+    def _show_chat(self) -> None:
+        """The lines as the stream's chat boxes get them, without anyone's IDs. Call it with the lock."""
+        self.feed.set_state("chat", {"lines": [{k: line[k] for k in ("platform", "name", "text", "at")}
+                                               for line in self.chat_lines]})
+
+    def _remove_chat(self, gone: Callable[[dict], bool]) -> None:
+        with self.chat_lock:
+            keep = [line for line in self.chat_lines if not gone(line)]
+            if len(keep) < len(self.chat_lines):
+                self.chat_lines.clear()
+                self.chat_lines.extend(keep)
+                self._show_chat()
+
+    def _moderated(self, r: Removal) -> None:
+        """Someone was banned, timed out or had a message deleted: the same goes from the stream."""
+        def gone(line: dict) -> bool:
+            if line["platform"] != r.platform:
+                return False
+            if r.message_id:
+                return line["id"] == r.message_id
+            if r.user_id:
+                return line["uid"] == r.user_id
+            return not r.name or line["name"].casefold() == r.name.casefold()
+        self._remove_chat(gone)
 
     def _chat_facts(self) -> dict:
         s, topic = self.session, self.settings["topic"]
         return {"live": s.snapshot(), "locked": self._locked_ship() if self._ship_rule() != "pick" else None,
                 "grinds": self.grinds.rows() if self.title_id == "wot" and self.vehicles.rows else [],
+                "builds": self.builds[self.title_id],
                 "topic": topic["text"].rstrip(".") if topic["mode"] == "text" else "",
                 "about": self.content.modes[s.mode_id].raw.get("description", "")}
+
+    def _plays_for_points(self, platform: str) -> bool:
+        return self.predictions.on and self.predictions.platforms["youtube"] and platform == "youtube"
 
     def _chat_command(self, p: dict) -> None:
         platform, name = p["platform"], p["name"]
         if self.post_chat is None or self.engine.dry_run:
             return
-        points = self.predictions.on and self.predictions.platforms["youtube"] and platform == "youtube"
+        points = self._plays_for_points(platform)
         if name in POINT_COMMANDS:
             text = self._point_command(name, p) if points and self.commands.on else None
         else:
@@ -1687,6 +1876,22 @@ class LiveApp:
                 **self._chat_facts(), "extra": POINT_COMMANDS if points else ()})
         if text:
             self.post_chat(text, platform)
+            if name == "build" and (more := self.commands.rest(platform, name, self._chat_facts())):
+                self.post_chat(more, platform)
+
+    # -- votes (live/votes.py) ----------------------------------------------------------------------
+    def _post_vote(self, text: str) -> dict[str, bool]:
+        """In both chats, even with the chat commands off: Jack pressed the button. Which ones took it."""
+        if self.post_chat is None or self.engine.dry_run:
+            return dict.fromkeys(PLATFORMS, False)
+        return {p: bool(self.post_chat(self.commands.say(p, text), p)) for p in PLATFORMS}
+
+    def _close_vote(self) -> None:
+        if text := self.votes.close():
+            self._post_vote(text)
+        last = self.votes.last
+        self.log({"tool": "live", "mode": self.mode_id, "type": "vote", "question": last["question"],
+                  "options": last["options"], "voters": last["voters"], "by": last["by"]})
 
     # -- predictions (live/predictions.py) ---------------------------------------------------------
     def _point_command(self, name: str, p: dict) -> str | None:
@@ -1716,60 +1921,97 @@ class LiveApp:
         preds = self.predictions
         if kind == "support":
             self._supported(data)
+            self.alerts.arrives(data)
+        elif kind == "removed":
+            self._moderated(data)
         elif kind == "actions":
             preds.actions = data
         elif kind == "prediction":
-            preds.twitch_event(data)
-            if preds.twitch["state"] == "open" and preds.current is None:     # over before Twitch answered
-                sent = self.run_action is not None and self.run_action(ACTIONS["cancel"], {})
-                preds.twitch_is("settling" if sent else "not settled")
+            was = preds.twitch["state"]
+            preds.twitch_event(data["event"], data["id"])
+            if preds.twitch["state"] != was:
+                self.log({"tool": "live", "type": "twitch_prediction", "state": preds.twitch["state"],
+                          "has_id": bool(data["id"])})
+            if preds.twitch["state"] == "open" and not any(map(preds.on_twitch, preds.going())):
+                preds.twitch_ask(["cancel", {}])                 # over before Twitch answered
         elif kind == "action_failed" and data in ACTIONS.values():
-            preds.twitch_is("not opened" if data in (ACTIONS["open"], ACTIONS["damage"]) else "not settled")
+            opening = data in (ACTIONS["open"], ACTIONS["damage"]) and not preds.twitch["todo"]
+            preds.twitch_is("not opened" if opening else "not settled")
 
     def _watch_predictions(self) -> None:
         """Open one as a battle starts, and settle it from that battle's result, whenever it comes."""
         preds = self.predictions
         preds.tick()
-        if c := preds.current:
-            s = self.sessions[c["title"]]
-            now = s.game["current"]
-            b = next((b for b in ([now] if now else []) + s.battles
-                      if (b["n"], b["started"]) == (c["n"], c["started"])), None) \
-                if s.game["id"] == c["game"] else None
-            if b is None:
-                self._finish_prediction(None, "the battle was cancelled or deleted")
-            elif c["kind"] == "damage" and (b.get("ship") or {}).get("ship_id") != c["vehicle_id"]:
-                self._finish_prediction(None, f"it wasn't the {c['vehicle']} after all")
-            elif c["kind"] == "damage" and b.get("replay"):
-                damage = b["replay"].get("damage")
-                side = None if damage is None else "over" if damage >= c["line"] else "under"
-                why = "the replay had no damage figure" if side is None else ""
-                self._finish_prediction(side, why, damage)
-            elif c["kind"] == "result" and b["outcome"]:
-                self._finish_prediction(b["outcome"], "a draw" if b["outcome"] == "draw" else "")
-            elif now and now is not b and not s.title.late_results:      # its form was never filled in
-                self._finish_prediction(None, "its result wasn't saved" if c["kind"] == "result"
-                                        else "its damage couldn't be read")
-            elif preds.clock() - c["at"] > LONGEST:
-                self._finish_prediction(None, "no result came")
+        for c in preds.going():
+            self._check_prediction(c)
         s, b = self.session, self.session.game["current"]
-        if (preds.current is None and preds.on and any(preds.platforms.values()) and s.phase == "battle"
+        if (preds.on and any(preds.platforms.values()) and s.phase == "battle"
                 and not self.engine.dry_run and preds.seen != [s.title.id, s.game["id"], b["n"], b["t0"]]
                 and s.clock() - b["t0"] < BET_FROM):
-            line, ship = None, b.get("ship") or {}
-            if preds.next_kind == "damage" and self._reads_damage(s.title.id):
-                line = self._damage_line(s.title.id, ship.get("ship_id"))
-                if line is None and not ship.get("ship_id") and s.clock() - b["t0"] < SHIP_KNOWN:
-                    return
-            preds.open(s.title.id, s.game["id"], b["n"], len(s.battles) + 1, b["started"], b["t0"],
-                       line, ship)
-            if preds.platforms["twitch"]:
-                action, args = ("damage", {"title": f"Over or under {line:,} damage this battle?"}) if line \
-                    else ("open", {})
-                ready = self.run_action is not None and preds.twitch_can_ask(preds.current["kind"])
-                preds.twitch_is("asked" if ready and self.run_action(ACTIONS[action], args) else "not opened")
-            if preds.platforms["youtube"] and preds.clock() - self.youtube_at < CHAT_AWAKE:
-                self._announce(preds.opening())
+            self._open_prediction(s, b)
+        self._ask_twitch(BET_FROM - (s.clock() - b["t0"]) if b else 0)
+
+    def _check_prediction(self, c: dict) -> None:
+        preds = self.predictions
+        s = self.sessions[c["title"]]
+        now = s.game["current"]
+        b = next((b for b in ([now] if now else []) + s.battles
+                  if (b["n"], b["started"]) == (c["n"], c["started"])), None) \
+            if s.game["id"] == c["game"] else None
+        if b is None:
+            self._finish_prediction(None, "the battle was cancelled or deleted", which=c)
+        elif c["kind"] == "damage" and (b.get("ship") or {}).get("ship_id") != c["vehicle_id"]:
+            self._finish_prediction(None, f"it wasn't the {c['vehicle']} after all", which=c)
+        elif c["kind"] == "damage" and b.get("replay"):
+            damage = b["replay"].get("damage")
+            side = None if damage is None else "over" if damage >= c["line"] else "under"
+            why = "the replay had no damage figure" if side is None else ""
+            self._finish_prediction(side, why, damage, which=c)
+        elif c["kind"] == "result" and b["outcome"]:
+            self._finish_prediction(b["outcome"], "a draw" if b["outcome"] == "draw" else "", which=c)
+        elif now and now is not b and not (self._result_comes(b) and (       # it was never found out
+                c["kind"] == "result" or c["title"] == "wot")):    # a Warships replay is read at once
+            self._finish_prediction(None, "its result wasn't saved" if c["kind"] == "result"
+                                    else "its damage couldn't be read", which=c)
+        elif preds.clock() - c["at"] > LONGEST:
+            self._finish_prediction(None, "no result came", which=c)
+
+    def _open_prediction(self, s: Session, b: dict) -> None:
+        preds = self.predictions
+        line, ship = None, b.get("ship") or {}
+        if preds.next_kind == "damage" and self._reads_damage(s.title.id):
+            line = self._damage_line(s.title.id, ship.get("ship_id"))
+            if line is None and not ship.get("ship_id") and s.clock() - b["t0"] < SHIP_KNOWN:
+                return
+        preds.open(s.title.id, s.game["id"], b["n"], len(s.battles) + 1, b["started"], b["t0"],
+                   line, ship)
+        preds.current["twitch_due"] = preds.platforms["twitch"]
+        if preds.twitch["state"] == "not settled" and preds.twitch["todo"]:   # try the stuck one again
+            preds.twitch_ask(preds.twitch["todo"])
+            preds.twitch["tries"] = TWITCH_TRIES - 1
+        if preds.platforms["youtube"] and preds.clock() - self.youtube_at < CHAT_AWAKE:
+            self._announce(preds.opening())
+
+    def _ask_twitch(self, left: float) -> None:
+        """Settle ours, then open the next: Twitch takes one at a time. ``left``: seconds in which this
+        battle can still get one."""
+        preds = self.predictions
+        if todo := preds.twitch_due():
+            args = {**todo[1], **({"id": preds.twitch["id"]} if todo[0] == "cancel" else {})}
+            if self.run_action is None or not self.run_action(ACTIONS[todo[0]], args):
+                preds.twitch_is("not settled")
+        c = preds.current
+        if c is None or not c.get("twitch_due"):
+            return
+        if left <= 0 or not c["twitch"]:
+            c["twitch_due"] = False
+        elif not preds.twitch_busy:
+            c["twitch_due"], preds.twitch["for"] = False, c["at"]
+            action, args = ("damage", {"title": f"Over or under {c['line']:,} damage this battle?"}) \
+                if c["line"] else ("open", {})
+            ready = self.run_action is not None and preds.twitch_can_ask(c["kind"])
+            sent = ready and self.run_action(ACTIONS[action], args)
+            preds.twitch_is("asked" if sent else "not settled" if preds.twitch["todo"] else "not opened")
 
     def _reads_damage(self, title: str) -> bool:
         return self.settings["tanks" if title == "wot" else "replays"]["enabled"]
@@ -1784,19 +2026,20 @@ class LiveApp:
                 vehicles = dict(app.ctl.ships)
         return self.averages.line(title, vehicle_id, vehicles)
 
-    def _finish_prediction(self, outcome: str | None, why: str = "", damage: int | None = None) -> None:
+    def _finish_prediction(self, outcome: str | None, why: str = "", damage: int | None = None,
+                           which: dict | None = None) -> None:
         preds = self.predictions
-        last = preds.settle(outcome, why, damage)
+        c = which or preds.current
+        last = preds.settle(outcome, why, damage, which)
         sides = QUESTIONS[last["kind"]]
         # only one Twitch has confirmed as ours: settling would otherwise land on one Jack opened himself
-        if preds.twitch["state"] in ("open", "locked"):
-            decided = outcome in sides
-            sent = self.run_action is not None and self.run_action(
-                ACTIONS["settle" if decided else "cancel"],
-                {"winner": sides.index(outcome)} if decided else {})
-            preds.twitch_is("settling" if sent else "not settled")
+        if preds.on_twitch(c) and preds.twitch["state"] in ("open", "locked"):
+            preds.twitch_ask(["settle", {"winner": sides.index(outcome)}] if outcome in sides
+                             else ["cancel", {}])
         if last["bets"]:
             self._announce(preds.result())
+        if last["winners"]:
+            self.alerts.won(*last["winners"][0])
         self.log({"tool": "live", "mode": self.mode_id, "type": "prediction", "battle": last["no"],
                   "asked": last["kind"], "line": last["line"], "damage": damage, "outcome": outcome,
                   "why": why, "bets": last["bets"], "right": last["right"]})
@@ -2077,6 +2320,7 @@ def _run_windows(profile: Profile, port: int, dry_run: bool, allow_non_admin: bo
                              on_live=lambda kind, data: app.calls.put(
                                  ("streamerbot", {"kind": kind, "data": data})))
     app.run_action, app.list_actions = chat.run_action, chat.list_actions
+    app.ship_stats, app.ship_build = app._ship_stats, app._ship_build
     if profile.chat.post_messages:
         ctrl.post = chat.post
         app.post_chat = lambda text, platform: chat.post(text, (platform,))

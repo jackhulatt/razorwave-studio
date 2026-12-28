@@ -95,15 +95,30 @@ def read_update(line: bytes) -> dict | None:
     return {"at": at, "xp": xp, "unlocks": unlocks, "bonus": len(xp) == 1 and bool(BONUS.search(line))}
 
 
+def read_builds(raw) -> dict[int, dict]:
+    """Tank → its equipment and crew skills, from version 1.1.0 of the mod. A bad one is left out, and never
+    costs Jack the XP."""
+    out = {}
+    for tank_id, b in raw.items() if isinstance(raw, dict) else ():
+        try:
+            build = {k: [" ".join(x.split()) for x in b[k] if x.strip()] for k in ("equipment", "skills")}
+            out[int(tank_id)] = build
+        except (ValueError, KeyError, TypeError, AttributeError):
+            pass
+    return out
+
+
 def read_garage(root: Path, account: int | None) -> dict | None:
-    """What the game mod saved: the exact XP on every tank and everything researched. None if there's no
-    file, it's half-written, or it isn't this account's."""
+    """What the game mod saved: the exact XP on every tank and everything researched, plus the builds it has
+    seen (``read_builds``). None if there's no file, it's half-written, or it isn't this account's."""
     try:
         d = json.loads((root / MOD_FILE).read_bytes())
         if d["format"] != MOD_FORMAT or d["account"] != account:
             return None
         xp = {int(k): int(v) for k, v in d["xp"].items()}
         found = {"at": float(d["at"]), "xp": xp, "unlocks": [int(i) for i in d["unlocks"]]}
+        if builds := read_builds(d.get("builds")):
+            found["builds"] = builds
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
     sound = found["unlocks"] and all(v >= 0 for v in xp.values()) and found["at"] < time.time() + 60

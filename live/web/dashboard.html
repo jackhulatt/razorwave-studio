@@ -5,6 +5,7 @@
 <title>Live dashboard</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="/live/web/bus.js"></script>
+<script src="/sounds.js"></script>
 <script src="/live/web/countdown.js"></script>
 <link rel="stylesheet" href="/flat.css">
 <link rel="stylesheet" href="/live/web/dash.css">
@@ -31,6 +32,7 @@
   <a href="#effects" data-tab="effects">Chaos effects</a>
   <a href="#screens" data-tab="screens">Screens</a>
   <a href="#commands" data-tab="commands">Commands</a>
+  <a href="#alerts" data-tab="alerts">Alerts</a>
   <a href="#predictions" data-tab="predictions">Predictions</a>
   <a href="#broadcast" data-tab="broadcast">Broadcast<span class="dot" id="trackingDot" hidden></span></a>
   <span class="gap"></span>
@@ -136,7 +138,7 @@
         <div class="field"><span>Note</span><input id="note" maxlength="200" placeholder="Optional"></div>
         <div class="row" style="margin-top:6px"><button class="primary" id="saveResult">Save result</button>
           <button id="cancelResult" class="danger">Didn't count</button>
-          <span class="muted">Starting the next battle saves this as it is.</span></div>
+          <span class="muted">It saves itself once the result is known. Starting the next battle doesn't lose it.</span></div>
       </div>
 
       <div class="panel">
@@ -153,6 +155,26 @@
         <h2>Tonight</h2>
         <div class="tally" id="tally"></div>
         <ul id="marks" class="soft" style="margin:0;padding-left:18px"></ul>
+      </div>
+      <div class="panel stack" id="votes">
+        <h2>Votes</h2>
+        <form id="voForm" class="stack">
+          <label>Question<input id="voQuestion" maxlength="120" placeholder="e.g. Which tank next?" required></label>
+          <label>Options, one per line<textarea id="voOptions" rows="4" placeholder="KV-1&#10;Churchill I" required></textarea></label>
+          <div class="row"><label>Open for <select id="voSeconds"><option value="30">30 seconds</option><option value="60">1 minute</option>
+            <option value="120" selected>2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option>
+            <option value="0">Until I close it</option></select></label></div>
+          <p class="soft" id="voPreview" role="status"></p>
+          <button class="primary">Send to YouTube and Twitch</button>
+          <p class="muted" id="voChat"></p>
+        </form>
+        <div id="voNow" class="stack" hidden>
+          <div id="voResult"></div>
+          <p class="soft" id="voSent" role="status"></p>
+          <div class="row"><button class="primary" id="voClose">Close and post the result</button>
+            <button id="voAgain">Post it again</button><button id="voCancel" class="danger">Cancel</button></div>
+        </div>
+        <div id="voLast" hidden></div>
       </div>
       <div class="panel stack" id="grinds" hidden>
         <h2>Grinds</h2>
@@ -184,6 +206,9 @@
           <div class="row"><span class="muted">Ko-fi</span><input id="handleKo" maxlength="30" placeholder="ko-fi.com/name" class="grow" aria-label="Ko-fi address in the bottom bar">
             <button id="handleSave" class="small">Save</button></div></div>
         <p class="muted" style="margin:0">Changes the stream straight away. Leave a handle empty to hide it.</p>
+        <div><label for="chatClear">Chat on stream</label>
+          <div class="row"><button id="chatClear" class="small">Clear the chat from the stream</button></div>
+          <p class="muted" style="margin:6px 0 0">Banning someone, timing them out or deleting their message takes it off by itself. This clears every message from the stream, not from YouTube or Twitch.</p></div>
       </div>
       <form id="battleWidget" class="panel stack">
         <h2>In-game widget</h2>
@@ -323,13 +348,15 @@
           seconds before answering the same command again</label><button>Set</button></form>
       </div>
       <form class="panel stack" id="cmRemindForm">
-        <h2>Donate reminders</h2>
-        <label><input type="checkbox" id="cmRemind"> Post the donate link in chat now and then</label>
+        <h2>Chat reminders</h2>
+        <label><input type="checkbox" id="cmRemind"> Post the donate link and the lines below in chat now and then</label>
         <div class="row"><label><input type="checkbox" id="cmInYoutube"> YouTube</label>
           <label><input type="checkbox" id="cmInTwitch"> Twitch</label></div>
         <label>Every <input id="cmMinutes" type="number" min="15" max="240" required style="width:76px"> minutes</label>
-        <div><label for="cmLines">Other wordings, one per line. They take turns with the !donate reply.</label></div>
+        <div><label for="cmLines">Other messages, one per line. They take turns, after the !donate reply.</label></div>
         <textarea id="cmLines" rows="6" style="width:100%;box-sizing:border-box"></textarea>
+        <div><label for="cmTwitch">Only on Twitch, one per line. These go before the ones above.</label></div>
+        <textarea id="cmTwitch" rows="4" style="width:100%;box-sizing:border-box"></textarea>
         <div class="row"><span class="soft grow" id="cmLinesUnsaved" role="status"></span><button>Save</button></div>
         <p class="muted">Each chat only gets one if someone has written there in the last 30 minutes. The first one waits the
           full time, and so does the next one after a tip.</p>
@@ -360,14 +387,48 @@
   </div>
 </section>
 
+<!-- ============================== ALERTS ============================== -->
+<section id="t-alerts">
+  <div class="cols2">
+    <div>
+      <div class="panel stack">
+        <h2>On stream</h2>
+        <label><input type="checkbox" id="alOn"> Show alerts</label>
+        <p class="soft">One card at a time, a few seconds each. The rest wait their turn, with follows after everything else.</p>
+        <div id="alKinds" class="stack"></div>
+        <div><label>Prediction winners need at least <input id="alWin" type="number" min="1" max="1000000" required style="width:100px"> points</label></div>
+        <div><label><input type="checkbox" id="alMessages"> Show what people write when they resubscribe</label></div>
+        <div><label><input type="checkbox" id="alSound"> Play a sound</label></div>
+        <div><label><input type="checkbox" id="alHere"> Play it on this page, so I hear it too</label></div>
+        <p id="alHearing" class="muted" role="status"></p>
+        <p class="muted">Messages with links are never shown. Ko-fi tips have their own alert in OBS.</p>
+      </div>
+    </div>
+    <div>
+      <div class="panel stack">
+        <h2>Right now</h2>
+        <p id="alNow" role="status"></p>
+        <div class="row"><button id="alSkip">Skip this one</button><button id="alClear" class="danger">Clear them all</button></div>
+      </div>
+      <div class="panel stack">
+        <h2>Test</h2>
+        <div class="row" id="alTest"></div>
+        <p class="muted">These show on stream if you're live. Nothing is posted in chat.</p>
+        <p class="muted">No card in OBS? Press <b>Add missing sources to OBS</b> on the Settings tab once.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ============================== PREDICTIONS ============================== -->
 <section id="t-predictions">
   <div class="cols2">
     <div>
       <div class="panel stack">
         <h2>Every battle</h2>
-        <p class="soft">When a battle starts, viewers get 60 seconds to say how it will go. Win or loss settles when the result
-          is saved, damage when the replay is read. If there's no answer, everyone gets their points back.</p>
+        <p class="soft">When a battle starts, viewers get 3 minutes to say how it will go. Win or loss settles when the result
+          is known, damage when the replay is read. If there's no answer, everyone gets their points back. The question
+          shows at the top of the battle chat on stream while bets are open.</p>
         <label><input type="checkbox" id="prOn"> Open one for every battle</label>
         <p class="muted">Turns itself off after 12 hours.</p>
         <label>Ask <select id="prAsk"><option value="result">Win or loss</option><option value="damage">Over or under a damage number</option>
@@ -383,13 +444,15 @@
         <p id="prTwitchState" class="soft" role="status"></p>
         <div class="row" id="prButtons"><button data-pr="win"></button><button data-pr="loss"></button>
           <button class="danger" data-pr="">Give the points back</button></div>
+        <p id="prWaiting" class="soft"></p>
         <p id="prLast" class="soft"></p>
       </div>
     </div>
     <div>
       <div class="panel stack">
         <h2>YouTube points</h2>
-        <p class="soft">Viewers type <code>!bet win 100</code> (or <code>over</code>), <code>!points</code> or <code>!top</code>. Everyone starts with 500
+        <p class="soft">Viewers type <code>win</code> or <code>loss</code> (<code>over</code> or <code>under</code>) to bet 100, or <code>win 250</code> for
+          another amount. <code>!bet win 250</code>, <code>!points</code> and <code>!top</code> work too. Everyone starts with 500
           and earns more by chatting. A right answer doubles the bet. Points can't be bought or spent on anything.</p>
         <table><tbody id="prTop"></tbody></table>
         <p class="muted" id="prPeople"></p>
@@ -398,12 +461,21 @@
         <h2>Twitch setup</h2>
         <p id="prSetup" role="status"></p>
         <details><summary>How to set it up in Streamer.bot</summary>
-          <p style="margin-top:10px">Make these actions with exactly these names. The first three each have one sub-action, from Twitch → Predictions.</p>
+          <p style="margin-top:10px">Make these actions with exactly these names. The first two each have one sub-action, from Twitch → Predictions.</p>
           <ol class="prSteps">
             <li><code>RW prediction open</code> · Create Prediction. Title “Will this battle be a win?”, first outcome “Win”, second
-              “Loss”, 60 seconds.</li>
+              “Loss”, 180 seconds.</li>
             <li><code>RW prediction settle</code> · Resolve Last Prediction. Winning Index <code>%winner%</code></li>
-            <li><code>RW prediction cancel</code> · Cancel Active Prediction.</li>
+            <li><code>RW prediction cancel</code> · Core → C# → Execute C# Code, because Streamer.bot's own Cancel Active Prediction
+              does nothing once betting has closed. Replace what's there with this, then press Compile:
+<pre>public class CPHInline
+{
+    public bool Execute()
+    {
+        if (CPH.TryGetArg("id", out string id) &amp;&amp; id != "") CPH.TwitchPredictionCancel(id);
+        return true;
+    }
+}</pre></li>
             <li><code>RW prediction damage</code> · Only for damage. Its sub-action is Core → C# → Execute C# Code. Replace what's there with
               this, then press Compile:
 <pre>using System.Collections.Generic;
@@ -413,7 +485,7 @@ public class CPHInline
     public bool Execute()
     {
         CPH.TryGetArg("title", out string title);
-        CPH.TwitchPredictionCreate(title, new List&lt;string&gt; { "Over", "Under" }, 60);
+        CPH.TwitchPredictionCreate(title, new List&lt;string&gt; { "Over", "Under" }, 180);
         return true;
     }
 }</pre></li>
@@ -801,9 +873,9 @@ function drawResult() {
   const inResult = live.phase === "result";
   $("resultPanel").hidden = !inResult;
   document.querySelector('nav a[data-tab="live"]').innerHTML = "Live" + (inResult ? '<span class="dot"></span>' : "");
-  if (!inResult) {                                    // saved by itself (Tanks): keep a note being typed
+  if (!inResult) {                                    // saved by itself: keep a note being typed
     const saved = lastPhase === "result" && live.battles[live.battles.length - 1], typed = $("note").value.trim();
-    if (saved && typed && !saved.note && saved.replay && live.title === "wot") liveCmd("edit_result", { n: saved.n, note: typed }, "Note saved");
+    if (saved && typed && !saved.note && saved.replay) liveCmd("edit_result", { n: saved.n, note: typed }, "Note saved");
     if (lastPhase === "result") $("note").value = "";
     return;
   }
@@ -817,10 +889,10 @@ function drawResult() {
     if (location.hash !== "#live" && location.hash) location.hash = "#live";
   }
   $("resultTitle").textContent = `How did battle ${c.n} go?` + (c.seconds ? `  (${mins(c.seconds)})` : "");
-  fillFromReplay(c.replay);
+  fillFromReplay(c.replay, c.waits);
 }
-// The replay's reading is a suggestion: it fills what Jack hasn't picked, and he still saves.
-function fillFromReplay(r) {
+// A finished battle saves itself. One left early shows what its replay knew, and saves itself once the result is in.
+function fillFromReplay(r, waits) {
   const waiting = !r && live.title === "wot" && (live.tanks || {}).note || "";
   $("replayLine").hidden = !r && !waiting;
   if (!r) { $("replayLine").textContent = waiting; return; }
@@ -831,7 +903,8 @@ function fillFromReplay(r) {
   }
   const filled = ["outcome", "survived"].filter(k => r[k] != null && !form.touched[k]).length;
   $("replayLine").textContent = [replayStats(r),
-    r.outcome == null ? "No result in the replay (left before the end?)" : filled ? "Filled in from the replay: check and save" : ""]
+    r.outcome == null ? (waits ? "Left early: the result fills in when that battle is over" : "No result in the replay (left before the end?)")
+      : filled ? "Filled in from the replay" : ""]
     .filter(Boolean).join(" · ");
 }
 function replayStats(r) {
@@ -886,7 +959,7 @@ function drawBattles() {
   $("noBattles").hidden = rows.length > 0;
 }
 function replayCell(b) {
-  const r = b.replay;
+  const r = b.replay, late = b.waits && !b.outcome ? "<br><small>Result fills in when that battle is over</small>" : "";
   if (!r) return b.replay_file && live.title === "wot" ? "Fills in when that battle is over" : "—";
   const label = { win: "Win", loss: "Loss", draw: "Draw" };
   const differs = (r.outcome != null && b.outcome && r.outcome !== b.outcome)
@@ -894,7 +967,7 @@ function replayCell(b) {
   const said = [r.outcome ? label[r.outcome] : "", r.survived == null ? "" : r.survived ? "survived" : word("lost")].filter(Boolean).join(", ");
   let stats = esc(replayStats(r));
   if (r.blocked != null) stats = stats.replace(/^(.*?·.*?) · /, "$1<br>");       // Tanks: two lines, like the overlay
-  return `${stats}${said ? `<br><small${differs ? ' class="warn" title="Differs from the saved result"' : ""}>${esc(said)}</small>` : ""}`;
+  return `${stats}${said ? `<br><small${differs ? ' class="warn" title="Differs from the saved result"' : ""}>${esc(said)}</small>` : ""}${late}`;
 }
 function drawTonight() {
   const s = live.summary || {};
@@ -916,6 +989,7 @@ $("topicSave").onclick = saveTopic;
 $("topicText").onkeydown = ev => { if (ev.key === "Enter") saveTopic(); };
 const saveHandles = () => liveCmd("settings", { topic: { youtube: $("handleYt").value, twitch: $("handleTw").value, kofi: $("handleKo").value } }, "Handles updated");
 $("handleSave").onclick = saveHandles;
+$("chatClear").onclick = () => liveCmd("chat_clear", {}, "Chat cleared from the stream");
 for (const id of ["handleYt", "handleTw", "handleKo"]) $(id).onkeydown = ev => { if (ev.key === "Enter") saveHandles(); };
 function drawOnStream() {
   syncWidget();
@@ -1304,9 +1378,11 @@ function drawScreens() {
 // ---- chat commands (live/commands.py) -------------------------------------------------------------
 let cmDrawn = "", cmGameDrawn = "", cmEdited = false;
 const cmRow = r => `<div class="cmd"><label class="nm">!<input data-k="name" value="${esc(r.name)}" maxlength="20" placeholder="name" aria-label="Command"></label>
-  <input data-k="text" value="${esc(r.text)}" maxlength="200" placeholder="No reply yet" aria-label="Reply to !${esc(r.name)}">
+  <input data-k="text" value="${esc(r.text)}" maxlength="500" placeholder="No reply yet" aria-label="Reply to !${esc(r.name)}">
   <select data-k="title" aria-label="Game"><option value="">Both games</option>${(live.titles || []).map(t =>
     `<option value="${esc(t.id)}" ${t.id === r.title ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>
+  <select data-k="chat" aria-label="Chat"><option value="">Both chats</option>${[["youtube", "YouTube"], ["twitch", "Twitch"]].map(([id, name]) =>
+    `<option value="${id}" ${id === r.chat ? "selected" : ""}>${name}</option>`).join("")}</select>
   <label><input type="checkbox" data-k="on" ${r.on ? "checked" : ""}> On</label>
   <button type="button" class="small danger" data-gone title="Remove" aria-label="Remove !${esc(r.name)}">✕</button></div>`;
 const cmTouched = on => { cmEdited = on; $("cmUnsaved").textContent = on ? "Not saved yet" : ""; };
@@ -1333,10 +1409,10 @@ for (const [id, key] of [["cmInYoutube", "youtube"], ["cmInTwitch", "twitch"]])
   $(id).onchange = ev => liveCmd("commands", { remind_in: { [key]: ev.target.checked } }, "Saved");
 let cmLinesEdited = false, suDrawn = "";
 const cmLinesTouched = on => { cmLinesEdited = on; $("cmLinesUnsaved").textContent = on ? "Not saved yet" : ""; };
-$("cmMinutes").oninput = $("cmLines").oninput = () => cmLinesTouched(true);
+$("cmMinutes").oninput = $("cmLines").oninput = $("cmTwitch").oninput = () => cmLinesTouched(true);
 $("cmRemindForm").onsubmit = async ev => {
   ev.preventDefault();
-  await liveCmd("commands", { remind_minutes: Number($("cmMinutes").value), remind_lines: $("cmLines").value.split("\n") }, "Reminders saved");
+  await liveCmd("commands", { remind_minutes: Number($("cmMinutes").value), remind_lines: $("cmLines").value.split("\n"), remind_twitch: $("cmTwitch").value.split("\n") }, "Reminders saved");
   cmLinesTouched(false); drawCommands();
 };
 $("suThank").onchange = ev => liveCmd("supporters", { thank: ev.target.checked }, "Saved");
@@ -1349,6 +1425,46 @@ $("suList").onclick = ev => {
   const b = ev.target.closest("[data-gone]");
   if (b) liveCmd("supporter_remove", { name: b.dataset.gone, source: b.dataset.source }, "Removed");
 };
+const AL_SWITCH = { alOn: "on", alMessages: "messages", alSound: "sound", alHere: "here" };
+for (const [id, key] of Object.entries(AL_SWITCH)) $(id).onchange = ev => liveCmd("alerts", { [key]: ev.target.checked }, "Saved");
+$("alKinds").onchange = ev => liveCmd("alerts", { kinds: { [ev.target.dataset.k]: ev.target.checked } }, "Saved");
+$("alWin").onchange = ev => { if (ev.target.reportValidity()) liveCmd("alerts", { win_min: Number(ev.target.value) }, "Saved"); };
+$("alSkip").onclick = () => liveCmd("alert_skip", {});
+$("alClear").onclick = () => liveCmd("alert_skip", { all: true });
+$("alTest").onclick = ev => { const k = ev.target.dataset.test; if (k) liveCmd("alert_test", { kind: k }); };
+// The alert's sound plays here, so Jack hears it. The app gives it to one page: if it isn't this one, or no
+// dashboard can play it, the overlay in OBS does.
+let alHeard = null;
+for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, () => {
+  ChaosSound.unlock();
+  setTimeout(() => { if (live) drawAlerts(); }, 300);
+}, { capture: true });
+async function hearAlert() {
+  const a = live.alerts, c = a?.current;
+  if (!c || c.id === alHeard) return;
+  alHeard = c.id;
+  if (!a.here || !a.sound || live.settings?.sounds === false || c.taken || !ChaosSound.ready || LiveBus.preview) return;
+  try { if ((await LiveBus.post("live", "alert_take", { id: c.id })).play) ChaosSound.alert(c.kind); }
+  catch (e) { /* the overlay plays it */ }
+}
+function drawAlerts() {
+  const a = live.alerts;
+  if (!a) return;
+  for (const [id, key] of Object.entries(AL_SWITCH)) $(id).checked = a[key];
+  if (!$("alKinds").children.length) {
+    $("alKinds").innerHTML = Object.entries(a.labels).map(([k, label]) => `<div><label><input type="checkbox" data-k="${esc(k)}"> ${esc(label)}</label></div>`).join("");
+    $("alTest").innerHTML = Object.entries(a.labels).map(([k, label]) => `<button type="button" data-test="${esc(k)}">${esc(label)}</button>`).join("");
+  }
+  $("alKinds").querySelectorAll("input").forEach(b => { b.checked = a.kinds[b.dataset.k]; });
+  if (document.activeElement !== $("alWin")) $("alWin").value = a.win_min;
+  const c = a.current, more = a.waiting ? ` ${a.waiting} waiting.` : "";
+  $("alNow").textContent = !a.on ? "Alerts are off." : c ? `“${c.before}${c.name}${c.after}”${more}` : more.trim() || "Nothing showing.";
+  $("alHearing").textContent = !a.sound || live.settings?.sounds === false ? "Alert sounds are off."
+    : !a.here ? "OBS plays the sound for viewers. You won't hear it."
+    : !ChaosSound.ready ? "Click anywhere on this page to turn its sound on. Until then OBS plays it for viewers only."
+    : "Viewers hear it through Desktop Audio in OBS. If this page is closed, OBS plays it for viewers only.";
+  $("alSkip").disabled = !c; $("alClear").disabled = !c && !a.waiting;
+}
 function drawSupporters() {
   const s = live.supporters;
   if (!s) return;
@@ -1381,7 +1497,7 @@ function drawCommands() {
   if (document.activeElement !== $("cmCooldown")) $("cmCooldown").value = c.cooldown;
   $("cmRemind").checked = c.remind;
   $("cmInYoutube").checked = c.remind_in.youtube; $("cmInTwitch").checked = c.remind_in.twitch;
-  if (!cmLinesEdited) { $("cmMinutes").value = c.remind_minutes; $("cmLines").value = c.remind_lines.join("\n"); }
+  if (!cmLinesEdited) { $("cmMinutes").value = c.remind_minutes; $("cmLines").value = c.remind_lines.join("\n"); $("cmTwitch").value = c.remind_twitch.join("\n"); }
   drawSupporters();
   const game = JSON.stringify(c.game);
   if (game !== cmGameDrawn) {
@@ -1392,6 +1508,50 @@ function drawCommands() {
   const key = JSON.stringify(c.replies);
   if (key !== cmDrawn && !cmEdited) { cmDrawn = key; $("cmRows").innerHTML = c.replies.map(cmRow).join(""); }   // never over unsaved edits
 }
+
+// ---- votes (live/votes.py) ------------------------------------------------------------------------
+const voTyped = () => ({ question: $("voQuestion").value, options: $("voOptions").value.split("\n"), seconds: Number($("voSeconds").value) });
+let voTimer = 0, voAsked = 0;
+function voPreview() {                             // what chat will see, worded and checked by the app
+  clearTimeout(voTimer);
+  voTimer = setTimeout(async () => {
+    const n = ++voAsked, typed = voTyped();
+    let text = "", bad = false;
+    if (typed.question.trim() && typed.options.filter(o => o.trim()).length > 1) {
+      try { text = `“${(await LiveBus.post("live", "vote_preview", typed)).text}”`; } catch (e) { text = e.message; bad = true; }
+    }
+    if (n === voAsked) { $("voPreview").textContent = text; $("voPreview").className = bad ? "warn" : "soft"; }
+  }, 250);
+}
+$("voQuestion").oninput = $("voOptions").oninput = $("voSeconds").onchange = voPreview;
+$("voForm").onsubmit = ev => { ev.preventDefault(); liveCmd("vote_open", voTyped()).catch(() => {}); };
+$("voClose").onclick = () => liveCmd("vote_close", {});
+$("voAgain").onclick = () => liveCmd("vote_again", {});
+$("voCancel").onclick = () => liveCmd("vote_cancel", {}, "Vote cancelled");
+const voBars = v => `<b class="voAsk">${esc(v.question)}</b>${v.options.map((o, i) => `<div class="voRow${v.leading.includes(i) ? " top" : ""}">
+  <span>${i + 1}. ${esc(o.name)}</span><span>${o.votes}${v.voters ? ` · ${Math.round(o.votes / v.voters * 100)}%` : ""}</span>
+  <progress max="${v.voters || 1}" value="${o.votes}" aria-label="${esc(o.name)}"></progress></div>`).join("")}
+  <p class="soft">${v.voters ? `${plural(v.voters, "vote")}: ${v.by.youtube} on YouTube, ${v.by.twitch} on Twitch` : "No votes"}${v.leading.length > 1 ? " · tied" : ""}</p>`;
+function voSay(id, html) { if ($(id)._html !== html) $(id).innerHTML = $(id)._html = html; }
+function drawVotes() {
+  const v = live && live.votes;
+  if (!v) return;
+  const c = v.current, l = v.last, status = (chaos && chaos.chat_status) || "off";
+  $("voForm").hidden = !!c; $("voNow").hidden = !c; $("voLast").hidden = !!c || !l;
+  $("voChat").textContent = chaos && chaos.dry_run ? "Dry run: nothing is posted in chat."
+    : status === "connected" ? "Viewers type a number in either chat. The result is posted in both."
+    : status.startsWith("connected") ? "Streamer.bot can read chat but not post. You'd have to ask the question yourself."
+    : `Streamer.bot: ${status}. Votes can't be sent or counted until it's connected.`;
+  if (c) {
+    const left = c.ends == null ? null : Math.max(0, Math.ceil(c.ends - Date.now() / 1000));
+    const sent = ["youtube", "twitch"].filter(p => c.sent[p]).map(p => ({ youtube: "YouTube", twitch: "Twitch" }[p]));
+    voSay("voResult", voBars(c));
+    $("voSent").textContent = `${left == null ? "Open until you close it" : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left`} · ${
+      sent.length ? `sent to ${sent.join(" and ")}` : "not posted in chat"}`;
+    $("voSent").className = sent.length === 2 ? "soft" : "warn";
+  } else if (l) voSay("voLast", `<p class="muted">Last vote</p>${voBars(l)}`);
+}
+setInterval(() => { if (live && live.votes && live.votes.current) drawVotes(); }, 500);     // the countdown
 
 // ---- predictions (live/predictions.py) ------------------------------------------------------------
 for (const [id, key] of [["prOn", "on"], ["prTwitch", "twitch"], ["prYoutube", "youtube"]]) {
@@ -1406,7 +1566,7 @@ $("prCheck").onclick = () => liveCmd("prediction_check", {}, "Asked Streamer.bot
 setInterval(() => { if (live && live.predictions && live.predictions.current) drawPredictions(); }, 500);     // the countdown
 const PR_TWITCH = { asked: "opening…", open: "open", locked: "betting closed", settling: "settling…", settled: "settled",
   cancelled: "cancelled, points returned", "not opened": "didn't open. Check the setup, and that no other prediction is running there",
-  "not settled": "didn't settle. Finish it on Twitch yourself" };
+  "not settled": "the last prediction is stuck open. End it on Twitch, then the next one can open there" };
 function drawPredictions() {
   const p = live.predictions;
   if (!p) return;
@@ -1421,6 +1581,8 @@ function drawPredictions() {
     : `Battle ${c.no}, ${c.line ? `over or under ${num(c.line)} damage in the ${c.vehicle}` : "win or loss"}: ${c.betting ? `betting closes in ${left} s` : "waiting for the result"}.` + (c.youtube ? ` YouTube: ${bets}.` : "");
   $("prTwitchState").textContent = PR_TWITCH[p.twitch] ? `Twitch: ${PR_TWITCH[p.twitch]}.` : "";
   $("prTwitchState").classList.toggle("warn", p.twitch.startsWith("not "));
+  const w = p.waiting || [];
+  $("prWaiting").textContent = !w.length ? "" : `Still waiting for the result of battle ${w.map(x => x.no).join(", ")}.`;
   $("prButtons").hidden = !c;
   if (c) c.sides.forEach((s, i) => { const b = $("prButtons").children[i]; b.dataset.pr = s.side; b.textContent = `It was ${a(s.side)}`; });
   for (const b of $("prButtons").children) b.disabled = !!b.dataset.pr && !!c && c.betting;
@@ -1622,12 +1784,13 @@ LiveBus.on((kind, m, data) => {
   if (kind === "conn") $("conn").classList.toggle("ok", !!data);
   if (kind === "ev" && m === "live" && data.type === "live_error") toast(data.error, true);
   if (kind !== "st") return;
-  if (m === "chaos") { chaos = data; drawChaos(); drawCmChat(); }
+  if (m === "chaos") { chaos = data; drawChaos(); drawCmChat(); drawVotes(); }
   if (m === "selector") { selState = data; if (live) { drawShipSetup(false); drawShipRow(); } }
   if (m === "live") {
     live = data;
-    drawTop(); drawNotices(); drawNow(); drawResult(); drawBattles(); drawTonight(); drawGrinds(); drawOnStream();
-    drawSetup(false); drawShipSetup(false); drawGameInfo(); drawScreens(); drawCommands(); drawPredictions(); drawSettings(); drawShipsTab();
+    hearAlert();
+    drawTop(); drawNotices(); drawNow(); drawResult(); drawBattles(); drawTonight(); drawVotes(); drawGrinds(); drawOnStream();
+    drawSetup(false); drawShipSetup(false); drawGameInfo(); drawScreens(); drawCommands(); drawAlerts(); drawPredictions(); drawSettings(); drawShipsTab();
     lastPhase = live.phase;
   }
 });

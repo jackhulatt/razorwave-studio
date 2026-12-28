@@ -46,10 +46,30 @@ const Elements = (() => {
     LT: "Light tanks", MT: "Medium tanks", HT: "Heavy tanks", TD: "Tank destroyers", SPG: "SPGs" };
   const ROTATE_MS = 15000;              // the side panel's facts change every 15 s
   const CHAT_FRESH_S = 300;             // chat holds the side panel while someone spoke in the last 5 min
-  const BATTLE_CHAT_S = 30;
+  const ALERT_WAIT_S = 0.75;       // how long the overlay waits for a dashboard to take an alert's sound
+  const BATTLE_CHAT_S = 120;            // each message's time on screen in battle (the latest six)
+  const BETS_CLOSED_S = 8;              // the prediction card stays this long after betting, if anyone bet
   const SUPPORTERS = 6;                 // rows on the side panel's thank-you page
 
   const TANK_CLASSES = ["LT", "MT", "HT", "TD", "SPG"];     // longer names than the ships' classes
+
+  // what a viewer needs to join in: the question, how, how long, and which way it's going (live/predictions.py)
+  const timeLeft = s => { const n = Math.max(0, Math.ceil(s)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
+  function predictionCard(live, now) {
+    const p = live.predictions, c = p?.current;
+    if (!c) return "";
+    const open = now < c.closes, bets = c.sides.reduce((n, s) => n + s.people, 0);
+    const youtube = c.youtube && p.typing, twitch = c.twitch_open;
+    if (open ? !youtube && !twitch : !bets || now > c.closes + BETS_CLOSED_S) return "";
+    const [a, b] = c.sides, all = a.points + b.points, name = s => s.side[0].toUpperCase() + s.side.slice(1);
+    const how = !open ? "" : `<div class="how">${
+      youtube ? `<div><b class="youtube"><span>YT</span></b><span>Type <strong>${a.side}</strong> or <strong>${b.side}</strong> to bet ${p.stake} points</span></div>` : ""}${
+      twitch ? `<div><b class="twitch"><span>TW</span></b><span>Use your Channel Points in the prediction</span></div>` : ""}</div>`;
+    const split = !bets ? "" : `<div class="split"><i style="width:${all ? Math.round(100 * a.points / all) : 50}%"></i></div>
+      <div class="sides"><span>${name(a)} ${num(a.points)}</span>${twitch ? "<span>YouTube bets</span>" : ""}<span>${name(b)} ${num(b.points)}</span></div>`;
+    return `<div class="predict"><div class="ask"><span>${c.line ? `Over or under ${num(c.line)} damage?` : "Will this battle be a win?"}</span>${
+      open ? "<time></time>" : "<em>Bets closed</em>"}</div>${how}${split}</div>`;
+  }
 
   // a bar per class, longest = the most common class
   function classBars(counts) {
@@ -522,8 +542,13 @@ const Elements = (() => {
         const left = `<div class="where">${heading}<div class="big">${esc(own || live.mode_name || "Free play")}</div></div>`;
         const mid = (pg, cls = "") => `<div class="results c-${pg.k}${cls}">${pg.html}</div>`;
         const handles = handleBlocks(live);
-        const turn = handles.length ? Math.floor(Date.now() / HANDLE_MS) % handles.length : 0;
-        const right = (i, cls = "") => handles.length ? handles[i].replace('class="stat handle"', `class="stat handle${cls}"`)
+        // Before the first battle ends the middle box has no results: the first handle holds it and the
+        // others take turns on the right (Jack, 27 Dec 2026)
+        const early = combined && !played && handles.length > 1;
+        const turns = early ? handles.slice(1) : handles;
+        const middle = early ? handles[0].replace('class="stat handle"', 'class="stat handle early"') : mid(centre);
+        const turn = turns.length ? Math.floor(Date.now() / HANDLE_MS) % turns.length : 0;
+        const right = (i, cls = "") => turns.length ? turns[i].replace('class="stat handle"', `class="stat handle${cls}"`)
           : `<div class="stat"></div>`;
         const th = Math.min(size.h * 0.75, size.w / 8);
         // Measure every rotation at fixed column widths. Keep the smallest fit per column
@@ -532,7 +557,7 @@ const Elements = (() => {
         const barHtml = parts => `<div class="pnl topic thirds">${parts.join("")}</div>`;
         if (el._lay !== lay || !el.querySelector(".topic.thirds")) {
           el._lay = lay;
-          el.innerHTML = barHtml([left, mid(centre), right(turn)]);
+          el.innerHTML = barHtml([left, middle, right(turn)]);
           const bar = el.firstElementChild;
           const fit = (index, property, variants, most = Math.floor(th), value = n => n / 180 + "px") => {
             let max = most;
@@ -562,19 +587,19 @@ const Elements = (() => {
           const long = handles.filter(h => h.includes('data-h="kofi"')), rest = handles.filter(h => !long.includes(h));
           fit(2, "--handle-unit", rest.length ? rest : [right(0)]);
           if (rest.length && long.length) fit(2, "--kofi-text", long, 100, n => n / 100);
-          bar.innerHTML = left + mid(centre) + right(turn);
+          bar.innerHTML = left + middle + right(turn);
           if (window.LiveBus?.preview) {
             const px = parseFloat(getComputedStyle(bar.querySelector(".where .big")).fontSize);
             LiveBus.deliver("topicFit", "live", px);
           }
-          el._parts = [left, mid(centre), right(turn)];
+          el._parts = [left, middle, right(turn)];
         }
         // Only the box that changed is swapped; the bar and the other two boxes stay put, so a turn
         // never jolts the whole bar (Jack, 11 Dec 2026)
-        const parts = [left, mid(centre), right(turn)];
+        const parts = [left, middle, right(turn)];
         const bar = el.querySelector(".topic.thirds");
         if (bar && el._parts) {
-          const anim = [false, fresh !== "", el._turn !== turn && handles.length > 1];
+          const anim = [false, fresh !== "", el._turn !== turn && turns.length > 1];
           parts.forEach((html, i) => {
             if (el._parts[i] === html) return;
             const t = document.createElement("template");
@@ -592,13 +617,15 @@ const Elements = (() => {
     },
 
     // OBS only. The bottom of the future camera slot is also used by the chaos status and cards.
+    // While a prediction takes bets, its card holds the top and the messages get the rest.
     "battle-chat": {
       fill: true, title: "Battle chat", tick: 1000,
       draw(el, live, sel, size, chat, chaos) {
         const now = Date.now() / 1000;
         const lines = (chat?.lines || []).filter(line => now - line.at < BATTLE_CHAT_S).slice(-6);
         const reserve = chaos?.run_state && chaos.run_state !== "killed" ? 100 + 113 * (chaos.active?.length || 0) : 0;
-        if (!lines.length || reserve >= 390) return false;
+        const card = predictionCard(live, now);
+        if (!lines.length && !card || reserve >= 390) return false;
         // Tanks: under the game's team list, so it starts at the top and grows down (Jack, 24 Dec)
         el.className = `fill battle-chat${live.title === "wot" ? " from-top" : ""}`;
         // Existing OBS sources can still be 720 px wide. Align both to the team list's right edge.
@@ -614,23 +641,61 @@ const Elements = (() => {
         // Rebuild on a height change too, so previously trimmed messages can return.
         if (el._reserve !== reserve) el._html = null;
         el._reserve = reserve;
-        if (put(el, messages.join(""))) {
-          const room = size.h * (1 - reserve / 450);
-          while (el.children.length > 1 && el.lastElementChild.offsetTop + el.lastElementChild.offsetHeight
-              - el.firstElementChild.offsetTop > room) el.firstElementChild.remove();
+        if (put(el, `${card}<div class="messages">${messages.join("")}</div>`)) {
+          const box = el.querySelector(".messages"), room = box.clientHeight;
+          while (box.children.length > 1 && box.lastElementChild.offsetTop + box.lastElementChild.offsetHeight
+              - box.firstElementChild.offsetTop > room) box.firstElementChild.remove();
           // If one message fills the whole slot, pan through the overflow instead of clipping its end.
-          const last = el.lastElementChild;
-          const overflow = last.offsetHeight - room;
+          const last = box.lastElementChild;
+          const overflow = last ? last.offsetHeight - room : 0;
           if (overflow > 0) {
-            const duration = Math.max(1000, (BATTLE_CHAT_S - (now - Number(last.dataset.at)) - 4) * 1000);
+            const left = BATTLE_CHAT_S - (now - Number(last.dataset.at)) - 4;
+            const duration = Math.max(1, Math.min(25, left)) * 1000;
             last.animate([{ transform: `translateY(${overflow}px)` }, { transform: "none" }],
               { duration, delay: 1000, fill: "both" });
           }
         }
-        for (const message of el.children) {
+        const clock = el.querySelector(".predict time");
+        if (clock) clock.textContent = timeLeft(live.predictions.current.closes - now);
+        for (const message of el.querySelectorAll(".message")) {
           if (!message.style.animationDelay) {
             message.style.animationDelay = (Number(message.dataset.at) + BATTLE_CHAT_S - 2 - now) + "s";
           }
+        }
+      },
+    },
+
+    // follows, subs, raids...: the app says which one is up and for how long (live/alerts.py)
+    alerts: {
+      fill: true, title: "Alerts",
+      draw(el, live, sel, size) {
+        const a = live.alerts?.current;
+        if (!a) return false;
+        el.className = "fill alerts";
+        el.style.setProperty("--u", `${Math.min(size.w / 520, size.h / 380)}px`);
+        const age = Math.max(0, Date.now() / 1000 - a.at);
+        const logo = LOGOS[a.platform];
+        const html = `<div class="alert ${esc(a.platform)}" data-id="${Number(a.id)}">
+          <div class="kind">${logo ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${logo[2]}"/></svg>` : ""}${esc(a.label)}</div>
+          <p>${esc(a.before)}<b>${esc(a.name)}</b>${esc(a.after)}</p>${a.message ? `<q>${esc(a.message)}</q>` : ""}</div>`;
+        const fresh = el._alert !== a.id;
+        if (put(el, html) || fresh) {
+          const card = el.firstElementChild;
+          card.style.animationDuration = `${a.seconds}s`;
+          card.style.animationDelay = `${-age}s`;        // a page that loads halfway through joins in
+          // a long name with a long message: smaller until it fits
+          for (let u = parseFloat(el.style.getPropertyValue("--u")), k = 0.95; card.offsetHeight > size.h && k > 0.5; k -= 0.05) {
+            card.style.setProperty("--u", `${u * k}px`);
+          }
+        }
+        el._alert = a.id;
+        if (fresh && age < 2 && live.alerts.sound && live.settings?.sounds !== false) {
+          const play = () => ChaosSound.alert(a.kind);
+          if (!live.alerts.here) play();
+          else setTimeout(() => {                        // an open dashboard goes first (alerts.py, TAKE)
+            const now = LiveBus.states.live?.alerts?.current;
+            if (now?.id === a.id && !now.taken) play();
+          }, Math.max(0, ALERT_WAIT_S - age) * 1000);
         }
       },
     },

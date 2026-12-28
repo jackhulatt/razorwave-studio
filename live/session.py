@@ -322,27 +322,36 @@ class Session:
             b["ship"] = ship
         self._changed()
 
-    def tank_results(self, b: dict, results: dict) -> None:
-        """A finished battle's numbers. They fill in the result and survival unless Jack already has."""
-        b["replay"] = {k: results.get(k) for k in TANK_KEYS}
+    def fill(self, b: dict, results: dict) -> None:
+        """What the app found out about a battle's result, where Jack hasn't said."""
         filled = [k for k in ("outcome", "survived") if b[k] is None and results.get(k) is not None]
         for k in filled:
             b[k] = results[k]
         if filled and b is not self.game.get("current"):
             self._event("result_edited", n=b["n"], outcome=b["outcome"], survived=b["survived"])
+        if filled:
+            self._changed()
+
+    def tank_results(self, b: dict, results: dict) -> None:
+        """A finished battle's numbers. They fill in the result and survival unless Jack already has."""
+        b["replay"] = {k: results.get(k) for k in TANK_KEYS}
+        self.fill(b, results)
         self._event("replay_results", n=b["n"], outcome=results.get("outcome"),
                     survived=results.get("survived"), kills=results.get("kills"))
         self._changed()
 
     def attach_results(self, replay_file: str, results: dict) -> dict | None:
         """Numbers read from a finished replay, onto the battle with that replay file (current or
-        saved) as `battle["replay"]`. They're a suggestion: the result Jack saves is never changed."""
+        saved) as `battle["replay"]`. They fill in the result and survival unless Jack already has. A
+        replay he left early doesn't know who won, and if he left afloat it doesn't know if he lasted."""
         current = self.game.get("current") if self.game else None
         pool = ([current] if current else []) + list(reversed(self.battles))
         b = next((x for x in pool if x.get("replay_file") == replay_file), None)
         if b is None:
             return None
         b["replay"] = {k: results.get(k) for k in REPLAY_KEYS}
+        afloat = results.get("survived") and results.get("outcome") is None
+        self.fill(b, {**results, "survived": None} if afloat else results)
         self._event("replay_results", n=b["n"], outcome=results.get("outcome"),
                     survived=results.get("survived"), kills=results.get("kills"))
         self._changed()

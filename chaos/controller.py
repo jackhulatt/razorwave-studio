@@ -49,6 +49,7 @@ class Controller:
         self.chat_settings = engine.profile.chat
         self.mode = self.chat_settings.mode
         self.vote: Vote | None = None
+        self.chat_busy = False           # chat is answering a vote of the live app's: roll without asking it
         self.chat_status = "off"
         self.commands: queue.SimpleQueue = queue.SimpleQueue()   # str commands, or ("settings", dict)
         self.chat_inbox: queue.SimpleQueue[ChatMessage] = queue.SimpleQueue()
@@ -161,7 +162,8 @@ class Controller:
             return False
         if self.wheel.pending or self.vote:
             return False
-        if self.mode == "chat" and (source == "timer" or self.chat_settings.vote_on_spin):
+        ask = self.mode == "chat" and not self.chat_busy
+        if ask and (source == "timer" or self.chat_settings.vote_on_spin):
             options = self.engine.pick_options(self.chat_settings.options)
             if len(options) >= 2:
                 self.vote = Vote(options, self.engine.clock() + self.chat_settings.vote_seconds,

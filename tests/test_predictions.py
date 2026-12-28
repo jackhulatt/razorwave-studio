@@ -12,7 +12,7 @@ import pytest
 from chaos.chat import ChatMessage, StreamerBotClient
 from live.averages import SOURCES, Averages, nice
 from live.commands import Commands
-from live.predictions import ACTIONS, FORGET, ON_FOR, WINDOW, Predictions
+from live.predictions import ACTIONS, FORGET, LATE, ON_FOR, TWITCH_WAIT, WINDOW, Predictions
 from tests.test_live import drive, make_app, profile  # noqa: F401 - fixtures
 from tests.test_tanks import game, night, replay  # noqa: F401 - fixtures
 
@@ -36,8 +36,9 @@ def preds():
 # ---- points -------------------------------------------------------------------------------------
 
 def test_a_right_answer_doubles_the_bet(preds):
-    assert preds.bet("a", "Ann", "win 100") == "100 points on a win. 400 left."
-    assert preds.bet("b", "@Bob", "1,00 LOSS") == "100 points on a loss. 400 left."
+    assert preds.bet("a", "Ann", "win 100") == (
+        "You're in: 100 points on a win, 400 left. If you're right, you get 200 back.")
+    assert preds.bet("b", "@Bob", "1,00 LOSS").startswith("You're in: 100 points on a loss, 400 left.")
     preds.settle("win")
     assert preds.state()["top"] == [["Ann", 600], ["Bob", 400]]
     assert preds.result() == "It's a win. Called it: Ann +100."
@@ -46,7 +47,7 @@ def test_a_right_answer_doubles_the_bet(preds):
 
 def test_a_new_bet_replaces_the_old_one(preds):
     preds.bet("a", "Ann", "win 100")
-    assert preds.bet("a", "Ann", "loss all") == "500 points on a loss. 0 left."
+    assert preds.bet("a", "Ann", "loss all") .startswith("You're in: 500 points on a loss, 0 left.")
     assert preds.balance("a", "Ann") == "0 points, and 500 on a loss. Chatting earns more."
     assert preds.bet("a", "Ann", "win 501") == "You have 500 points."
     preds.settle("loss")
@@ -60,10 +61,10 @@ def test_no_winner_gives_the_points_back(preds, outcome):
     assert preds.people["a"]["points"] == 500 and "points back" in preds.result()
 
 
-@pytest.mark.parametrize("text", ["", "win", "100", "win -5", "win 1.5", "win ²", "win " + "9" * 12,
+@pytest.mark.parametrize("text", ["", "100", "win -5", "win 1.5", "win ²", "win " + "9" * 12,
                                   "maybe 100"])
 def test_a_bet_that_makes_no_sense_costs_nothing(preds, text):
-    assert preds.bet("a", "Ann", text).startswith("Type it like this")
+    assert preds.bet("a", "Ann", text).startswith("Type win or loss to bet 100 points")
     assert preds.people == {}
 
 
@@ -76,6 +77,42 @@ def test_bets_that_come_too_late_or_too_small(preds):
     assert "out of points" in preds.bet("a", "Ann", "win all")
     preds.clock.t += WINDOW
     assert "closed" in preds.bet("a", "Ann", "win 1") and not preds.betting
+
+
+def test_one_word_is_enough(preds):
+    assert preds.reads("win") and preds.bet("a", "Ann", "win").startswith("You're in: 100 points on a win")
+    assert preds.reads(" Loss 1,000! ") and preds.reads("LOSE all") and preds.reads("ｗｉｎ")
+    preds.bet("a", "Ann", "win 460")
+    assert preds.bet("a", "Ann", "Loss.").startswith("You're in: 100 points on a loss, 400 left")
+    preds.people["b"] = {**preds.people["a"], "name": "Bob", "points": 40}
+    assert preds.bet("b", "Bob", "win").startswith("You're in: 40 points on a win, 0 left")   # what's left
+    for chat in ("w", "win?", "what a win", "win win", "over", "won", "loss 5 more", "", "100"):
+        assert preds.reads(chat) is None, chat
+
+
+def test_a_word_just_too_late_is_answered_and_later_its_only_chat(preds):
+    preds.clock.t += WINDOW + 6
+    assert preds.reads("loss") and preds.bet("a", "Ann", "loss") == (
+        "Betting has closed for this battle. The next one opens when the next battle starts.")
+    preds.clock.t += LATE
+    assert preds.reads("loss") is None
+
+
+def test_battles_left_early_wait_together(preds):
+    preds.bet("a", "Ann", "win")
+    first = preds.current
+    preds.open("wows", "g", 2, 2)
+    assert preds.current["n"] == 2 and preds.going() == [first, preds.current]
+    preds.bet("a", "Ann", "loss 50")
+    assert preds.balance("a", "Ann") == (
+        "350 points, and 50 on a loss, and 100 waiting for an earlier battle. Chatting earns more.")
+    again = Predictions(json.loads(json.dumps(preds.to_dict())), clock=preds.clock)
+    assert [c["n"] for c in again.going()] == [1, 2]
+    preds.settle("win", which=first)
+    assert preds.result() == "Battle 1 was a win. Called it: Ann +100."
+    assert preds.current["n"] == 2 and preds.people["a"]["points"] == 550
+    preds.settle("loss")
+    assert preds.result() == "It's a loss. Called it: Ann +50." and preds.people["a"]["points"] == 650
 
 
 def test_chatting_earns_points_slowly_and_only_for_players(preds):
@@ -154,6 +191,9 @@ class Stream:
         self.app.chat_in(ChatMessage(platform, name, name, text))
         self.app.step()
 
+    def twitch(self, event, id_="abc"):
+        self.bot("prediction", {"event": event, "id": id_})
+
     def close_betting(self):
         self.app.predictions.current["closes"] = 0
 
@@ -171,33 +211,37 @@ def test_a_battle_on_both_platforms(stream):
     stream.chat("hello")
     drive(stream.app, "battle_start")
     assert stream.actions == [(ACTIONS["open"], {})] and stream.p.twitch["state"] == "asked"
-    assert [p for p, _ in stream.said] == ["youtube"] and "!bet win 100" in stream.said[0][1]
-    stream.bot("prediction", "PredictionCreated")
-    stream.chat("!bet win 100")
-    assert stream.said[-1] == ("youtube", "@Ann 100 points on a win. 400 left.")
-    stream.bot("prediction", "PredictionLocked")
+    assert [p for p, _ in stream.said] == ["youtube"] and "Type win or loss to bet 100" in stream.said[0][1]
+    stream.twitch("PredictionCreated")
+    stream.chat("win", "twitch")                                   # Twitch has Channel Points instead
+    assert stream.p.people == {}
+    stream.chat("Win")
+    assert stream.said[-1] == (
+        "youtube", "@Ann You're in: 100 points on a win, 400 left. If you're right, you get 200 back.")
+    stream.twitch("PredictionLocked")
     drive(stream.app, "battle_end")
     assert stream.p.current                                       # the form is still open
     drive(stream.app, "result", {"outcome": "win"})
     assert stream.actions[1:] == [(ACTIONS["settle"], {"winner": 0})]
     assert stream.said[-1] == ("youtube", "It's a win. Called it: Ann +100.")
-    stream.bot("prediction", "PredictionCompleted")
+    stream.twitch("PredictionCompleted")
     assert stream.p.twitch["state"] == "settled" and stream.p.people["Ann"]["points"] == 600
     stream.app.step()
     assert len(stream.actions) == 2
     lines = [x["text"] for x in stream.app.feed.state("chat")["lines"]]
     for _, text in stream.said:                                   # the bot's lines coming back
         stream.app.chat_in(ChatMessage("youtube", "bot", "Bot", text))
-    assert [x["text"] for x in stream.app.feed.state("chat")["lines"]] == lines == ["hello"]
+    assert [x["text"] for x in stream.app.feed.state("chat")["lines"]] == lines == ["hello", "win"]
 
 
 def test_a_loss_and_a_draw_on_twitch(stream):
     for outcome, asked in (("loss", (ACTIONS["settle"], {"winner": 1})), ("draw", (ACTIONS["cancel"], {}))):
         drive(stream.app, "battle_start")
-        stream.bot("prediction", "PredictionCreated")
+        stream.twitch("PredictionCreated")
         drive(stream.app, "battle_end")
         drive(stream.app, "result", {"outcome": outcome})
-        assert stream.actions[-1] == asked
+        assert stream.actions[-1] == (asked[0], {**asked[1], **({"id": "abc"} if outcome == "draw" else {})})
+        stream.twitch("PredictionCompleted" if outcome == "loss" else "PredictionCanceled")
 
 
 def test_nobody_watching_means_no_posts(stream):
@@ -209,11 +253,11 @@ def test_nobody_watching_means_no_posts(stream):
 
 def test_a_cancelled_battle_and_a_forgotten_form_give_points_back(stream):
     drive(stream.app, "battle_start")
-    stream.bot("prediction", "PredictionCreated")
+    stream.twitch("PredictionCreated")
     stream.chat("!bet win 100")
     drive(stream.app, "battle_cancel")
     assert stream.p.current is None and stream.p.people["Ann"]["points"] == 500
-    assert stream.actions[-1] == (ACTIONS["cancel"], {})
+    assert stream.actions[-1] == (ACTIONS["cancel"], {"id": "abc"})
     drive(stream.app, "battle_start")
     drive(stream.app, "battle_end")
     drive(stream.app, "battle_start")                              # never said how that one went
@@ -226,13 +270,80 @@ def test_twitch_is_only_settled_when_it_confirmed_ours(stream):
     drive(stream.app, "battle_end")
     drive(stream.app, "result", {"outcome": "win"})
     assert [a for a, _ in stream.actions] == [ACTIONS["open"]]     # Jack may have his own running
-    stream.bot("prediction", "PredictionCreated")                  # ours after all, too late
-    assert stream.actions[-1] == (ACTIONS["cancel"], {})
+    stream.twitch("PredictionCreated")                  # ours after all, too late
+    assert stream.actions[-1] == (ACTIONS["cancel"], {"id": "abc"})
+
+
+def test_twitch_gets_the_next_one_only_when_the_last_is_over(stream):
+    """27 December: a cancel and an open went out together, and Twitch refused every one after that."""
+    app, now = stream.app, Clock()
+    stream.p.clock = now
+    drive(app, "predictions", {"on": True})
+    drive(app, "battle_start")
+    stream.twitch("PredictionCreated")
+    stream.twitch("PredictionLocked")
+    drive(app, "battle_cancel")
+    drive(app, "battle_start")
+    cancel = (ACTIONS["cancel"], {"id": "abc"})
+    assert stream.actions == [(ACTIONS["open"], {}), cancel] and stream.p.current["youtube"]
+    stream.twitch("PredictionCanceled", "somebody else's")
+    assert stream.p.twitch["state"] == "settling"
+    stream.twitch("PredictionCanceled")
+    app.step()
+    assert stream.actions[2:] == [(ACTIONS["open"], {})]
+
+
+def test_a_prediction_stuck_on_twitch_is_said_and_tried_again(stream):
+    app, now = stream.app, Clock()
+    stream.p.clock = now
+    drive(app, "predictions", {"on": True})
+    drive(app, "battle_start")
+    stream.twitch("PredictionCreated")
+    drive(app, "battle_cancel")
+    for _ in range(5):
+        now.t += TWITCH_WAIT + 1
+        app.step()
+    cancel = (ACTIONS["cancel"], {"id": "abc"})
+    assert stream.actions[1:] == [cancel] * 3 and stream.p.twitch["state"] == "not settled"
+    del stream.actions[:]
+    drive(app, "battle_start")                                     # once more, then try the new one anyway
+    assert stream.actions == [cancel]
+    now.t += TWITCH_WAIT + 1
+    app.step()
+    app.step()
+    assert stream.actions == [cancel, (ACTIONS["open"], {})]
+    now.t += TWITCH_WAIT + 1
+    app.step()
+    assert stream.p.twitch["state"] == "not settled"               # still stuck, and still said so
+    stream.twitch("PredictionCanceled")                            # Jack ended it on Twitch
+    assert stream.p.twitch["state"] == "cancelled"
+    drive(app, "battle_cancel")
+    drive(app, "battle_start")
+    assert stream.actions[-1] == (ACTIONS["open"], {})
+
+
+def test_a_battle_waiting_for_its_result_keeps_its_twitch_prediction(stream):
+    app = stream.app
+    drive(app, "battle_start")
+    stream.twitch("PredictionCreated")
+    first = app.session.game["current"]
+    first["waits"] = {"ship": 1, "before": None}                   # left early: Wargaming will say
+    drive(app, "battle_end")
+    drive(app, "battle_start")
+    assert len(stream.p.going()) == 2 and len(stream.actions) == 1
+    app.session.game["current"]["t0"] -= 61
+    app.step()                                                     # too far into the second one by now
+    app.session.fill(first, {"outcome": "win"})
+    app.step()
+    assert stream.actions[1:] == [(ACTIONS["settle"], {"winner": 0})]
+    stream.twitch("PredictionCompleted")
+    app.step()
+    assert len(stream.actions) == 2 and stream.p.current["n"] == 2
 
 
 def test_jacks_own_twitch_prediction_is_left_alone(stream):
     drive(stream.app, "predictions", {"twitch": False})
-    stream.bot("prediction", "PredictionCreated")
+    stream.twitch("PredictionCreated")
     drive(stream.app, "battle_start")
     drive(stream.app, "battle_end")
     drive(stream.app, "result", {"outcome": "win"})
@@ -306,7 +417,7 @@ def test_leaving_a_tanks_battle_early_waits_for_its_result(night):  # noqa: F811
     night.leave()
     night.run(60)
     night.battle(1393, "08_ruinberg")
-    assert s.p.current["n"] == 1                                   # one at a time: the first isn't over
+    assert [c["n"] for c in s.p.going()] == [1, 2]                 # the first isn't over
     night.game.save("first.wotreplay", replay(first))
     night.run(3)
     assert s.p.last["no"] == 1 and s.p.last["outcome"] == "win" and s.p.people["Ann"]["points"] >= 600
@@ -401,12 +512,12 @@ def test_a_damage_battle(damage, dealt, side, winner):
     damage.battle()
     assert damage.actions == [(ACTIONS["damage"], {"title": "Over or under 95,000 damage this battle?"})]
     assert len(damage.actions[0][1]["title"]) <= 45                          # Twitch's limit
-    assert damage.said[-1][1].startswith("95,000 damage or more in the Conqueror? Type !bet over 100")
-    damage.bot("prediction", "PredictionCreated")
+    assert damage.said[-1][1].startswith("95,000 damage or more in the Conqueror? Type over or under to bet")
+    damage.twitch("PredictionCreated")
     damage.chat("!bet win 100")
-    assert "!bet over 100, or !bet under 100" in damage.said[-1][1]
+    assert "Type over or under to bet 100 points" in damage.said[-1][1]
     damage.chat(f"!bet {side} 100")
-    assert damage.said[-1][1] == f"@Ann 100 points on {side}. 400 left."
+    assert damage.said[-1][1].startswith(f"@Ann You're in: 100 points on {side}, 400 left.")
     drive(damage.app, "battle_end")
     drive(damage.app, "result", {"outcome": "loss"})
     assert damage.p.current                                                  # it waits for the replay
@@ -543,8 +654,9 @@ def test_the_client_asks_for_prediction_events_and_falls_back(modern):
                 ws.send(json.dumps(ok))
                 if r["request"] == "GetActions":
                     for source, kind in (("Twitch", "PredictionCreated"), ("Twitch", "ChatMessage")):
-                        ws.send(json.dumps({"event": {"source": source, "type": kind},
-                                            "data": {"text": "hi", "user": {"id": "1", "name": "Ann"}}}))
+                        ws.send(json.dumps({
+                            "event": {"source": source, "type": kind},
+                            "data": {"id": "p1", "text": "hi", "user": {"id": "1", "name": "Ann"}}}))
         except Exception:
             pass
 
@@ -560,8 +672,8 @@ def test_the_client_asks_for_prediction_events_and_falls_back(modern):
                 time.sleep(0.02)
             assert check()
         until(lambda: chats)
-        assert heard == [("actions", ["A"]), ("prediction", "PredictionCreated")]
-        assert sum(r["request"] == "Subscribe" for r in asked) == (1 if modern else 3)
+        assert heard == [("actions", ["A"]), ("prediction", {"event": "PredictionCreated", "id": "p1"})]
+        assert sum(r["request"] == "Subscribe" for r in asked) == (1 if modern else 5)
         assert client.run_action("X", {"winner": 1})
         until(lambda: len(heard) == 3)
         assert asked[-1]["action"] == {"name": "X"} and asked[-1]["args"] == {"winner": 1}

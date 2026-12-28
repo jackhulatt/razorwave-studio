@@ -1,5 +1,97 @@
 # Status
 
+## Live chat commands handover · !prime, !lurk, !build and a Prime reminder · 28 December 2026 Taipei
+
+On `codex/live-alerts` with the work below. Not merged. Details:
+[Chat commands](08-audience-and-chat-bingo.md#chat-commands-built-26-december-2026).
+
+- **`!prime` and `!lurk`** · Saved in Jack's own commands, so they answer once Live starts. `!discord`, `!youtube` and
+  `!schedule` already had replies.
+- **Twitch only** · `!prime` and the Prime reminder, which goes second in the hourly reminders there. Any reply can now be for one
+  chat, and the Commands tab has a box for Twitch-only reminders.
+- **`!build`** · What's on the current ship or tank, and its captain or crew's skills. Warships comes from the battle's own file.
+  Tanks needs version 1.1.0 of the XP mod, installed on 28 December in the game's and Aslain's folders; 1.0.0 is kept in
+  `data/live/mod/previous/`.
+
+**Tests** · 761 Python tests (12 new) and Ruff passed. The built mod ran in the game's own Python with a pretend garage.
+The Warships reader got the build from the first 48 KB of all 130 of Jack's 15.11 replays (54 ships). The Commands tab was
+checked and saved in the browser, in a throwaway app.
+**Not tested: the new mod in the real game, !build during a real Warships battle, or any of these in real chat.**
+
+**Next** · Jack restarts Live, then tries `!build` in the Tanks garage after a battle, and during a Warships battle.
+
+## Live results and predictions handover · less clicking, easier bets · 28 December 2026 Taipei
+
+Built after the stream of 27 December, on `codex/live-alerts` with the votes and alerts below. Not merged. Details:
+[Late results](11-replays.md#results-that-come-late-built-28-december-2026) and
+[Predictions](08-audience-and-chat-bingo.md#predictions-win-or-loss-and-damage-built-26-december-2026).
+
+- **Results** · A finished Warships battle saves itself. One Jack leaves early gets its result from Wargaming's stats for
+  that ship, even during the next battle. What Jack enters is never changed. Random battles only; when two battles in
+  one ship can't be told apart, it's left to him.
+- **Predictions** · YouTube viewers type `win` or `loss` to bet 100 points. 3 minutes instead of 60 seconds. A battle left
+  early waits for its result while the next takes bets.
+- **On stream** · A card at the top of the battle chat: the question, what to type, the countdown and the YouTube bets.
+- **Twitch** · On 27 December only 3 of 19 opened. Streamer.bot's Cancel Active Prediction does nothing once betting has
+  closed, so one stayed open and Twitch refused the rest. The app now cancels by ID, waits for Twitch before opening the
+  next, tries three times, and says on the Predictions tab when one is stuck.
+- **Battle chat** · Messages stay 2 minutes instead of 30 seconds, still the latest six.
+
+**Tests** · 747 Python tests (16 new) and Ruff passed. The 15 Warships battles of 27 December from the log, with a pretend
+Wargaming and Twitch: 15 of 15 results right with no clicks, every prediction settled, none refused by Twitch. When the
+stats changed is real for 9 of the 15 and assumed for the others. The card and the tab in the browser, at the OBS size.
+**Not tested: OBS, late results or bets on a real broadcast, and cancelling on real Twitch. Whether Streamer.bot's
+prediction event carries the ID the cancel needs is a best guess: the log's `twitch_prediction` lines say (`has_id`).**
+
+**Next** · In Streamer.bot, Jack sets `RW prediction open` to 180 seconds and replaces what's in `RW prediction cancel` with the code
+on the Predictions tab (and updates `RW prediction damage`, if he uses it). Then he restarts Live and plays a battle he
+leaves early.
+
+## Live votes handover · ask both chats a question · 27 December 2026 Taipei
+
+Built in the same working folder as the alerts below, on `codex/live-alerts`. Neither is merged. Details:
+[Votes](08-audience-and-chat-bingo.md#votes-from-the-dashboard-built-27-december-2026).
+
+- **Live tab, Votes** · Type a question and 2 to 9 options. It's posted in YouTube and Twitch chat, viewers type a number in
+  either, and the combined count shows on the dashboard as it comes in. The result is posted in both.
+- **Chaos** · While a vote is open, a chaos roll in chat mode picks at random instead of opening its own vote.
+- **Nothing to set up** · It uses the Streamer.bot connection the chat commands already use. No new OBS source.
+- **Bottom bar** · Its middle box was blank until the first battle ended. The YouTube handle now holds it, with Twitch and
+  Ko-fi taking turns on the right; the results take over after battle one. Checked in the browser at its OBS size, not in OBS.
+
+- **Bans and deleted messages** · Banning someone, timing them out, deleting their message or clearing chat on Twitch or YouTube
+  now takes it off both chat boxes on stream. "Clear the chat from the stream" on the Live tab is the fallback. Jack's
+  Streamer.bot accepted the new events; the ban itself was only seen with a pretend one. Streamer.bot doesn't document what
+  it sends for a deleted YouTube message, so that one is a best guess.
+
+**Tests** · 731 Python tests (49 new) and Ruff passed. One runs the real chat client against a pretend Streamer.bot. A
+throwaway app in the browser with 16 pretend viewers: sending, the live count, posting it again, closing and the result.
+**Not tested: a vote or a ban in Jack's real chats, or on a real broadcast.**
+
+**Next** · Jack restarts Live and tries one vote with both chats open before going live.
+
+## Live alerts handover · follows, subs, bits, raids and prediction winners · 27 December 2026 Taipei
+
+`codex/live-alerts` starts at the XP mod, `ce3a9e8`. Not merged, nothing deployed. Details:
+[Alerts](08-audience-and-chat-bingo.md#alerts-on-stream-built-27-december-2026).
+
+- **Card** · One at a time under the battle timers, in every scene: follows, subs, gifts, bits, raids, YouTube members and Super
+  Chats, and the biggest winner of a YouTube points prediction.
+- **Alerts tab** · A switch for each kind, for messages and for sound, plus skip, clear and test buttons.
+- **OBS** · One new source, `Overlay: alerts`, shared by every scene. "Add missing sources to OBS" adds it.
+
+**Tests** · 682 Python tests (28 new) and Ruff passed. Jack's Streamer.bot 1.0.7 accepted the subscription to every event.
+A throwaway app in the browser: the card at its OBS size with test and worst-case text, its sound called once, and the tab.
+**Not tested: any real follow, sub, raid or Super Chat.**
+
+**Sound (28 December)** · Jack heard nothing from the test buttons. OBS was playing it (a test raid peaked at -10 dB on
+`Overlay: alerts`), but to the stream only: monitoring is off for that source and goes to his virtual cable. An open
+dashboard now plays the sound of real and test alerts, and the overlay stays quiet for those, because OBS captures his
+speakers. With no dashboard open, or one nobody has clicked, the overlay plays it as before. Checked in the browser with
+two dashboards and the overlay open, and Jack confirmed it works on his PC. **Not tested: with a real alert.**
+
+**Next** · Jack restarts Live, adds the source, and tries the test buttons with OBS open. Then a real broadcast.
+
 ## Live XP mod handover · exact XP from the garage · 27 December 2026 Taipei
 
 `codex/live-xp-mod` starts at automatic grinds, `40a5650`. Not merged. The mod is in Jack's game folder and
@@ -16,12 +108,14 @@ In Jack's real garage on 27 December it loaded without errors and saved 37 tanks
 within a second, and all 37 totals match. Of 11 tanks with an exact figure in the log, 10 are the same, and the Škoda T 17
 differs by exactly the battle played since.
 Then a real KV-1 battle: 6,916 XP before, 12,850 in the replay, and 19,766 from the mod six seconds later and in the app. The
-game's log had no figure for that battle, so the mod closed a real gap. **Not tested: research with the mod running, or a
-game update.**
+game's log had no figure for that battle, so the mod closed a real gap. Later that
+night Jack researched the T-150 and KV-2 and played the Churchill I. Two KV-1 battles, a 4,704 XP bonus, 24,500 and 26,700 XP
+for the tanks and 3,750 for a module end at 5,110 XP, the same in the mod and the app. The Churchill I appeared by itself with
+24,437 XP, a 5,181 XP bonus included. **Not tested: a game update.**
 
 The menu was tried in a throwaway app with Jack's data: the KV-1 went from the KV-1S to the T-150, on the card too.
 
-**Next** · Check once after Jack researches something. Then merge, after the branches this builds on.
+**Next** · After the next game update, check that the mod still loads. Merge after the branches this builds on.
 
 ## Live automatic grinds handover · XP for every tank, and pins · 27 December 2026 Taipei
 

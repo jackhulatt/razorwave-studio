@@ -15,10 +15,11 @@ T25 = {"ship_id": 1, "name": "Škoda T 25", "tier_roman": "VI", "class_short": "
 
 
 def facts(title="wot", current=None, battles=(), locked=None, grinds=(), topic="", rule="pick",
-          mode="freeplay", mode_name="Free play", about=""):
+          mode="freeplay", mode_name="Free play", about="", builds=None):
     return {"live": {"title": title, "words": TITLES[title].words, "current": current,
                      "battles": list(battles), "mode": mode, "mode_name": mode_name, "ships": {"rule": rule}},
-            "locked": locked, "grinds": list(grinds), "topic": topic, "about": about}
+            "locked": locked, "grinds": list(grinds), "topic": topic, "about": about,
+            "builds": builds or {}}
 
 
 def battle(outcome="win", damage=2410, kills=3, **more):
@@ -83,6 +84,37 @@ def test_challenge():
     assert say(rule="spin", locked={**T25, "objective": "no zoom"}) == (
         "Challenge: no zoom. A spin picks the tank for every battle.")
     assert say(mode="bingo", mode_name="Bingo", about="Complete a line.") == "Bingo: Complete a line."
+
+
+def test_build():
+    c = Commands()
+    build = {"equipment": ["Improved Rammer", "Vents"], "skills": ["Brothers in Arms", "Repairs"]}
+    say = lambda **f: c.answer("build", facts(**{"builds": {1: build}, **f}))  # noqa: E731
+    assert say(current={"ship": T25}) == (
+        "Škoda T 25: Improved Rammer, Vents. Crew: Brothers in Arms, Repairs.")
+    assert say(locked=T25) == say(battles=[battle()]) == say(current={"ship": T25})
+    assert say() == "No tank picked yet."
+    assert say(current={"ship": {**T25, "ship_id": 2}}) == "No build saved for the Škoda T 25 yet."
+    assert say(locked=T25, builds={1: {"equipment": [], "skills": []}}) == "Škoda T 25: no equipment."
+    long = facts(locked=T25, builds={1: {**build, "skills": [f"Skill number {n}" for n in range(40)]}})
+    assert c.answer("build", long, "youtube") == "Škoda T 25: Improved Rammer, Vents"      # then the skills
+    rest = c.rest("youtube", "build", long)
+    assert rest.startswith("Škoda T 25 crew: Skill number 0, ") and len(rest) <= TEXT_MAX
+    assert rest.split(", ")[-1].startswith("Skill number ")              # whole names only
+    assert c.rest("youtube", "build", facts(locked=T25, builds={1: build})) is None
+    assert c.rest("youtube", "ship", long) is None
+    assert say(locked=T25, builds={}) is None                            # no game mod: quiet, and not listed
+    assert say(title="wows", locked=T25) == (
+        "Škoda T 25: Improved Rammer, Vents. Captain: Brothers in Arms, Repairs.")
+    assert "!build" in c.answer("commands", facts(builds={1: build}))
+    assert "!build" not in c.answer("commands", facts())
+
+
+def test_builds_from_the_game_mod_reach_the_command(make_app):  # noqa: F811
+    app, build = make_app(), {"equipment": ["Vents"], "skills": []}
+    app._grinds_found("garage", {"at": 5.0, "xp": {1: 5}, "unlocks": [1], "builds": {1: build}})
+    app._grinds_found("garage", {"at": 6.0, "xp": {1: 5}, "unlocks": [1]})       # an older mod: kept
+    assert app.builds["wot"] == {1: build} and app._chat_facts()["builds"] == {}      # the app's on Warships
 
 
 def test_replies_stay_off_until_they_have_words():
@@ -191,6 +223,9 @@ def test_posting_to_one_platform():
     assert chat.post("hi", ("youtube",)) and chat.post("all")
     assert [(m["platform"], m["message"]) for m in sent] == [
         ("youtube", "hi"), ("twitch", "all"), ("youtube", "all")]
+    sent.clear()
+    chat.post("x" * 600)
+    assert [(m["platform"], len(m["message"])) for m in sent] == [("twitch", 500), ("youtube", 200)]
 
 
 DONATE = [{"name": "donate", "text": "Tips: here"}]
@@ -278,9 +313,49 @@ def test_tip_and_kofi_answer_like_donate():
     assert c.answer("tip", facts) is None
 
 
+def test_the_prime_reminder_is_second_on_twitch_and_never_on_youtube():
+    now = [0.0]
+    c = Commands({"replies": DONATE}, clock=lambda: now[0])
+    said = {"youtube": [], "twitch": []}
+    for minute in range(0, 310, 10):
+        now[0] = minute * 60.0
+        for platform in said:
+            c.seen(platform)
+            if text := c.reminder(platform, "wot", 1800.0):
+                said[platform].append(text)
+    assert said["twitch"][0] == "Tips: here" and said["twitch"][1].startswith("💜 Got Prime?")
+    assert said["twitch"][1].endswith("https://www.twitch.tv/subs/razorwavetv")
+    assert len(said["youtube"]) == 5 and not any("Prime" in line for line in said["youtube"])
+    c.set({"remind_lines": c.remind_lines, "remind_twitch": [*c.remind_twitch, "x" * 500]})
+    assert Commands(c.to_dict()).remind_twitch == c.remind_twitch
+    with pytest.raises(ValueError):
+        c.set({"remind_twitch": ["x" * 501]})
+
+
+def test_a_reply_for_one_chat():
+    c, long = Commands(), "Prime " + "x" * 300
+    c.set({"replies": [{"name": "prime", "text": long, "chat": "twitch"}, {"name": "pc", "text": "Fast"}]})
+    f = facts("wows")
+    assert c.ask("twitch", "prime", lambda: f) == long                   # whole: Twitch takes 500 characters
+    assert c.is_echo("twitch", long)
+    assert c.ask("youtube", "prime", lambda: f) is None
+    assert "!prime" in c.ask("twitch", "commands", lambda: f)
+    listed = c.ask("youtube", "commands", lambda: f)
+    assert "!pc" in listed and "!prime" not in listed
+    assert c.answer("prime", f) == long                                  # the dashboard's test box
+    a, b = {"name": "sub", "text": "A", "chat": "twitch"}, {"name": "sub", "text": "B", "chat": "youtube"}
+    c.set({"replies": [a, b]})
+    assert (c.answer("sub", f, "twitch"), c.answer("sub", f, "youtube")) == ("A", "B")
+    for bad in ([{**a, "text": long, "chat": ""}], [{**a, "chat": "kick"}], [{**a, "text": "x" * 501}],
+                [a, {**b, "chat": ""}]):
+        with pytest.raises(ValueError):
+            c.set({"replies": bad})
+
+
 def test_the_reminders_take_turns_on_each_platform():
     now = [0.0]
-    c = Commands({"replies": DONATE, "remind_lines": ["Two", " ", "Three"]}, clock=lambda: now[0])
+    c = Commands({"replies": DONATE, "remind_lines": ["Two", " ", "Three"],
+                  "remind_twitch": []}, clock=lambda: now[0])
     said = {"youtube": [], "twitch": []}
     for minute in range(0, 260, 10):
         now[0] = minute * 60.0
