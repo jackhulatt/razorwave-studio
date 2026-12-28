@@ -136,6 +136,12 @@ def make_handler(app, preview_dir: Path = PREVIEW_DIR):
                 self._json(app.feed.state(path.split("/")[1]))
             elif path == "/live/ping":                   # a page asking whether the app is back
                 self._send(204, b"", "text/plain")
+            elif path.startswith("/live/voice/"):        # what the alert showing says, never saved
+                said = app.alerts.said
+                if said and path == f"/live/voice/{said[0]}.wav":
+                    self._send(200, said[1], "audio/wav")
+                else:
+                    self._send(404, b"not found", "text/plain")
             elif path == "/live/sessions":
                 self._json(app.session_list())
             elif path == "/live/grind-tanks":
@@ -225,6 +231,8 @@ def make_handler(app, preview_dir: Path = PREVIEW_DIR):
                     if app.headless or app.engine.dry_run:
                         raise ValueError("Microphone controls are off in dry runs.")
                     reply = app.microphone.change(payload.get("action"), payload.get("preset", "studio"))
+                elif module == "live" and cmd == "voice_try":
+                    reply = app.try_voice(payload)        # waits on the voice, not on the main loop
                 elif module == "live" and cmd == "obs_scenes":
                     reply = app.obs_scenes()              # waits on OBS, not on the main loop
                 elif module == "live" and cmd == "obs_sources":

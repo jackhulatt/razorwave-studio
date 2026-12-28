@@ -220,4 +220,9 @@ ol.alerts button { flex: none; }
 #alQueue .now.up { border-left-color: var(--go); }
 @media (max-width: 600px) { ol.alerts li { flex-wrap: wrap; } ol.alerts .grow { flex-basis: 100%; } }
 #alQueue q, ol.alerts q { display: block; }
+.held { color: var(--go-dark); font-weight: 600; }
+.held:empty { display: none; }
+ol.alerts li.ask { flex-wrap: wrap; }
+ol.alerts li.ask .grow { flex-basis: 100%; }
+ol.alerts li.ask [data-do=allow] { background: var(--go); border-color: var(--go); color: #fff; }
 #alQueue q.off, ol.alerts q.off { color: var(--faint); text-decoration: line-through; }

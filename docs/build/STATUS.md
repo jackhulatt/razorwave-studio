@@ -1,5 +1,25 @@
 # Status
 
+## Live alerts handover · messages read out · 29 December 2026 Taipei
+
+On `codex/read-aloud`, on top of `codex/live-alerts`. Not merged or deployed. Jack tried it on 29 December and says it works great. Details: [Reading messages out](15-read-aloud.md).
+
+- **What's read** · Resubs, bits from 100 up, Super Chats, YouTube member milestones and public Ko-fi tips. Bits, Super Chats and
+  milestones now show their message on the card too.
+- **Voice** · Kokoro's George, Jack's pick from samples. Made on his PC, in a process of its own. Windows George if that fails.
+- **Safety** · Ask me first is on, so nothing people write is shown or said until Jack allows it. A word list in
+  `data/live/alert-words.txt`, with 23 words to start from. A ban, timeout or deleted message takes it away. Nothing is read on
+  the full-screen scenes. Ctrl+Alt+Backspace skips.
+- **New files** · `live/voice.py`, `live/aloud.py`, `tests/test_read_aloud.py`, and Kokoro's two files in `data/voice/` (not in git).
+
+**Tests** · 833 Python tests and Ruff passed. In a throwaway app with the real voice and pretend events: allow, hold on a listed
+word, skip mid-sentence, the box to hear any text, the word list, and one page speaking at a time, with the dashboard open and
+closed. George started 2.8 seconds in, as planned, and took 0.9 to 3.6 seconds to make. **Not tested: OBS, beside a game, the
+hotkey in a game, how loud it is next to the mic, or real bits, Super Chats, milestones and Ko-fi tips.**
+
+**Next** · Jack restarts Live and tries the Resubs, Bits and Ko-fi test buttons with OBS and a game open. Then a real stream with Ask me
+first on. Read Twitch's and YouTube's rules on read-out messages before turning it off.
+
 ## Live alerts handover · the new look, and Ko-fi tips · 29 December 2026 Taipei
 
 On `codex/live-alerts` with the work below. Not merged. Details:

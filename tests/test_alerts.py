@@ -76,7 +76,7 @@ def test_the_wording(msg, said):
 
 def test_which_messages_are_shown():
     assert read_alert(twitch("ReSub", cumulativeMonths=7, text="  still\n bad "))["message"] == "still bad"
-    for other in (twitch("Cheer", bits=5, text="hi"), youtube("SuperChat", message="hi", amount="£5.00"),
+    for other in (twitch("Cheer", bits=5), youtube("SuperChat", amount="£5.00"),
                   twitch("ReSub", text="see spam.com"), twitch("ReSub", text=None), twitch("ReSub")):
         card = read_alert(other)
         assert card["message"] is None and "£" not in json.dumps(card)
@@ -98,7 +98,7 @@ def test_what_isnt_an_alert():
 @pytest.fixture
 def alerts():
     now = [1000.0]
-    a = Alerts(clock=lambda: now[0])
+    a = Alerts({"ask": False}, clock=lambda: now[0])
     a.now = now
     return a
 

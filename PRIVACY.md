@@ -22,8 +22,9 @@ name, and no name is saved. To be removed sooner, use the contact below.
 
 **Alerts.** The name of someone who follows, subscribes, cheers, raids, becomes a member, sends a Super Chat, supports on Ko-fi
 or wins a prediction is shown on stream for a few seconds. So is the message a Twitch subscriber chose to share when they
-resubscribed, or one sent with a public Ko-fi tip. A Ko-fi payment that isn't marked public shows no name and no message.
-The alerts don't save either.
+resubscribed, or one sent with bits, a Super Chat, a YouTube membership milestone or a public Ko-fi tip. The name and message
+may also be read out by a computer voice, made on the owner's computer. A Ko-fi payment that isn't marked public shows no name
+and no message. The alerts don't save either.
 
 **Votes.** When the owner asks chat a question, viewers' answers are counted while the vote is open. Who answered what isn't
 shown or saved, only the totals.

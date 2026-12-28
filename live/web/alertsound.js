@@ -2,8 +2,10 @@
 // phrase as the sun comes up. One phrase per sky. All made here with the Web Audio API: no samples, nothing
 // to license.
 //
+//   AlertSound.hear(alert, sound, volume)  the alert's sound and its voice, for whichever page plays them
 //   AlertSound.play(sky, age)            age: how long the alert has been up, so it lands with the cut
 //   AlertSound.unlock()                  call on a click: browsers keep a page silent until then. Then ask `ready`
+//   AlertSound.say(url, at, age, volume) a message read out (live/voice.py), `at` seconds into the alert
 //   AlertSound.stop()                    fade out what's playing
 //   AlertSound.render(c, out, sky, t)    into any audio context, to measure one: the card comes in at t
 const AlertSound = (() => {
@@ -13,7 +15,7 @@ const AlertSound = (() => {
   const hz = n => 440 * 2 ** ((n - 69) / 12);       // from a MIDI note number
   // how loud each one is, set from measurements so none jumps out
   const TRIM = { dusk: 0.60, sunset: 0.64, golden: 0.66, moon: 0.85, blaze: 0.88, daybreak: 0.60, aurora: 0.69 };
-  let ctx = null, last = null, made = null;
+  let ctx = null, last = null, voice = null, made = null;
 
   function hiss(c, seconds) {
     const b = c.createBuffer(1, Math.ceil(c.sampleRate * seconds), c.sampleRate), d = b.getChannelData(0);
@@ -196,11 +198,12 @@ const AlertSound = (() => {
   }
 
   function stop() {
-    if (!last) return;
-    const g = last;
-    last = null;
-    g.gain.setTargetAtTime(0, ctx.currentTime, .03);
-    setTimeout(() => g.disconnect(), 400);
+    for (const g of [last, voice]) if (g) {
+      g.gain.cancelScheduledValues(ctx.currentTime);
+      g.gain.setTargetAtTime(0, ctx.currentTime, .03);
+      setTimeout(() => g.disconnect(), 400);
+    }
+    last = voice = null;
   }
 
   return {
@@ -221,6 +224,26 @@ const AlertSound = (() => {
         // too late for the cut: from the cut onwards, rather than half a sound
         render(ctx, last, sky, ctx.currentTime + Math.max(.08 - CUT, Math.min(LEAD, LEAD - age)));
       } catch (e) { /* no audio: stay silent */ }
+    },
+    async say(url, at = 0, age = 0, volume = 100) {
+      try {
+        this.unlock();
+        const due = ctx.currentTime + at - age, g = voice = ctx.createGain();
+        g.gain.value = volume / 100;
+        g.connect(ctx.destination);
+        const got = await fetch(url);
+        if (!got.ok) return;
+        const sound = await ctx.decodeAudioData(await got.arrayBuffer());
+        if (voice !== g) return;                    // skipped while it loaded
+        const s = ctx.createBufferSource(), begin = Math.max(due, ctx.currentTime + .02);
+        s.buffer = sound; s.connect(g); s.start(begin);
+        if (last) last.gain.setTargetAtTime(.35, Math.max(ctx.currentTime, begin - .15), .1);   // the music makes room
+      } catch (e) { /* no voice: the card still shows it */ }
+    },
+    hear(alert, sound, volume) {
+      const age = Date.now() / 1000 - alert.at;
+      if (sound) this.play(alert.sky, age); else stop();
+      if (alert.voice) this.say(`/live/voice/${Number(alert.id)}.wav`, alert.voice.at, age, volume);
     },
   };
 })();

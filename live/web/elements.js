@@ -687,9 +687,9 @@ const Elements = (() => {
           if (over() > 1) box.style.transform = `scale(${size.h / box.offsetHeight})`;
         }
         el._alert = a.id;
-        if (fresh && age < 2 && live.alerts.sound && live.settings?.sounds !== false) {
+        if (fresh && age < 2 && (live.alerts.sound || a.voice) && live.settings?.sounds !== false) {
           AlertSound.unlock();                           // ready to go by the time it's needed
-          const play = () => AlertSound.play(a.sky, Date.now() / 1000 - a.at);
+          const play = () => AlertSound.hear(a, live.alerts.sound, live.alerts.volume);
           if (!live.alerts.here) play();
           else setTimeout(() => {                        // an open dashboard goes first (alerts.py, TAKE)
             const now = LiveBus.states.live?.alerts?.current;

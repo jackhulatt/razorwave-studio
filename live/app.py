@@ -18,6 +18,7 @@ on the dashboard instead of stopping anything.
 
 from __future__ import annotations
 
+import base64
 import copy
 import json
 import os
@@ -48,6 +49,7 @@ from chaos.triggers import RandomTimer, Wheel
 
 from . import layout
 from .alerts import Alerts
+from .aloud import Words, spoken
 from .averages import Averages
 from .broadcast import MARKERS, Broadcast, battle_info
 from .commands import PLATFORMS, Commands, command_name
@@ -79,6 +81,7 @@ from .tanks.stats import TankStats
 from .tanks.vehicles import Vehicles
 from .tanks.watcher import TanksThread, find_game
 from .titles import DEFAULT_TITLE, ROLES, SCENE_KEYS, TITLES, Title, game_title, scene_for, scene_roles
+from .voice import LIMIT, Voice
 from .votes import Votes, asking, read_vote
 
 DATA_DIR = Path("data") / "live"
@@ -94,6 +97,7 @@ LIVE_HOTKEYS = {
     "mark": "ctrl+alt+f3",
     "ship_spin": "ctrl+alt+f5",
     "ship_lock": "ctrl+alt+f6",
+    "alert_skip": "ctrl+alt+backspace",  # not a letter: letting go of one mid-turn would never reach the game
 }
 
 CARD_SECONDS = 20.0                                 # how long a new Tanks result has the corner to itself
@@ -616,7 +620,9 @@ class LiveApp:
         self.supporters = Supporters(self._read_saved(self.supporters_path, "the supporters"))
         # a card on stream for each follow, sub, raid...
         self.alerts_path = data_dir / "alerts.json"
-        self.alerts = Alerts(self._read_saved(self.alerts_path, "the alerts"))
+        self.alert_words_path = data_dir / "alert-words.txt"
+        self.alerts = Alerts(self._read_saved(self.alerts_path, "the alerts"), words=self._read_words())
+        self.voice: Voice | None = None            # set by the Windows run function: reads messages out
         self.averages = Averages(data_dir / "damage.json")
         self.run_action: Callable[[str, dict], bool] | None = None
         self.list_actions: Callable[[], bool] | None = None
@@ -886,6 +892,10 @@ class LiveApp:
             for platform in PLATFORMS:
                 if text := self.commands.reminder(platform, self.title_id, CHAT_AWAKE):
                     self._announce(text, platform)
+        scene, ending = self.follower.scene, self.settings["obs"]["ending_scene"]
+        self.alerts.away = "" if scene not in self._screen_scenes() else "end" if scene == ending else "wait"
+        self.alerts.muted = not self.settings["sounds"]
+        self.alerts.voice = self.voice and self.voice.ask
         self.alerts.tick()
         if self.alerts.dirty:
             self.alerts.dirty = False
@@ -1013,6 +1023,12 @@ class LiveApp:
             return {"play": self.alerts.take(p.get("id"))}
         elif cmd == "alert_skip":
             self.alerts.clear() if p.get("all") is True else self.alerts.skip(p.get("id"))
+        elif cmd == "alert_words":
+            if "text" in p:
+                text = str(p["text"])
+                self.alerts.set_words(Words(text))
+                self.alert_words_path.write_text(text, encoding="utf-8")
+            return {"text": "\n".join(self.alerts.words.words)}
         elif cmd == "alert_queue":
             self.alerts.change(p.get("do"), p.get("id"), p.get("on"))
         elif cmd == "predictions":
@@ -1715,6 +1731,31 @@ class LiveApp:
             text = f"OBS: {status.get('error')}"
             self.notices[:] = [n for n in self.notices if not n.startswith("OBS: ")] + [text]
 
+    def _read_words(self) -> str:
+        """The words that hold back a message. Without the file, none do."""
+        try:
+            text = self.alert_words_path.read_text(encoding="utf-8")
+            Words(text)
+            return text
+        except FileNotFoundError:
+            return ""
+        except (OSError, ValueError) as exc:
+            self.notices.append(f"couldn't read the alerts' word list: {exc}")
+            return ""
+
+    def try_voice(self, payload: dict) -> dict:
+        """The dashboard's "Hear it": only that page plays it. Runs on the server thread, which waits."""
+        text = str(payload.get("text") or "")[:200]
+        said = spoken(text)
+        if said is None:
+            raise ValueError("There's nothing in that to say")
+        if self.voice is None:
+            raise ValueError("The voice only runs in the full app")
+        take = self.voice.ask(said)
+        if not take.done.wait(2 * LIMIT) or not take.wav:
+            raise ValueError("The voice isn't working")
+        return {"wav": base64.b64encode(take.wav).decode(), "listed": self.alerts.words.found(text)}
+
     def obs_scenes(self) -> dict:
         """The scene names in OBS, for the dashboard's pickers (runs on the server thread)."""
         return self.obs.scenes()
@@ -1790,7 +1831,8 @@ class LiveApp:
             "predictions": {**self.predictions.state(), "typing": self.commands.on},
             "votes": self.votes.state(),
             "supporters": self.supporters.state(),
-            "alerts": self.alerts.state(),
+            "alerts": {**self.alerts.state(), "voice_problem": self.voice.problem if self.voice
+                       else "The voice only runs in the full app."},
             "notices": list(self.notices),
             "save_error": self.store.last_error,
             "hotkeys": {k: h.text for k, h in self.hotkeys.items()},
@@ -1854,6 +1896,7 @@ class LiveApp:
                 return line["uid"] == r.user_id
             return not r.name or line["name"].casefold() == r.name.casefold()
         self._remove_chat(gone)
+        self.alerts.moderated(r.platform, r.user_id, r.name, r.message_id)
 
     def _chat_facts(self) -> dict:
         s, topic = self.session, self.settings["topic"]
@@ -2131,6 +2174,8 @@ class LiveApp:
         self.monitor.stop.set()
         self.filt.clear()
         self.microphone.shutdown()
+        if self.voice is not None:
+            self.voice.close()
         for worker in self.selectors.values():
             worker.stop()
         self.obs.stop()
@@ -2325,6 +2370,7 @@ def _run_windows(profile: Profile, port: int, dry_run: bool, allow_non_admin: bo
                              on_live=lambda kind, data: app.calls.put(
                                  ("streamerbot", {"kind": kind, "data": data})))
     app.run_action, app.list_actions = chat.run_action, chat.list_actions
+    app.voice = Voice(log=app.log)
     app.ship_stats, app.ship_build = app._ship_stats, app._ship_build
     if profile.chat.post_messages:
         ctrl.post = chat.post

@@ -16,6 +16,7 @@ dependencies = [
     "websockets>=17.4",
     "sounddevice>=0.5 ; sys_platform == 'win32'",
     "numpy>=2.4.6",
+    "kokoro-onnx>=0.7 ; sys_platform == 'win32'",
 ]
 
 [dependency-groups]
