@@ -1,5 +1,24 @@
 # Status
 
+## Live overlay handover · a new look to match the alerts · 29 December 2026 Taipei
+
+Planned with Jack from mock-ups. Nothing is built or deployed yet. Plan: [Nightfall](16-overlay-look.md).
+
+- **Look** · Dark indigo panels and square corners. On the port card, ships float on a dusk sea and tanks stand on dark ground.
+  The sun, bright pink and big skies stay with the alerts.
+- **Battle widget** · Same size, bigger text, plus the battle number. A shallow slash divides the ship or tank from the topic.
+- **Chaos** · Restyled to match. Alerts will wait until a vote or roll is over, as they share the same spot.
+- **Switching** · A new choice in Preview → Look. Combined stays the default until Jack switches.
+- **Bars** · Amber, matching the spin result. Blue is kept for wins.
+- **Extras, built last** · Eight skies: 30 minutes for the first, then 15 each, and round again. A faint tint on the port's background to match. A short glide when a new ship or tank comes up.
+- **New cards** · Last battle for Warships, in the top right between a battle and the next spin. Tanks has one already.
+  Between battles it takes turns with Best battle tonight, Best performer this month and Top this month. "Last battle (best this month)" and badges mark a good one.
+- **Dropped** · A landscape along the bottom bar, a slash on the port card, and W/L on the widget.
+
+**Tests** · Mock-ups only, with made-up numbers. No code changed. 858 Python tests and Ruff pass on the branch. Not tried in OBS.
+
+**Next** · Step 1 on a new branch from `codex/read-aloud`.
+
 ## Live alerts handover · messages read out · 29 December 2026 Taipei
 
 On `codex/read-aloud`, on top of `codex/live-alerts`. Not merged or deployed. Jack tried it on 29 December and says it works great. Details: [Reading messages out](15-read-aloud.md).

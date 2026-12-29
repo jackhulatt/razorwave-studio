@@ -58,6 +58,8 @@ Jack, 26 Dec 2026: his countdown timer and Twitch scenes, built into the app. `/
 Code: `live/screens.py`, `live/web/screen.html`, `live/web/countdown.js`.
 
 ## Look (`/preview` → Look)
+**29 Dec 2026:** a fourth style to match the alerts is planned in [Nightfall](16-overlay-look.md). The layout below doesn't change.
+
 Jack, 10 Dec: the flat card felt "too corporate, too tryhard"; clarity matters most because people watch on phones. `settings.look` holds three choices, tried live in Preview and saved with "Use this look on stream":
 - **Style:** `flat` (default, Jack's pick after trying both: the printed card, thick borders, hard shadows) or `soft` (white cards, rounded corners, a hairline edge, no shadows, bigger chat text).
 - **Font:** Fredoka headings + Nunito text (default, Jack's pick, 10 Dec). Also Inter, Anton + Inter (the old one, in capitals), Nunito, Lexend, Atkinson Hyperlegible, Rubik, Outfit. Headings are in capitals only with Anton. Inter, Anton, Fredoka and Nunito are bundled in `streamui/web/fonts/` (all OFL, licence texts alongside), so the stream needs no internet for them. The other trial fonts still load from Google Fonts.

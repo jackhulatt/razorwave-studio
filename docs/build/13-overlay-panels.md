@@ -46,7 +46,7 @@ Jack doesn't like the current colours and fonts (flat Fredoka/Nunito, pink headi
 
 ## 4. Ideas from Jack's first replay test (11 Dec 2026)
 - **In-battle widget:** no shadow or 3D, like the port panels. "Battle 1" and the results boxes aren't much use to a viewer mid-battle; show what is: the ship with tier and class, map and battle type, what's at stake in the mode, the chaos effect. Plan and mock up before building (Jack: "no code now")
-- **"Last battle" card** in the rotating side panel after a battle: ship, result, damage, kills, spotting (from `battle["replay"]`, M1b step 2). Jack's own numbers only
+- **"Last battle" card** in the rotating side panel after a battle: ship, result, damage, kills, spotting (from `battle["replay"]`, M1b step 2). Jack's own numbers only. Planned in [16](16-overlay-look.md#last-battle-for-warships)
 
 ## Branch
 M1 and the core M1b replay work have merged. Use a dedicated milestone branch for overlay work.
