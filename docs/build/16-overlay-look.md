@@ -1,6 +1,6 @@
 # The overlay's new look: Nightfall
 
-**Status (29 December 2026): steps 1 to 6 of 8 built on `codex/overlay-nightfall`, except the Warships badges. Not yet tried by Jack.** Jack picked the direction and has been through three rounds of notes. The
+**Status (29 December 2026): all 8 steps built on `codex/overlay-nightfall`, except the Warships badges. It's the default look. Jack has streamed with steps 1 to 6 and loves it; the skies, tint and glide are new since then.** Jack picked the direction and has been through three rounds of notes. The
 drawings are on a private board that only Jack can open: [Razorwave overlay concepts](https://claude.ai/artifact/EWpksdkowxZ8cUEMSCLszg#page-pick), page "The design".
 "Nightfall" is a working name.
 
@@ -278,8 +278,8 @@ ships 56 px from the left, tanks 48 px from the right. The words fade in where t
 Start a new branch, `codex/overlay-nightfall`, **from `codex/read-aloud`**: the new alerts aren't on `main`.
 That branch was pushed to GitHub on 29 December.
 
-**It's a fourth choice in `settings.look`, not a replacement.** `combined` stays the default until Jack switches. He compares them in
-Preview → Look and can switch back.
+**It's a fourth choice in `settings.look`, not a replacement.** It became the default on 29 December, once Jack had streamed with it. The other looks are still in
+Preview → Look, and a look that's already saved is kept.
 
 **Trap:** a lot of today's layout is tied to the word "combined". A separate style would lose it: the card sizes in `look.css`, the lettered W/L boxes and the
 second handle before the first battle (`topic` in `elements.js`), and the chat name colours. So `nightfall` keeps the `look-combined`
@@ -315,12 +315,18 @@ Each step can be tried in Preview or a throwaway app, and stream is untouched un
 5. **Battle. Built 29 December.** Widget with the grind choice, battle chat, predictions.
 6. **Chaos. Built 29 December.** The restyle, then alerts waiting, which works in every look.
 7. **Jack tries it in OBS**, then on a stream. If he keeps it, make it the default in a separate change.
-   **Ready for him, 29 December, not tried yet.** His OBS (32.1.1, Chromium 127) supports all the CSS it uses. Offline, with the app run from this branch:
+   **Done, 29 December: "i love nightfall on stream". It's now the default.** What he was asked to look at: his OBS (32.1.1, Chromium 127) supports all the CSS it uses. Offline, with the app run from this branch:
    - Port and garage: a real ship and tank on the card, a spin, the cards taking turns, a test alert beside the card.
    - Both battle scenes: the widget on a real map, chat, a prediction, the Tanks grind choice.
    - Warships battle scene: a chaos roll with a test alert straight after it. The alert should wait.
    - Then a stream: is the small text readable on a phone, and does the game still catch the eye first?
-8. **Extras:** the eight skies, then the faint tint, then the glide.
+8. **Extras: the eight skies, the faint tint and the glide. Built 29 December.** Not tried in OBS yet.
+   - `live/sky.py` has the timing, and `_move_sky` in `live/app.py` holds a change until the port is off screen: OBS's scene decides, or the game where the scene isn't one Jack picked.
+     Starting or stopping the stream is the one change that doesn't wait. It needs "follow OBS" on, which it is.
+   - Each sky is a block of colours in `look.css`, `html.look-nightfall[data-sky="…"]`. `look.js` has their names, order and backdrops.
+   - The pages between battles lean with the sky. The battle pages, chaos and alerts don't.
+   - The glide is `Scene.glide`. New means a spun ship or a new Last battle in a different ship or tank from the last one that came up. If OBS has the scene hidden, it waits, then lets OBS's own fade go first.
+   - Preview → Look → Sky shows each one, for Nightfall only.
 
 ## Tests
 **Python and Ruff:** the new choices save and wrong ones are refused; old settings files still load; alerts wait for a vote and a roll, go

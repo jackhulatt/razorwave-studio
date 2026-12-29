@@ -65,6 +65,8 @@
   </div>
   <div class="block"><span class="label">Look</span>
     <div class="choice" id="lookStyle"><button data-v="combined">Combined</button><button data-v="nightfall">Nightfall</button><button data-v="flat">Flat card</button><button data-v="soft">Soft</button></div>
+    <div id="skyPick" hidden><span class="label" style="margin-top:10px">Sky</span><select id="sky"></select>
+      <p class="muted" style="font-size:13px">Preview only. On stream it follows how long you've been live.</p></div>
     <span class="label" style="margin-top:10px">Font</span><select id="lookFont"></select>
     <span class="label" style="margin-top:10px">Framed port background</span>
     <div class="choice" id="lookBg"><button data-v="charcoal">Charcoal</button><button data-v="nightfall">Nightfall</button><button data-v="slate">Slate</button><button data-v="navy">Navy</button><button data-v="plum">Plum</button><button data-v="paper">Paper</button></div>
@@ -115,7 +117,7 @@
 const $ = id => document.getElementById(id);
 const bus = window.LiveBus;
 const ui = bus.ui;
-Object.assign(ui, { page: "overlay", hud: "flat", canvas: 2560 });
+Object.assign(ui, { page: "overlay", hud: "flat", canvas: 2560, sky: 1 });
 let states = null;                    // the scenario's {live, chaos, selector}
 let settings = null;                  // preview's own copy of the overlay settings (the look is tried here)
 let gameBox = null;                   // where the game sits between battles (live/layout.py GAME_BOX)
@@ -144,7 +146,7 @@ function withSettings(m, s) {
   settings = settings || JSON.parse(JSON.stringify(s.settings));
   const text = $("topicText").value.trim();
   const topic = text ? { ...settings.topic, mode: "text", text } : settings.topic;
-  return { ...s, settings: { ...settings, topic, hud: ui.hud }, sources: s.sources || (real && real.sources), game_box: s.game_box || gameBox };
+  return { ...s, sky: ui.sky, settings: { ...settings, topic, hud: ui.hud }, sources: s.sources || (real && real.sources), game_box: s.game_box || gameBox };
 }
 function pushEvents(evs) { for (const { m, e } of evs || []) bus.deliver("ev", m, e); }
 function refreshLive() { if (states) bus.deliver("st", "live", withSettings("live", states.live)); bus.deliver("ui", null, ui); }
@@ -255,6 +257,7 @@ let savedLook = "";
 function look() { return settings.look = { ...StreamLook.DEFAULT, ...(settings.look || {}) }; }
 function showLook() {
   mark("lookStyle", look().style); mark("lookBg", look().backdrop); $("lookFont").value = look().font;
+  $("skyPick").hidden = look().style !== "nightfall";
   $("lookMsg").textContent = JSON.stringify(look()) === savedLook ? "This is the look on stream now."
     : "Only this preview shows the change.";
 }
@@ -265,6 +268,10 @@ function setLook(key, value) {
 }
 function setupLook() {
   $("lookFont").innerHTML = Object.entries(StreamLook.FONTS).map(([id, f]) => `<option value="${id}">${f.name}</option>`).join("");
+  $("sky").innerHTML = ["Just after sunset", "Dusk", "Deep night", "First light", "Sunrise", "Daylight", "Late afternoon", "Golden hour"]
+    .map((name, i) => `<option value="${i}">${name}</option>`).join("");
+  $("sky").value = ui.sky;
+  $("sky").onchange = () => { ui.sky = Number($("sky").value); refreshLive(); };
   savedLook = JSON.stringify(look());
   $("lookStyle").onclick = ev => ev.target.dataset.v && setLook("style", ev.target.dataset.v);
   $("lookBg").onclick = ev => ev.target.dataset.v && setLook("backdrop", ev.target.dataset.v);

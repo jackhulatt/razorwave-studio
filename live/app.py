@@ -72,6 +72,7 @@ from .replays.watcher import WatcherThread, find_replays_folder
 from .scenes import SceneFollower, SceneWatcher
 from .screens import SCREEN_KEYS, SCREENS, Screens
 from .session import BETWEEN, SHIP_RULES, Session, SessionError
+from .sky import CLEAR, DUSK, sky_at
 from .store import StateStore, write_json_atomic
 from .supporters import Supporters, read_event
 from .tanks.grinds import Grinds, GrindThread
@@ -123,7 +124,7 @@ DEFAULT_SETTINGS = {
     "sounds": True,
     # the stream look (Jack, 10 Dec: clearer, less corporate): soft | flat, font, framed-port backdrop.
     # Tried and saved in /preview (live/web/look.js has the fonts)
-    "look": {"style": "combined", "font": "montserrat", "backdrop": "charcoal"},
+    "look": {"style": "nightfall", "font": "montserrat", "backdrop": "nightfall"},
     # the bottom bar between battles: the current activity, or Jack's own text ("Ranked grind")
     # youtube/twitch/kofi: channel handles shown in the bottom bar with the platform's logo; empty hides one
     "topic": {"mode": "activity", "text": "", "youtube": "@RazorwaveTV", "twitch": "@RazorwaveTV",
@@ -646,6 +647,7 @@ class LiveApp:
             lambda: any(s.phase == "battle" for s in self.sessions.values()),
             lambda path: self.read_results(path, self.settings["replays"].get("defs", "")),
             lambda title, battles: self.calls.put(("month", {"title": title, "battles": battles})))
+        self.sky, self._sky_live = DUSK, False       # behind Nightfall's cards, and whether that was live
         self._month_cards: tuple = ()                # (what they were made from, the cards)
         self._ship_cards: dict[int, dict] = {}
         self._corner_kinds: tuple = ()               # the cards in this round, and when it began
@@ -768,6 +770,23 @@ class LiveApp:
         if ctrl.run_state == "running" and (ctrl.vote or ctrl.wheel.pending):
             return True
         return ctrl.run_state in ("running", "paused") and self.engine.clock() < self._reel_until
+
+    def _port_showing(self) -> bool:
+        """The port or garage may be on screen. OBS's scene decides where it's known, or else the game."""
+        scene = self.follower.scene
+        role = scene_roles(self.settings["obs"]).get(scene, (None, None))[1]
+        if self._scene_address() is None or not (role or scene in self._screen_scenes()):
+            return self.session.phase != "battle"
+        return role == "between" or self.follower.clock() - self.follower.since < CLEAR
+
+    def _move_sky(self) -> None:
+        """The sky for the time streamed. Nobody should see it change, so it waits until the port is off
+        screen, apart from when the stream starts or stops."""
+        streamed = self.monitor.stream.get("duration_ms")
+        live, now = streamed is not None, sky_at(streamed)
+        if now != self.sky and (live != self._sky_live or not self._port_showing()):
+            self.sky = now
+        self._sky_live = live
 
     def _screen_scenes(self) -> set[str]:
         """The OBS scenes with only a full-screen page: Starting soon, Be right back, Stream ending."""
@@ -933,6 +952,7 @@ class LiveApp:
         self.alerts.muted = not self.settings["sounds"]
         self.alerts.voice = self.voice and self.voice.ask
         self.alerts.chaos = self._chaos_in_the_way()
+        self._move_sky()
         self.alerts.tick()
         self.ctrl.timer_waits = self.alerts.current is not None
         if self.alerts.dirty:
@@ -1993,6 +2013,7 @@ class LiveApp:
             "tanks": {**self.tanks.status, "note": self.tank_note},
             "grinds": self._grind_state(),
             "corner": self._corner(),
+            "sky": self.sky,
             "screens": self.screens.state(),
             "commands": self.commands.state(),
             "predictions": {**self.predictions.state(), "typing": self.commands.on},

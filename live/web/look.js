@@ -17,11 +17,14 @@
     outfit:   { name: "Outfit", sans: "Outfit", display: "Outfit", weight: 700, google: "Outfit:wght@400;500;600;700;800;900" },
   };
   const BACKDROPS = { charcoal: "#0e1620", nightfall: "#0a0719", slate: "#2a313b", navy: "#1d2a3a", plum: "#3a2a3e", paper: "#f3eee5" };
-  const DEFAULT = { style: "combined", font: "montserrat", backdrop: "charcoal" };
+  const DEFAULT = { style: "nightfall", font: "montserrat", backdrop: "nightfall" };
   // what each style's button in /preview also sets
-  const PRESETS = { combined: DEFAULT, nightfall: { ...DEFAULT, style: "nightfall", backdrop: "nightfall" } };
+  const PRESETS = { combined: { ...DEFAULT, style: "combined", backdrop: "charcoal" }, nightfall: DEFAULT };
   // Nightfall is Combined's layout in its own colours (docs/build/16-overlay-look.md): it has both classes
   const CLASSES = { soft: ["soft"], flat: ["flat"], combined: ["combined"], nightfall: ["combined", "nightfall"] };
+  // Nightfall's skies in the order of live/sky.py, and the port's backdrop leaning the same way
+  const SKIES = { sunset: "#0c0716", dusk: BACKDROPS.nightfall, night: "#050513", "first-light": "#060918",
+    sunrise: "#090a19", daylight: "#050d1b", afternoon: "#070b1a", golden: "#0e0716" };
   let drawn = "";
 
   // Combined's layout, whichever colours it's in
@@ -29,13 +32,18 @@
 
   const nightfall = live => live?.settings?.look?.style === "nightfall";
 
-  function apply(live) {
+  const sky = live => Object.keys(SKIES)[live?.sky ?? 1] || "dusk";
+
+  // port: a page between battles, which leans with the sky. In battle Nightfall is always dusk
+  function apply(live, port = false) {
     const look = { ...DEFAULT, ...(((live || {}).settings || {}).look || {}) };
-    const key = JSON.stringify(look);
+    const now = nightfall({ settings: { look } }) ? port ? sky(live) : "dusk" : "";
+    const key = JSON.stringify([look, now]);
     if (key === drawn) return;
     drawn = key;
     const f = FONTS[look.font] || FONTS.inter, root = document.documentElement;
     for (const c of Object.keys(CLASSES)) root.classList.toggle("look-" + c, (CLASSES[look.style] || []).includes(c));
+    if (now) root.dataset.sky = now; else delete root.dataset.sky;
     if (f.google && !document.getElementById(`font-${look.font}`)) {
       const l = document.createElement("link");
       l.id = `font-${look.font}`; l.rel = "stylesheet";
@@ -49,8 +57,9 @@
     root.style.setProperty("--display-weight", f.weight);
     root.style.setProperty("--display-case", caps ? "uppercase" : "none");
     if (caps) root.style.removeProperty("--display-lh"); else root.style.setProperty("--display-lh", 1.08);
-    root.style.setProperty("--backdrop", BACKDROPS[look.backdrop] || BACKDROPS.slate);
+    root.style.setProperty("--backdrop", now && look.backdrop === "nightfall" ? SKIES[now]
+      : BACKDROPS[look.backdrop] || BACKDROPS.slate);
   }
 
-  window.StreamLook = { apply, combined, nightfall, FONTS, BACKDROPS, DEFAULT, PRESETS };
+  window.StreamLook = { apply, combined, nightfall, sky, FONTS, BACKDROPS, SKIES, DEFAULT, PRESETS };
 })();

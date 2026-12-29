@@ -436,6 +436,18 @@ const Elements = (() => {
     }
   }
 
+  // a different ship or tank than the last one that came up. `at`: when its battle was read, as an older result
+  // can be back in its turn. The first one after the page opens doesn't count: it was there already
+  function isNew(el, ship, at) {
+    if (at) {
+      if (at <= (el._at || 0)) return false;
+      el._at = at;
+    }
+    const before = el._ship;
+    el._ship = ship;
+    return before !== undefined && before !== ship;
+  }
+
   function cornerCard(el, live, turn) {
     if (!put(el, turn.kind === "grinds" ? grindsCard(live) : turn.kind === "last" || turn.kind === "best" ? battleCard(turn, live) : monthCard(turn, live))) return;
     Scene.place(el);
@@ -811,12 +823,18 @@ const Elements = (() => {
         fetchAhead(live);
         const key = turn && `${turn.kind} ${turn.at || ""}`, swapped = turn && el._turn !== key;
         el._turn = key;
-        if (swapped) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: "ease-out" });
+        const spin = sel && sel.state !== "spinning" && !spinNow ? sel.result : null;
+        const fresh = turn ? turn.kind === "last" && isNew(el, (turn.ship || {}).name, turn.at) : Boolean(spin) && isNew(el, spin.name);
+        if (sel && !spun) el._ship ??= "";
+        const glides = fresh && Scene.on(live), old = el.hidden ? null : el.firstElementChild;
+        if (swapped && !glides) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: "ease-out" });
         if (turn && turn.kind !== "pool") {
           stopReel();
           el.className = "fill";
           el.style.setProperty("--u", `${Math.min(size.w / 568, size.h / 469)}px`);
-          return cornerCard(el, live, turn);
+          cornerCard(el, live, turn);
+          if (glides) Scene.glide(el, old);
+          return;
         }
         if (!sel) return false;
         const c = sel.state !== "spinning" ? sel.result : null;
@@ -847,6 +865,7 @@ const Elements = (() => {
           <div class="stats">${stats.map(([k, v]) => `<div><b>${esc(v)}</b><span>${k}</span></div>`).join("")}</div>
         </div>`)) return;
         Scene.place(el);
+        if (glides) Scene.glide(el, old);
         requestAnimationFrame(() => {                        // long names: shrink until they fit
           const nm = el.querySelector(".nm");
           if (!nm) return;
@@ -871,6 +890,7 @@ const Elements = (() => {
       return;
     }
     document.title = def.title;
+    const port = !["widget", "battle-chat", "alerts"].includes(name);
     let live = null, sel = null, chat = null, chaos = null;
 
     if (def.crop) {
@@ -884,7 +904,7 @@ const Elements = (() => {
       };
       addEventListener("resize", fit); fit();
       LiveBus.on((kind, m, data) => {
-        if (kind === "st" && m === "live") { live = data; StreamLook.apply(live); frame.hidden = !def.show(live); }
+        if (kind === "st" && m === "live") { live = data; StreamLook.apply(live, port); frame.hidden = !def.show(live); }
       });
       return;
     }
@@ -892,7 +912,7 @@ const Elements = (() => {
     function draw() {
       if (!live) return;
       root._redraw = draw;
-      StreamLook.apply(live);
+      StreamLook.apply(live, port);
       const look = JSON.stringify(live.settings?.look);
       if (root._look !== look) { root._look = look; root._html = null; }
       const k = def.fill ? 1 : innerWidth / def.natural;

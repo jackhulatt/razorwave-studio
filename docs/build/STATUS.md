@@ -2,17 +2,19 @@
 
 ## Live overlay handover · a new look to match the alerts · 29 December 2026 Taipei
 
-Planned with Jack from mock-ups. Plan: [Nightfall](16-overlay-look.md). **Steps 1 to 6 of 8 are built** on `codex/overlay-nightfall`: the choice in
-Preview → Look, the port, the garage, the new cards (without the Warships badges), the battle widget, chat and predictions, and chaos. Combined is still the default. Jack has seen it running and likes it. Not known yet: how it looks on a stream.
+Planned with Jack from mock-ups. Plan: [Nightfall](16-overlay-look.md). **All 8 steps are built** on `codex/overlay-nightfall`, apart from the
+Warships badges. Jack has streamed with steps 1 to 6 and loves it, so Nightfall is now the default look. The skies, tint and glide came after that stream: he hasn't seen them running yet.
 
 - **Look** · Dark indigo panels and square corners. On the port card, ships float on a dusk sea and tanks stand on dark ground.
   The sun, bright pink and big skies stay with the alerts.
 - **Battle widget** · Same size, bigger text, plus the battle number. A shallow slash divides the ship or tank from the topic.
 - **Chaos** · Restyled to match, in Nightfall only. **In every look**, alerts now wait until a vote or roll is over, as they share the same spot: 60 seconds at most, and only in the battle scene.
   The random timer waits for an alert that's up. A roll Jack starts goes ahead. The Alerts tab says "Waiting for chaos".
-- **Switching** · A new choice in Preview → Look. Combined stays the default until Jack switches.
+- **Switching** · Preview → Look has all four. Nightfall is the default for a new setup, and a look that's already saved is kept.
 - **Bars** · Amber, matching the spin result. Blue is kept for wins.
-- **Extras, built last** · Eight skies: 30 minutes for the first, then 15 each, and round again. A faint tint on the port's background to match. A short glide when a new ship or tank comes up.
+- **Skies** · Eight, from just after sunset through the night and the next day: 30 minutes for the first, then 15 each, and round again. The port's background leans faintly to match.
+  It only changes while the port is off screen. Dusk when OBS isn't streaming. Preview → Look → Sky shows each one. New files: `live/sky.py`, `tests/test_sky.py`.
+- **Glide** · A new ship or tank slides in once and stops. Not for the same one again, nor when the cards take turns.
 - **New cards, in every look** · Last battle for Warships, in the top right between a battle and the next spin, like the one in Tanks.
   In both games it takes turns with Best battle tonight, Best performer this month and Top this month. "Last battle (best this month)" and the Tanks badges mark a good one.
   Seconds each, as Jack asked after seeing it: Last battle, Current grinds and the ship pool 30, Best battle tonight 15, the two monthly cards 5.
@@ -48,7 +50,11 @@ Not tried in OBS or beside a real game.
 **Amounts on alerts** · A Ko-fi tip or monthly payment now always shows how much ("£5. Repair bill sorted. Thanks."), in every look, also when the name is private. Super Chats and Super Stickers do too ("£5. Thank you very much."). Jack asked for both on 29 December.
 910 Python tests, 15 page tests and Ruff pass. Not tried with a real one of either. Streamer.bot's docs give YouTube's raw fields, but for Ko-fi only the names `amount` and `currency`: Ko-fi's own test tip would show it.
 
-**Next** · Step 7: Jack tries it in OBS, then on a stream (checklist in the plan, under Order). The Warships badges wait for Jack to check whether Friedrich Carl shows an Expert badge in game.
+**Tests, step 8** · 930 Python tests, 17 page tests and Ruff pass. Every sky was photographed with a very dark battleship and a tank, and the battle pages are identical in daylight and at dusk. 37 pictures of all four looks at dusk, before and after:
+no difference. The glide was filmed for a new ship, a new tank, a spin, the same ship again, cards taking turns, after a battle, a hidden scene and reduced motion. The drawings passed the stream-compression test earlier; the built pages
+haven't been through it. Not tried in OBS or on a stream.
+
+**Next** · Jack restarts the Live app and streams with the skies, tint and glide. Then the branch can be merged with the alerts it's built on. The Warships badges wait for Jack to check whether Friedrich Carl shows an Expert badge in game.
 Preview has no ship picture, Tanks scenes or new cards, so the sea is empty there.
 
 ## Live alerts handover · messages read out · 29 December 2026 Taipei

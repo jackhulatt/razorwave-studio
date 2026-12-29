@@ -29,7 +29,7 @@ This folder is the complete plan for the next big piece of work in `razorwave-st
 | `13-overlay-panels.md` | Overlay panels by mode, Jack's own text and choices, a new look (plan) |
 | `14-world-of-tanks.md` | World of Tanks mode: the game switch (T1) and automatic battles (T2) and tank spin (T3) and grind cards (T3b), all built; then chaos and challenges (plan) |
 | `15-read-aloud.md` | Reading alert messages out with a voice: safety, the voice, order of work |
-| `16-overlay-look.md` | Nightfall: a new look for the port and battle overlays to match the alerts (plan) |
+| `16-overlay-look.md` | Nightfall: a new look for the port and battle overlays to match the alerts (built) |
 | `seed/objectives.md` | Starting objective pools (from the paper bingo cards) |
 | `reference/bingo-card.html` | The approved card design as a working HTML/CSS reference |
 | `reference/*.png` | Rendered paper cards (the approved look) |

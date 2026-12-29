@@ -328,9 +328,9 @@ def test_bottom_bar_text_is_checked(make_app):
 
 def test_look_is_checked_and_merged(make_app):
     app = make_app()
-    assert app.settings["look"] == {"style": "combined", "font": "montserrat", "backdrop": "charcoal"}
+    assert app.settings["look"] == {"style": "nightfall", "font": "montserrat", "backdrop": "nightfall"}
     drive(app, "settings", {"look": {"font": "nunito"}})
-    assert app.settings["look"] == {"style": "combined", "font": "nunito", "backdrop": "charcoal"}
+    assert app.settings["look"] == {"style": "nightfall", "font": "nunito", "backdrop": "nightfall"}
     old = {"style": "flat", "font": "fredoka", "backdrop": "slate"}
     drive(app, "settings", {"look": old})
     assert app.settings["look"] == old
@@ -339,13 +339,9 @@ def test_look_is_checked_and_merged(make_app):
             drive(app, "settings", {"look": bad})
 
 
-def test_nightfall_is_a_choice_and_combined_stays_the_default(make_app):
+def test_nightfall_is_the_default_and_combined_is_kept_once_chosen(make_app):
     app = make_app()
-    assert app.settings["look"]["style"] == "combined"
-    night = {"style": "nightfall", "font": "montserrat", "backdrop": "nightfall"}
-    drive(app, "settings", {"look": night})
-    assert app.state()["settings"]["look"] == night
-    assert make_app().settings["look"] == night          # still there after a restart
+    assert app.state()["settings"]["look"]["style"] == "nightfall"
     drive(app, "settings", {"look": {"style": "combined", "backdrop": "charcoal"}})
     assert make_app().settings["look"] == {"style": "combined", "font": "montserrat", "backdrop": "charcoal"}
 

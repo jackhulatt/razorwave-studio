@@ -39,11 +39,36 @@ test("a picture's address can't break out of the page", () => {
   assert.equal(Scene.pic(live("nightfall"), ""), '<div class="pic"></div>');
 });
 
-test("every colour the drawings use is in the look", () => {
-  const css = web("look.css"), names = SIZES.flatMap((size) => ["wows", "wot"].flatMap((title) =>
-    [...Scene.back(live("nightfall", title), size).matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1])));
-  const block = css.slice(css.indexOf("html.look-nightfall {"));
-  for (const name of new Set([...names, "--foam"]).values()) {
-    if (name !== "--u") assert.ok(block.includes(`${name}: #`), name);
+test("every colour the drawings use is in the look, in every sky", () => {
+  const css = web("look.css"), names = new Set(SIZES.flatMap((size) => ["wows", "wot"].flatMap((title) =>
+    [...Scene.back(live("nightfall", title), size).matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1]))));
+  names.add("--foam").add("--panel");
+  names.delete("--u");
+  const block = (start) => { const from = css.indexOf(start); assert.ok(from >= 0, start); return css.slice(from, css.indexOf("}", from)); };
+  const base = block("html.look-nightfall {");
+  assert.ok(base.includes("--white: var(--panel)"));
+  names.delete("--white");
+  for (const name of names) assert.ok(base.includes(`${name}: #`), name);
+  for (const sky of Object.keys(context.StreamLook.SKIES).filter((s) => s !== "dusk")) {
+    const colours = block(`html.look-nightfall[data-sky="${sky}"] {`);
+    for (const name of [...names, "--frame"]) assert.ok(colours.includes(`${name}: #`), `${sky} ${name}`);
   }
+});
+
+test("stars come out at night and never in the day", () => {
+  const stars = (sky) => (Scene.back({ ...live("nightfall"), sky }, "card").match(/<circle/g) || []).length;
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map(stars), [4, 7, 16, 3, 0, 0, 0, 0]);
+  assert.equal(stars(undefined), 7);
+});
+
+test("only pages between battles lean with the sky, and only in Nightfall", () => {
+  const set = {}, dataset = {};
+  context.document = { documentElement: { dataset, classList: { toggle() {} },
+    style: { setProperty: (k, v) => { set[k] = v; }, removeProperty() {} } }, getElementById: () => true };
+  const { apply, SKIES } = context.StreamLook;
+  const at = (style, port, backdrop = "nightfall") => { apply({ sky: 5, settings: { look: { style, backdrop } } }, port); return [dataset.sky, set["--backdrop"]]; };
+  assert.deepEqual(at("nightfall", true), ["daylight", SKIES.daylight]);
+  assert.deepEqual(at("nightfall", false), ["dusk", SKIES.dusk]);
+  assert.deepEqual(at("nightfall", true, "slate"), ["daylight", "#2a313b"]);
+  assert.deepEqual(at("combined", true, "charcoal"), [undefined, "#0e1620"]);
 });

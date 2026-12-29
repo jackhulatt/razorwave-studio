@@ -31,7 +31,7 @@ addEventListener("resize", fit); fit();
 let built = false;
 LiveBus.on((kind, m, live) => {
   if (kind !== "st" || m !== "live") return;
-  StreamLook.apply(live);
+  StreamLook.apply(live, SCENE === "between");
   if (built) return;
   built = true;
   for (const src of live.sources || []) {

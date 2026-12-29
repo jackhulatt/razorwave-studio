@@ -1,10 +1,11 @@
-// Nightfall's cards (docs/build/16-overlay-look.md): a dusk sky with a sea under the ships or ground under the
+// Nightfall's cards (docs/build/16-overlay-look.md): the sky for the time of the stream, with a sea under the ships or ground under the
 // tanks, and text lined up by its letters. The other looks don't use any of this: everything here gives ""
-// or does nothing for them. Colours are in look.css. Nothing here moves.
+// or does nothing for them. Colours are in look.css. Only a new ship or tank moves, once.
 //
 // Scene.back(live, size)    the drawing behind a card. size: "card", "grind" (room for the XP bar), "strip" (no picture)
 // Scene.pic(live, src)      the ship's or tank's place on it, or null in the other looks
 // Scene.place(el)           stand the picture on it, as soon as the card is made: it may still be loading, or hidden in OBS
+// Scene.glide(el, old)      the card in el has a new ship or tank: slide it in, once the old card has faded
 // Scene.ready(live, src)    fetch a picture for a card that's still to come. False in the other looks
 // Scene.ink(el)             line up a card's text, once it fits. Scene.align(el, left, right) does it for any text
 const Scene = (() => {
@@ -25,7 +26,11 @@ const Scene = (() => {
     "-192,640 -76.8,533.3 -6.8,473.4 89.7,560.3 166.6,474.2 220.9,561.5 304,528.7 374.3,573.4 448.5,557.7 506.9,623 562.8,640",
     "-192,640 -63.4,573.3 19.9,529.2 64.8,585.8 124.8,549.3 171.7,596.7 232.6,566.7 294,604.9 339,568.9 398.9,603.9 472.6,607.4 516.3,631.4 583.6,640"];
   // only at the sides and below the second line of text, never beside a name
-  const STARS = [[38, 186, 1.5], [474, 178, 1.4], [530, 206, 1.6], [92, 216, 1.1], [58, 250, 1.2], [500, 240, 1.1], [432, 214, 1.1]];
+  const STARS = [[38, 186, 1.5], [474, 178, 1.4], [530, 206, 1.6], [92, 216, 1.1], [58, 250, 1.2], [500, 240, 1.1], [432, 214, 1.1],
+    [24, 226, 1.1], [548, 236, 1.2], [456, 246, 1], [118, 248, 1], [74, 196, .9], [514, 186, 1], [30, 268, 1], [546, 262, 1], [404, 238, .9]];
+  // how many of them are out and how bright, and how the ripples catch the light. None in the day
+  const NIGHTS = { sunset: { stars: 4, bright: .4 }, dusk: { stars: 7, bright: .5 }, night: { stars: 16, bright: .7, glint: 1.25 },
+    "first-light": { stars: 3, bright: .35 } };
   // still ripples, small far away and longer close by: how far down the sea, thickness, opacity, [x, length]...
   const RIPPLES = [
     [.06, 1.2, .55, [10, 31], [153, 20], [227, 24], [333, 30], [386, 16], [537, 23]],
@@ -41,11 +46,11 @@ const Scene = (() => {
   const down = (id, stops) => `<linearGradient id="${id}" x2="0" y2="1">${stops}</linearGradient>`;
   const fill = colour => `style="fill:var(${colour})"`;
 
-  function surface(under, horizon, end) {
+  function surface(under, horizon, end, glint) {
     const y = f => (horizon + (end - horizon) * f).toFixed(1);
     if (under === "sea") {
       return RIPPLES.map(([f, thick, opacity, ...at]) => at.map(([x, long]) =>
-        `<rect x="${x}" y="${y(f)}" width="${long}" height="${thick}" ${fill("--ripple")} opacity="${opacity}"/>`).join("")).join("");
+        `<rect x="${x}" y="${y(f)}" width="${long}" height="${thick}" ${fill("--ripple")} opacity="${n(opacity * glint)}"/>`).join("")).join("");
     }
     const line = points => points.map(([x, f]) => `${W * x},${y(f)}`).join(" ");
     return `<polygon points="${line([[0, .2], [.22, .1], [.5, .22], [.78, .08], [1, .17], [1, .42], [.6, .34], [.3, .44], [0, .36]])}" ${fill("--fold-1")} opacity=".55"/>` +
@@ -58,17 +63,18 @@ const Scene = (() => {
   function back(live, size) {
     if (!on(live)) return "";
     const { horizon, end, hills: [x, wide, tall], stars } = SIZES[size], under = kind(live);
+    const { stars: many = 0, bright, glint = 1 } = NIGHTS[StreamLook.sky(live)] || {};
     return `<svg class="scene" data-kind="${under}" data-size="${size}" viewBox="0 0 ${W} ${end}" preserveAspectRatio="none"
       style="height:calc(var(--u) * ${end})" aria-hidden="true"><defs>
-      ${down("scene-sky", stop(0, "--sky-1") + stop(.5, "--sky-2") + stop(1, "--sky-3"))}
+      ${down("scene-sky", stop(0, "--sky-1") + stop(.5, "--sky-2") + stop(.86, "--sky-3") + stop(1, "--sky-4"))}
       ${down("scene-under", stop(0, `--${under}-1`) + stop(.5, `--${under}-2`) + stop(1, "--white"))}
       <linearGradient id="scene-fade" x2="0" y2="1"><stop style="stop-color:var(--white);stop-opacity:0"/>${stop(1, "--white")}</linearGradient>
       <clipPath id="scene-above"><rect width="${W}" height="${horizon}"/></clipPath></defs>
       <rect width="${W}" height="${horizon}" fill="url(#scene-sky)"/>
-      ${stars ? `<g fill="#fff" opacity=".5">${STARS.filter(s => s[1] < horizon - 20).map(([cx, cy, r]) => `<circle cx="${cx}" cy="${cy}" r="${r}"/>`).join("")}</g>` : ""}
+      ${stars && many ? `<g fill="#fff" opacity="${bright}">${STARS.slice(0, many).filter(s => s[1] < horizon - 20).map(([cx, cy, r]) => `<circle cx="${cx}" cy="${cy}" r="${r}"/>`).join("")}</g>` : ""}
       <g clip-path="url(#scene-above)"><g transform="translate(${x} ${horizon - 640 * tall}) scale(${wide} ${tall})">${
         HILLS.map((points, i) => `<polygon points="${points}" ${fill(`--hill-${i + 1}`)}/>`).join("")}</g></g>
-      <rect y="${horizon}" width="${W}" height="${end - horizon}" fill="url(#scene-under)"/>${surface(under, horizon, end)}</svg>`;
+      <rect y="${horizon}" width="${W}" height="${end - horizon}" fill="url(#scene-under)"/>${surface(under, horizon, end, glint)}</svg>`;
   }
 
   const attr = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
@@ -172,6 +178,33 @@ const Scene = (() => {
     if (spot.firstChild) spot.firstChild.style.visibility = "";
   }
 
+  // ---- a new ship or tank: the old card fades over the new one's still sky, then the picture slides in and the words
+  // fade in (look.css). OBS may have the scene hidden: then it waits, and lets OBS's own fade between scenes go first ----
+  const FADED = 200, SCENE_FADE = 300, SETTLED = 3000;
+  const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function glide(el, old) {
+    const card = el.firstElementChild;
+    const go = () => {
+      card.classList.replace("waiting", "arrived");
+      setTimeout(() => card.classList.remove("arrived"), SETTLED);            // or it would slide in again after a battle
+    };
+    if (!card.querySelector(".scene") || still()) return;
+    card.classList.add("waiting");
+    if (old && !document.hidden) {
+      for (const node of old.querySelectorAll("[id], [fill], [clip-path], [mask]")) {      // both cards' drawings use the same ids
+        for (const { name, value } of [...node.attributes]) {
+          if (/^(id|fill|clip-path|mask)$/.test(name)) node.setAttribute(name, value.replace(/\bscene-/, "old-"));
+        }
+      }
+      old.classList.remove("waiting", "arrived");
+      old.classList.add("leaving");
+      el.append(old);
+      setTimeout(() => old.remove(), FADED);
+    }
+    if (!document.hidden) go();
+    else requestAnimationFrame(() => setTimeout(go, SCENE_FADE));             // a hidden page draws no frames
+  }
+
   // ---- letters carry their own space, so "Last battle" would start 3 px further in than "Victorious" ----
   const LEFT = ".top > .flat-kicker, .nm, .sub:not(.two), .sub.two > :first-child, .prog .l2 > b, .g .l1 > b, .g .l2 > span:first-child";
   const RIGHT = ".top > .tier, .sub.two > :last-child:not(:first-child), .prog .l2 > span, .g .l1 > span, .g .l2 > span:last-child:not(:first-child)";
@@ -195,5 +228,5 @@ const Scene = (() => {
 
   const ready = (live, src) => on(live) && Boolean(measured(src, kind(live)));
 
-  return { on, back, pic, place, ready, ink, align };
+  return { on, back, pic, place, glide, ready, ink, align };
 })();

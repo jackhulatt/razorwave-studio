@@ -112,24 +112,80 @@ html.look-combined {
    Amber: things viewers can type, a spin landing and bars that count something. Blue: wins only.
    Bright pink and suns stay with the alerts. */
 html.look-nightfall {
-  --ink: #f7f3ff; --ink-soft: #b9b0de; --white: #140d33; --paper: #140d33;
+  --panel: #140d33; --frame: #2a1f5c; --on-sky: #b9b0de;          /* on-sky: the soft text over a card's sky */
+  --ink: #f7f3ff; --ink-soft: #b9b0de; --white: var(--panel); --paper: var(--panel);
   --accent: #ffb347; --win: #8cc4ff; --loss: #ff8088; --draw: #e5c58a;
   --divider: #ffffff22; --over: rgba(17, 10, 44, .92); --dim: #6d6399; --on-colour: #120a33;
-  --sky-1: #0a0724; --sky-2: #140e40; --sky-3: #281a5c; --hill-1: #2a2063; --hill-2: #1f1750; --hill-3: #150f3c;
+  --sky-1: #0a0724; --sky-2: #140e40; --sky-3: #221754; --sky-4: #281a5c; --hill-1: #2a2063; --hill-2: #1f1750; --hill-3: #150f3c;
   --sea-1: #352c86; --sea-2: #1f1856; --ripple: #8a80e0; --foam: #b3abf2;
   --ground-1: #43306b; --ground-2: #251a4c; --fold-1: #4d3878; --fold-2: #33245c; --stone: #5b4489;
 }
+/* The colours above are dusk. The rest of the day (live/sky.py): the card's scenery, and a faint lean of the
+   port's panels and frame to match. Its backdrop is in look.js. The battle widget and chat don't change. */
+html.look-nightfall[data-sky="sunset"] {
+  --panel: #190d2d; --frame: #311f52;
+  --sky-1: #0b0724; --sky-2: #180e40; --sky-3: #301a50; --sky-4: #623454; --hill-1: #2b1b54; --hill-2: #1d1345; --hill-3: #130d33;
+  --sea-1: #452a5e; --sea-2: #21164b; --ripple: #c79aae; --foam: #c9b2dc;
+  --ground-1: #523258; --ground-2: #2a1a49; --fold-1: #5f3c66; --fold-2: #38234f; --stone: #6f4a6d;
+}
+html.look-nightfall[data-sky="night"] {
+  --panel: #0d0c2b; --frame: #211f51;
+  --sky-1: #050417; --sky-2: #0a0a2b; --sky-3: #131640; --sky-4: #171a48; --hill-1: #1c1f52; --hill-2: #141640; --hill-3: #0d0e2d;
+  --sea-1: #232a66; --sea-2: #131540; --ripple: #a9b4ee; --foam: #b4bdf0;
+  --ground-1: #2b2b57; --ground-2: #191a3e; --fold-1: #34356a; --fold-2: #222349; --stone: #454878;
+}
+html.look-nightfall[data-sky="first-light"] {
+  --panel: #0d1130; --frame: #1e2657;
+  --sky-1: #090a28; --sky-2: #11153e; --sky-3: #1b2752; --sky-4: #34496c; --hill-1: #1c2754; --hill-2: #141b43; --hill-3: #0e1333;
+  --sea-1: #2b3c6c; --sea-2: #18204c; --ripple: #a4bfe0; --foam: #bccdec;
+  --ground-1: #323b63; --ground-2: #1e2347; --fold-1: #3d4671; --fold-2: #272d53; --stone: #4f5983;
+}
+html.look-nightfall[data-sky="sunrise"] {
+  --panel: #121232; --frame: #262659; --on-sky: #cbc4ea;
+  --sky-1: #0d1033; --sky-2: #1a1f52; --sky-3: #3b3868; --sky-4: #87606c; --hill-1: #33305f; --hill-2: #25244e; --hill-3: #191a3d;
+  --sea-1: #4a4470; --sea-2: #23224f; --ripple: #e0b4b8; --foam: #d6cbe4;
+  --ground-1: #4f4466; --ground-2: #2a274c; --fold-1: #5c4e70; --fold-2: #363057; --stone: #6f5f7e;
+}
+html.look-nightfall[data-sky="daylight"] {
+  --panel: #061733; --frame: #112d5b; --on-sky: #d6d2f0;
+  --sky-1: #0d2550; --sky-2: #1a4475; --sky-3: #38779f; --sky-4: #7fb4c6; --hill-1: #2f6187; --hill-2: #214b72; --hill-3: #163659;
+  --sea-1: #336f95; --sea-2: #193a64; --ripple: #b4d8e8; --foam: #cfe4ee;
+  --ground-1: #526377; --ground-2: #283651; --fold-1: #607184; --fold-2: #33435e; --stone: #76879a;
+}
+html.look-nightfall[data-sky="afternoon"] {
+  --panel: #0d1433; --frame: #1d295a; --on-sky: #d2cbea;
+  --sky-1: #111f4a; --sky-2: #284070; --sky-3: #6a6880; --sky-4: #c0966f; --hill-1: #4d5074; --hill-2: #383d61; --hill-3: #262c4d;
+  --sea-1: #565f80; --sea-2: #28335c; --ripple: #e4c9a6; --foam: #ddd3cf;
+  --ground-1: #66586a; --ground-2: #352e50; --fold-1: #746474; --fold-2: #43395a; --stone: #897885;
+}
+html.look-nightfall[data-sky="golden"] {
+  --panel: #1d0d2b; --frame: #381e4f; --on-sky: #c8bbe4;
+  --sky-1: #110b32; --sky-2: #271645; --sky-3: #4f2850; --sky-4: #9a5349; --hill-1: #3a2150; --hill-2: #2a1843; --hill-3: #1b1036;
+  --sea-1: #5c3557; --sea-2: #2a1a49; --ripple: #ecb48e; --foam: #dcc0cc;
+  --ground-1: #5f3a50; --ground-2: #311d48; --fold-1: #6c4457; --fold-2: #40284f; --stone: #80546a;
+}
 .look-nightfall :is(.pnl, .frame, .bar i, .track, .boxes span) { border-radius: 0; }
 .look-nightfall .pnl { border-color: transparent; }
-.look-nightfall .frame { border-color: #2a1f5c; }
+.look-nightfall .frame { border-color: var(--frame); }
 .look-nightfall .shipcard:not(.pool) {
-  --ink: #f7f3ff; --ink-soft: #b9b0de; --white: #140d33; --accent: #ffb347; }
+  --ink: #f7f3ff; --ink-soft: #b9b0de; --white: var(--panel); --accent: #ffb347; }
+.look-nightfall .shipcard :is(.top, .sub) { --ink-soft: var(--on-sky); }
 /* the card's sky and its sea or ground, then the ship or tank, then the words: sizes from the plan */
 .look-nightfall .shipcard { position: relative; isolation: isolate; border: 0; }
 .look-nightfall .scene { position: absolute; left: 0; top: 0; width: 100%; display: block; z-index: -2; }
 .look-nightfall .shipcard .pic { position: absolute; z-index: -1; left: 50%; top: 0; margin: 0 0 0 calc(var(--u) * -284);
   width: calc(var(--u) * 568); display: block; }
 .look-nightfall .shipcard .pic svg { display: block; width: 100%; }
+/* a new ship or tank (Scene.glide): ships come in from the left, tanks from the right. The scenery never moves */
+.look-nightfall .shipcard.waiting > :not(.scene) { opacity: 0; }
+.look-nightfall .shipcard.arrived > :not(.scene, .pic) { animation: words-in .3s ease-out .16s backwards; }
+.look-nightfall .shipcard.arrived .pic svg { --from: -56; animation: glide-in 1.1s cubic-bezier(.22, .61, .36, 1) .16s backwards; }
+.look-nightfall .shipcard.arrived .scene[data-kind="ground"] ~ .pic svg { --from: 48; }
+.look-nightfall .shipcard.leaving { position: absolute; inset: 0; animation: leave .16s ease-in forwards; }
+.look-nightfall .shipcard.leaving * { animation: none !important; }
+@keyframes glide-in { from { transform: translateX(calc(var(--u) * var(--from))); opacity: 0; } 35% { opacity: 1; } }
+@keyframes words-in { from { opacity: 0; } }
+@keyframes leave { to { opacity: 0; } }
 .look-nightfall .shipcard .flat-kicker { line-height: 1.2; letter-spacing: -.02em; }
 .look-nightfall .shipcard .tier { letter-spacing: -.02em; }
 .look-nightfall .shipcard .nm { margin-top: calc(var(--u) * 8); font-variant-numeric: normal; }
