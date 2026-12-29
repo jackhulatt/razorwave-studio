@@ -306,10 +306,11 @@ const Elements = (() => {
                                      names.length - 1));
     const strip = names.slice(0, win + 3).map((nm, i) =>
       `<div class="rn${i === win ? " win" : ""}">${esc(nm)}</div>`).join("");
-    const fresh = put(el, `<div class="pnl shipcard spinning">
+    const fresh = put(el, `<div class="pnl shipcard spinning">${Scene.back(live, "strip")}
       <div class="top"><span class="flat-kicker">Spinning${label ? ` · ${esc(label)}` : ""}</span>
         ${n ? `<span class="tier">${count(n, live)}</span>` : ""}</div>
       <div class="reel">${sp ? `<div class="strip">${strip}</div>` : `<div class="nm">…</div>`}</div></div>`);
+    if (fresh) Scene.ink(el);
     if (!sp) return;
     const reelEl = el.querySelector(".reel"), stripEl = el.querySelector(".strip");
     if (fresh) {                                  // long names shrink to fit their row
@@ -332,6 +333,7 @@ const Elements = (() => {
       reel = 0;
       el.querySelector(".shipcard").classList.add("landed");
       el.querySelector(".flat-kicker").textContent = `Next ${words(live).vehicle}`;
+      Scene.ink(el);
       setTimeout(() => { if (spinNow === sp) { spinNow = null; if (el._redraw) el._redraw(); } }, LAND_HOLD);
     };
     reel = requestAnimationFrame(step);
@@ -346,14 +348,14 @@ const Elements = (() => {
     else if (r.known === false) r = { ...r, need: null };   // what was on it before isn't known yet: no bar
     const left = r.need ? Math.max(0, r.need - r.xp) : null;
     const side = r.in_battle ? '<span class="live">In battle</span>' : r.need && !r.ready ? `<span>${share(r.xp, r.need)}%</span>` : "";
-    const under = !r.need ? (r.known === false ? `${r.next ? `<span>to ${esc(r.next)}</span>` : ""}<span>${num(r.xp)} XP earned lately</span>` : `<span>${num(r.xp)} XP so far</span>`)
+    const under = !r.need ? (r.known === false ? `${r.next ? `<span>to ${esc(r.next)}</span>` : ""}<span data-short="${num(r.xp)} XP lately">${num(r.xp)} XP earned lately</span>` : `<span>${num(r.xp)} XP so far</span>`)
       : `<span>to ${esc(r.next)}</span>${r.ready ? `<span class="done">${r.researched ? "Researched" : "Ready to research"}</span>` : `<span>${num(left)} XP to go</span>`}`;
     return `<div class="g"><div class="l1"><b>${esc(r.name)}</b>${side}</div>
       ${r.need ? `<div class="track"><i style="width:${Math.min(100, 100 * r.xp / r.need).toFixed(1)}%"></i></div>` : ""}
       <div class="l2">${under}</div></div>`;
   }
 
-  function lastCard(b) {
+  function lastCard(b, live) {
     const ship = b.ship || {}, g = b.grind, xp = `+${num(b.xp_total || 0)} XP`;
     const cls = CLASS[ship.class_short] || "";
     const sub = [ship.tier_roman ? `Tier ${ship.tier_roman}` : "", cls && (cls === "SPG" ? cls : cap(cls))].filter(Boolean).join(" · ");
@@ -363,14 +365,15 @@ const Elements = (() => {
     let prog = "";
     if (g) {
       const from = Math.min(100, 100 * g.before / g.need), to = Math.min(100, 100 * g.after / g.need);
-      prog = `<div class="prog"><div class="l2"><b>${xp}</b><span>${g.after >= g.need ? `${esc(g.next)} ready to research` : `to ${esc(g.next)} · ${share(g.after, g.need)}%`}</span></div>
+      prog = `<div class="prog"><div class="l2"><b>${xp}</b><span${g.after >= g.need ? ` data-short="Ready: ${esc(g.next)}">${esc(g.next)} ready to research` : `>to ${esc(g.next)} · ${share(g.after, g.need)}%`}</span></div>
         <div class="track"><i style="width:${from.toFixed(1)}%"></i><em style="width:${(to - from).toFixed(1)}%"></em></div></div>`;
     }
-    return `<div class="pnl shipcard last">
+    const src = ship.ship_id ? `/live/tank-picture/${Number(ship.ship_id)}.png` : "";
+    return `<div class="pnl shipcard last">${Scene.back(live, g ? "grind" : "card")}
       <div class="top"><span class="flat-kicker">Last battle${b.map ? ` · ${esc(b.map)}` : ""}</span><span class="tier res ${esc(b.outcome)}">${WORD[b.outcome] || ""}</span></div>
       <div class="nm">${esc(ship.name || "")}</div>
       <div class="sub two"><span>${esc(sub)}</span>${g ? "" : `<b>${xp}</b>`}</div>
-      <div class="pic">${ship.ship_id ? `<img src="/live/tank-picture/${Number(ship.ship_id)}.png" alt="">` : ""}</div>${prog}
+      ${Scene.pic(live, src) ?? `<div class="pic">${src ? `<img src="${src}" alt="">` : ""}</div>`}${prog}
       <div class="stats">${stats.map(([k, v]) => `<div><b>${num(v || 0)}</b><span>${k}</span></div>`).join("")}</div></div>`;
   }
 
@@ -389,11 +392,28 @@ const Elements = (() => {
     const swapped = el._turn !== key;
     el._turn = key;
     if (!turn) return false;
-    const html = turn.kind === "last" ? lastCard(turn.battle) : `<div class="pnl shipcard pool grinds">
+    const html = turn.kind === "last" ? lastCard(turn.battle, live) : `<div class="pnl shipcard pool grinds">${Scene.back(live, "strip")}
       <div class="top"><span class="flat-kicker">Current grinds</span></div><div class="gs">${g.rows.map(grindRow).join("")}</div></div>`;
-    if (put(el, html)) requestAnimationFrame(() => el.querySelectorAll(".nm, .g .l1 b").forEach(shrink));
+    if (put(el, html)) {
+      Scene.place(el);
+      requestAnimationFrame(() => {
+        el.querySelectorAll(".nm, .g .l1 b").forEach(shrink);
+        Scene.ink(el);
+        el.querySelectorAll(".l2").forEach(fitLine);
+      });
+    }
     if (swapped) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: "ease-out" });
     return true;
+  }
+  function fitLine(line) {                                  // a long tank name: shorter wording first, then smaller text
+    const text = document.createRange();
+    const cut = s => { text.selectNodeContents(s); return text.getBoundingClientRect().width > s.getBoundingClientRect().width + .05; };
+    const spans = [...line.querySelectorAll("span")];
+    if (spans.some(cut)) spans.forEach(s => { if (s.dataset.short) s.textContent = s.dataset.short; });
+    spans.forEach(s => {
+      let fs = parseFloat(getComputedStyle(s).fontSize);
+      while (cut(s) && fs > 12) { fs -= .5; s.style.fontSize = `${fs}px`; }
+    });
   }
   function shrink(nm) {                                     // long names: smaller until they fit
     let fs = parseFloat(getComputedStyle(nm).fontSize);
@@ -533,7 +553,7 @@ const Elements = (() => {
           .filter(([k]) => s[k]).map(([k, w]) => `${s[k]} ${w}`).join(" · ");
         // Three equal thirds (Jack, 11 Dec 2026): the activity; tonight's stats taking turns; one handle at
         // a time. The next ship isn't here: the ship card shows it
-        const combined = live.settings?.look?.style === "combined";
+        const combined = StreamLook.combined(live);
         const cpages = played ? centrePages(done, score, combined, live.title)
           : [{ k: "none", html: combined ? "" : `<div class="flat-kicker">Tonight</div><div class="big">No battles yet</div>` }];
         const centre = cpages[Math.floor(Date.now() / CENTRE_MS) % cpages.length];
@@ -760,9 +780,10 @@ const Elements = (() => {
           const counts = pick ? sel.owned_classes : sel.pool_classes;
           const n = pick ? (sel.owned || {}).count : sel.pool_size;
           if (!n || !Object.keys(counts || {}).length) return false;
-          put(el, `<div class="pnl shipcard pool">
-            <div class="top"><span class="flat-kicker">${pick ? `In ${esc(words(live).port || "port")}` : `${cap(words(live).vehicle)} pool${sel.preset && sel.preset.label ? ` · ${esc(sel.preset.label)}` : ""}`}</span></div>
-            <div class="nm">${count(n, live)}</div>${classBars(counts)}</div>`);
+          const night = Scene.on(live);          // the number goes beside the heading, above the horizon
+          if (put(el, `<div class="pnl shipcard pool">${Scene.back(live, "strip")}
+            <div class="top"><span class="flat-kicker">${pick ? `In ${esc(words(live).port || "port")}` : `${cap(words(live).vehicle)} pool${sel.preset && sel.preset.label ? ` · ${esc(sel.preset.label)}` : ""}`}</span>${night ? `<span class="tier">${count(n, live)}</span>` : ""}</div>
+            ${night ? "" : `<div class="nm">${count(n, live)}</div>`}${classBars(counts)}</div>`)) Scene.ink(el);
           return;
         }
         const meta = sel.result_meta || {};
@@ -771,14 +792,15 @@ const Elements = (() => {
         const stats = [["Battles", c.battles ?? 0], ["Win rate", wr], ["Avg dmg", dmg], c.fourth || ["Last played", lastPlayed(c.last_battle)]];
         const cls0 = CLASS[c.class_short] || c.class_label || "";
         const cls = cls0.charAt(0).toUpperCase() + cls0.slice(1);
-        if (!put(el, `<div class="pnl shipcard">
+        if (!put(el, `<div class="pnl shipcard">${Scene.back(live, "card")}
           <div class="top"><span class="flat-kicker">${sel.state === "locked" ? "Playing next" : esc(meta.label || `Next ${words(live).vehicle}`)}</span>
             <span class="tier">Tier ${esc(c.tier_roman || c.tier)}</span></div>
           <div class="nm">${esc(c.name)}</div>
           <div class="sub">${esc([cls, c.nation_label].filter(Boolean).join(" · "))}</div>
-          ${c.image ? `<div class="pic"><img src="${esc(c.image)}" alt=""></div>` : '<div class="pic"></div>'}
+          ${Scene.pic(live, c.image) ?? (c.image ? `<div class="pic"><img src="${esc(c.image)}" alt=""></div>` : '<div class="pic"></div>')}
           <div class="stats">${stats.map(([k, v]) => `<div><b>${esc(v)}</b><span>${k}</span></div>`).join("")}</div>
         </div>`)) return;
+        Scene.place(el);
         requestAnimationFrame(() => {                        // long names: shrink until they fit
           const nm = el.querySelector(".nm");
           if (!nm) return;
@@ -789,6 +811,7 @@ const Elements = (() => {
             let f = parseFloat(getComputedStyle(b).fontSize);
             while (b.scrollWidth > b.clientWidth + 1 && f > 12) { f -= 1; b.style.fontSize = `${f}px`; }
           });
+          Scene.ink(el);
         });
       },
     },

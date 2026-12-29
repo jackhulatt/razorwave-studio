@@ -148,10 +148,10 @@ TOPIC_TEXT_MAX = 60
 WIDGET_FOOTERS = ("auto", "topic", "objective", "selection", "results", "custom", "hidden")
 HANDLE_KEYS = ("youtube", "twitch", "kofi")
 HANDLE_MAX = 30
-LOOK_CHOICES = {"style": ("combined", "soft", "flat"),
+LOOK_CHOICES = {"style": ("combined", "nightfall", "soft", "flat"),
                 "font": ("montserrat", "inter", "anton", "nunito", "lexend", "atkinson",
                          "fredoka", "rubik", "outfit"),
-                "backdrop": ("charcoal", "slate", "navy", "plum", "paper")}
+                "backdrop": ("charcoal", "nightfall", "slate", "navy", "plum", "paper")}
 TICK_STYLES = ("stamp", "fill", "cross")
 
 

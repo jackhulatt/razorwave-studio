@@ -2,7 +2,9 @@
 
 ## Live overlay handover · a new look to match the alerts · 29 December 2026 Taipei
 
-Planned with Jack from mock-ups. Nothing is built or deployed yet. Plan: [Nightfall](16-overlay-look.md).
+Planned with Jack from mock-ups. Plan: [Nightfall](16-overlay-look.md). **Steps 1 to 3 of 8 are built** on `codex/overlay-nightfall`: the choice in
+Preview → Look, the port and the garage. Combined is still the default. Nothing is on stream, and Jack hasn't tried it yet. The widget has its new colours but
+not its new layout, and chaos is still in the old style.
 
 - **Look** · Dark indigo panels and square corners. On the port card, ships float on a dusk sea and tanks stand on dark ground.
   The sun, bright pink and big skies stay with the alerts.
@@ -15,9 +17,17 @@ Planned with Jack from mock-ups. Nothing is built or deployed yet. Plan: [Nightf
   Between battles it takes turns with Best battle tonight, Best performer this month and Top this month. "Last battle (best this month)" and badges mark a good one.
 - **Dropped** · A landscape along the bottom bar, a slash on the port card, and W/L on the widget.
 
-**Tests** · Mock-ups only, with made-up numbers. No code changed. 858 Python tests and Ruff pass on the branch. Not tried in OBS.
+**Tests** · 861 Python tests, 10 page tests (`node --test tests/*.cjs`) and Ruff pass. The port and garage cards match the board, with 8 ships, 9 tanks, missing and
+unreadable pictures, four grinds, a draw, a spin part way through and odd source sizes. Text edges are within half a pixel. 35 pictures of Combined, Soft and Flat, before and after, in both games: no difference. In a throwaway app: every look
+switched in Preview, Nightfall saved, still there after a restart. Not tried in OBS or beside a real game.
 
-**Next** · Step 1 on a new branch from `codex/read-aloud`.
+**Fixed in every look** · Long tank names were cut off in the small line under a grind bar. It now uses shorter words ("Ready: Conqueror Gun Carriage"), then smaller text.
+All 1,050 names in the game's list fit on Last battle and Current grinds.
+
+**Trap** · Once Nightfall is saved as the stream's look, an app started from a branch without it draws a mix that's closest to Flat. Pick Combined there.
+
+**Next** · Step 4, the new cards in every look: Last battle for Warships, Top this month, then the other two. Check first whether Friedrich Carl shows an Expert badge in game.
+Preview has no ship picture or Tanks scenes, so the sea is empty there.
 
 ## Live alerts handover · messages read out · 29 December 2026 Taipei
 

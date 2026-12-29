@@ -1,4 +1,5 @@
-/* The stream look (settings.look, picked in /preview). Combined is the default. Older looks:
+/* The stream look (settings.look, picked in /preview). Combined is the default. Nightfall, at the end, is
+   Combined in the alerts' colours. Older looks:
    flat  the printed card (flat.css): thick borders, hard offset shadows, Anton capitals
    soft  Jack, 10 Dec: "too corporate, too tryhard ... clarity is most important as people may be watching on
          their phone". White cards with rounded corners, a hairline instead of a border, no shadows,
@@ -105,3 +106,71 @@ html.look-combined {
 .look-combined .widget.hud-flat .w-box.loss { background: var(--loss); }
 .look-combined .widget.hud-flat .w-box.draw { background: var(--draw); }
 .look-combined .widget.hud-flat .w-box.now { background: var(--ink); }
+
+/* Nightfall: Combined's layout in dark indigo, to go with the alerts (docs/build/16-overlay-look.md). The page
+   has both classes, so this only changes what differs. The drawings on the cards are scene.js.
+   Amber: things viewers can type, a spin landing and bars that count something. Blue: wins only.
+   Bright pink and suns stay with the alerts. */
+html.look-nightfall {
+  --ink: #f7f3ff; --ink-soft: #b9b0de; --white: #140d33; --paper: #140d33;
+  --accent: #ffb347; --win: #8cc4ff; --loss: #ff8088; --draw: #e5c58a;
+  --divider: #ffffff22; --over: rgba(17, 10, 44, .92); --dim: #6d6399; --on-colour: #120a33;
+  --sky-1: #0a0724; --sky-2: #140e40; --sky-3: #281a5c; --hill-1: #2a2063; --hill-2: #1f1750; --hill-3: #150f3c;
+  --sea-1: #352c86; --sea-2: #1f1856; --ripple: #8a80e0; --foam: #b3abf2;
+  --ground-1: #43306b; --ground-2: #251a4c; --fold-1: #4d3878; --fold-2: #33245c; --stone: #5b4489;
+}
+.look-nightfall :is(.pnl, .frame, .bar i, .track, .boxes span) { border-radius: 0; }
+.look-nightfall .pnl { border-color: transparent; }
+.look-nightfall .frame { border-color: #2a1f5c; }
+.look-nightfall .shipcard:not(.pool) {
+  --ink: #f7f3ff; --ink-soft: #b9b0de; --white: #140d33; --accent: #ffb347; }
+/* the card's sky and its sea or ground, then the ship or tank, then the words: sizes from the plan */
+.look-nightfall .shipcard { position: relative; isolation: isolate; border: 0; }
+.look-nightfall .scene { position: absolute; left: 0; top: 0; width: 100%; display: block; z-index: -2; }
+.look-nightfall .shipcard .pic { position: absolute; z-index: -1; left: 50%; top: 0; margin: 0 0 0 calc(var(--u) * -284);
+  width: calc(var(--u) * 568); display: block; }
+.look-nightfall .shipcard .pic svg { display: block; width: 100%; }
+.look-nightfall .shipcard .flat-kicker { line-height: 1.2; letter-spacing: -.02em; }
+.look-nightfall .shipcard .tier { letter-spacing: -.02em; }
+.look-nightfall .shipcard .nm { margin-top: calc(var(--u) * 8); font-variant-numeric: normal; }
+.look-nightfall .shipcard .sub { margin-top: calc(var(--u) * 5); letter-spacing: -.02em; }
+.look-nightfall .shipcard .stats { border: 0; margin-top: auto; padding-bottom: calc(var(--u) * 18); }
+html.look-nightfall.look-combined .shipcard .stats div { border-color: var(--divider); padding-block: 0; }
+.look-nightfall .shipcard .sub.two { overflow: visible; }
+.look-nightfall .shipcard .sub.two b { font-size: calc(var(--u) * 27); line-height: 0; }      /* or it pushes its line down */
+.look-nightfall .shipcard .prog { margin-top: auto; padding-bottom: calc(var(--u) * 24); }
+.look-nightfall .shipcard .prog + .stats { margin-top: 0; }
+.look-nightfall .shipcard .track { margin-block: calc(var(--u) * 6); }
+.look-nightfall .shipcard .prog .track { margin-bottom: 0; }
+.look-nightfall .shipcard .gs { margin-top: calc(var(--u) * 51); }
+.look-nightfall .shipcard.grinds { padding-bottom: calc(var(--u) * 16); }
+.look-nightfall .g .l1 b { font-variant-numeric: normal; }
+.look-nightfall .shipcard.pool .bars { margin-top: calc(var(--u) * 59); }
+.look-nightfall .shipcard.pool .bar i { height: calc(var(--u) * 22); }
+.look-nightfall .shipcard .reel { margin-top: calc(var(--u) * 55); }
+.look-nightfall .shipcard.last .res { color: var(--win); font-size: calc(var(--u) * 24); font-weight: 600; }
+.look-nightfall .shipcard.last .res.loss { color: var(--loss); }
+.look-nightfall .shipcard.last .res.draw { color: var(--draw); }
+.look-nightfall .bar i, .look-nightfall .track i { background: var(--accent); }
+.look-nightfall .last .track i { background: var(--dim); }          /* the XP from before this battle */
+.look-nightfall .track { background: var(--divider); }
+.look-nightfall .g .l1 .live, .look-nightfall .g .l2 .done { color: var(--ink); }
+.look-nightfall .sidefacts .ranked div {
+  background-image: linear-gradient(to right, var(--accent) var(--share), var(--divider) var(--share)); }
+.look-nightfall .sidefacts .dots i, .look-nightfall .tonight .head .dots i { background: var(--dim); border-radius: 0; }
+.look-nightfall .sidefacts .dots i.on, .look-nightfall .tonight .head .dots i.on { background: var(--ink); }
+.look-nightfall .boxes span { color: var(--on-colour); }
+/* in battle */
+.look-nightfall .battle-chat :is(.message, .predict, .split, b span) { border-radius: 0; }
+.look-nightfall .battle-chat :is(.message, .predict) { background: var(--over); color: var(--ink); }
+.look-nightfall .predict strong { color: var(--accent); }
+.look-nightfall .predict .split { background: var(--loss); }
+.look-nightfall .predict .split i { background: var(--win); }
+.look-nightfall .widget.hud-flat { background: var(--over); border-radius: 0; border-left-color: transparent; }
+.look-nightfall .widget.hud-flat .w-kicker, .look-nightfall .widget.hud-flat .w-sub { color: var(--ink-soft); }
+.look-nightfall .widget.hud-flat .w-box { border-radius: 0; background: #2a1f5c; }
+.look-nightfall .widget.hud-flat .w-box:is(.win, .loss, .draw, .now) { color: var(--on-colour); }
+.look-nightfall .widget.hud-flat .w-box.win { background: var(--win); }
+.look-nightfall .widget.hud-flat .w-box.loss { background: var(--loss); }
+.look-nightfall .widget.hud-flat .w-box.draw { background: var(--draw); }
+.look-nightfall .widget.hud-flat .w-box.now { background: var(--ink); }

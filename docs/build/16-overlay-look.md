@@ -1,6 +1,6 @@
 # The overlay's new look: Nightfall
 
-**Status (29 December 2026): planned, nothing built.** Jack picked the direction and has been through three rounds of notes. The
+**Status (29 December 2026): steps 1 to 3 of 8 built on `codex/overlay-nightfall`, not yet tried by Jack.** Jack picked the direction and has been through three rounds of notes. The
 drawings are on a private board that only Jack can open: [Razorwave overlay concepts](https://claude.ai/artifact/EWpksdkowxZ8cUEMSCLszg#page-pick), page "The design".
 "Nightfall" is a working name.
 
@@ -73,8 +73,8 @@ The mock-ups used trimmed pictures. The real ones have empty space round them, s
 | Ships (150 checked, 870×512) | 7% empty, then the underwater hull | Waterline at 15% of the ship's own height, from its lowest solid point |
 | Tanks (80 of 1,216 checked, 600×450) | 4% to 21% empty, often with the picture's own see-through shadow | Tracks at the lowest row that's nearly solid (alpha over 245), not the shadow. Cut the shadow off 12 px below |
 
-Measure each picture in the page once it loads, and keep the answer. Tank pictures come from our own server. Wargaming's picture host allows it too, if the
-`<img>` has `crossorigin="anonymous"`. If measuring fails: a ship's waterline is 19% up the full picture (14% to 21% across those 150), a tank's tracks 13%.
+Built in `live/web/scene.js`. Each picture is fetched once, measured in the page and kept (the latest 24). Tank pictures come from our own server, and Wargaming's
+picture host allows it too. The fetch starts as soon as the card is made, not when it's drawn, so a card made while OBS has the port hidden is ready when it shows. If measuring fails: a ship's waterline is 19% up the full picture (14% to 21% across those 150), a tank's tracks 13%.
 
 The sea is drawn twice, behind the ship and in front of its hull, from the same drawing. With no picture, the empty scene still shows.
 
@@ -275,6 +275,7 @@ class and adds `look-nightfall` on top, and `look.js` gets one helper for the ch
 | `live/app.py` | `nightfall` in `LOOK_CHOICES` (style and backdrop). `grind` in `WIDGET_FOOTERS`. Hold alerts for chaos |
 | `live/web/look.js` | The backdrop colour, both classes, the helper |
 | `live/web/look.css` | A `.look-nightfall` block: colours first, then the pieces. Nothing in the Combined block changes |
+| `live/web/scene.js` (new) | The sky, sea and ground, placing the picture, lining up the text. Does nothing in the other looks |
 | `live/web/elements.js`, `elements.css` | Sky, hills, sea and ground on the cards; picture placing; prediction and W/L colours. Several colours are typed in, not variables (`.predict strong`, `.predict .split`, `.last .track i`, `.shipcard.last .res`, the chat bubbles) |
 | `live/web/widget.js`, `widget.css` | The four-line layout, for this look only. The other looks draw what they draw now |
 | `live/web/preview.html` | A Nightfall button that also sets its font and backdrop, as Combined's does |
@@ -288,9 +289,11 @@ artwork: check they look the same.
 ### Order
 Each step can be tried in Preview or a throwaway app, and stream is untouched until Jack picks the look.
 
-1. **The choice.** Setting, classes, colours, Preview button. Combined must look exactly as before.
-2. **Port.** Ship card with its sea, bottom bar, Tonight, chat panel, the spin and ship pool.
-3. **Garage.** Current grinds and both kinds of Last battle.
+1. **The choice. Built 29 December.** Setting, classes, colours, square corners, Preview button. Combined, Soft and Flat look exactly as before.
+   In Preview the port, the widget and battle chat have their colours.
+2. **Port. Built 29 December.** Ship card with its sea, bottom bar, Tonight, chat panel, the spin and ship pool.
+3. **Garage. Built 29 December.** Current grinds and both kinds of Last battle.
+   Preview's made-up ship has no picture and it has no Tanks scenes, so it shows an empty sea and no garage.
 4. **The new cards**, in every look: Last battle for Warships, Top this month, then the other two, the turns, the "best" wording and the badges.
 5. **Battle.** Widget with the grind choice, battle chat, predictions.
 6. **Chaos.** The restyle, then alerts waiting. The waiting works in every look, so test it by itself.

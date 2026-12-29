@@ -4,6 +4,7 @@ No hooks, no network beyond localhost, temp data folders."""
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import threading
 import time
@@ -14,10 +15,10 @@ import urllib.request
 import pytest
 
 from chaos.config import load_profile
-from live.app import LIVE_HOTKEYS, LiveApp, live_hotkeys, summarise_game
+from live.app import LIVE_HOTKEYS, LOOK_CHOICES, LiveApp, live_hotkeys, summarise_game
 from live.content import CONTENT_DIR, POOLS, ContentError, chaos_effect_info, load_content
 from live.feed import Feed
-from live.server import start_server
+from live.server import WEB_DIR, start_server
 from live.session import Session, SessionError
 from live.store import StateStore
 
@@ -333,9 +334,40 @@ def test_look_is_checked_and_merged(make_app):
     old = {"style": "flat", "font": "fredoka", "backdrop": "slate"}
     drive(app, "settings", {"look": old})
     assert app.settings["look"] == old
-    for bad in ({"font": "comic"}, {"colour": "red"}, "soft"):
+    for bad in ({"font": "comic"}, {"colour": "red"}, {"style": "dusk"}, {"backdrop": "night"}, "soft"):
         with pytest.raises(ValueError):
             drive(app, "settings", {"look": bad})
+
+
+def test_nightfall_is_a_choice_and_combined_stays_the_default(make_app):
+    app = make_app()
+    assert app.settings["look"]["style"] == "combined"
+    night = {"style": "nightfall", "font": "montserrat", "backdrop": "nightfall"}
+    drive(app, "settings", {"look": night})
+    assert app.state()["settings"]["look"] == night
+    assert make_app().settings["look"] == night          # still there after a restart
+    drive(app, "settings", {"look": {"style": "combined", "backdrop": "charcoal"}})
+    assert make_app().settings["look"] == {"style": "combined", "font": "montserrat", "backdrop": "charcoal"}
+
+
+def test_the_pages_know_every_look_the_app_accepts():
+    """The choices are in live/app.py, look.js and /preview. One missing from a page would draw as Flat."""
+    js, page = ((WEB_DIR / name).read_text(encoding="utf-8") for name in ("look.js", "preview.html"))
+
+    def keys(name):
+        return set(re.findall(r"(\w+): [\[\"{]", re.search(rf"const {name} = {{(.*?)}};\n", js, re.S)[1]))
+    assert keys("CLASSES") == set(LOOK_CHOICES["style"])
+    assert keys("BACKDROPS") == set(LOOK_CHOICES["backdrop"])
+    for key, picker in (("style", "lookStyle"), ("backdrop", "lookBg")):
+        buttons = re.search(rf'id="{picker}">(.*?)</div>', page)[1]
+        assert set(re.findall(r'data-v="(\w+)"', buttons)) == set(LOOK_CHOICES[key])
+
+
+def test_the_overlay_page_loads_the_card_scenes_first():
+    """elements.js uses scene.js on every card, in every look, and scene.js uses look.js."""
+    page = (WEB_DIR / "element.html").read_text(encoding="utf-8")
+    order = [page.index(f'src="/live/web/{name}.js"') for name in ("look", "scene", "elements")]
+    assert order == sorted(order)
 
 
 def test_selector_that_exits_does_not_take_the_app_down(make_app):

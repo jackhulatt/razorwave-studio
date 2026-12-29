@@ -16,9 +16,18 @@
     rubik:    { name: "Rubik", sans: "Rubik", display: "Rubik", weight: 700, google: "Rubik:wght@400;500;600;700;800;900" },
     outfit:   { name: "Outfit", sans: "Outfit", display: "Outfit", weight: 700, google: "Outfit:wght@400;500;600;700;800;900" },
   };
-  const BACKDROPS = { charcoal: "#0e1620", slate: "#2a313b", navy: "#1d2a3a", plum: "#3a2a3e", paper: "#f3eee5" };
+  const BACKDROPS = { charcoal: "#0e1620", nightfall: "#0a0719", slate: "#2a313b", navy: "#1d2a3a", plum: "#3a2a3e", paper: "#f3eee5" };
   const DEFAULT = { style: "combined", font: "montserrat", backdrop: "charcoal" };
+  // what each style's button in /preview also sets
+  const PRESETS = { combined: DEFAULT, nightfall: { ...DEFAULT, style: "nightfall", backdrop: "nightfall" } };
+  // Nightfall is Combined's layout in its own colours (docs/build/16-overlay-look.md): it has both classes
+  const CLASSES = { soft: ["soft"], flat: ["flat"], combined: ["combined"], nightfall: ["combined", "nightfall"] };
   let drawn = "";
+
+  // Combined's layout, whichever colours it's in
+  const combined = live => (CLASSES[live?.settings?.look?.style] || []).includes("combined");
+
+  const nightfall = live => live?.settings?.look?.style === "nightfall";
 
   function apply(live) {
     const look = { ...DEFAULT, ...(((live || {}).settings || {}).look || {}) };
@@ -26,7 +35,7 @@
     if (key === drawn) return;
     drawn = key;
     const f = FONTS[look.font] || FONTS.inter, root = document.documentElement;
-    for (const style of ["soft", "flat", "combined"]) root.classList.toggle("look-" + style, look.style === style);
+    for (const c of Object.keys(CLASSES)) root.classList.toggle("look-" + c, (CLASSES[look.style] || []).includes(c));
     if (f.google && !document.getElementById(`font-${look.font}`)) {
       const l = document.createElement("link");
       l.id = `font-${look.font}`; l.rel = "stylesheet";
@@ -43,5 +52,5 @@
     root.style.setProperty("--backdrop", BACKDROPS[look.backdrop] || BACKDROPS.slate);
   }
 
-  window.StreamLook = { apply, FONTS, BACKDROPS, DEFAULT };
+  window.StreamLook = { apply, combined, nightfall, FONTS, BACKDROPS, DEFAULT, PRESETS };
 })();

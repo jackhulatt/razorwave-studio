@@ -64,10 +64,10 @@
     <strong id="topicWarning" role="status"></strong>
   </div>
   <div class="block"><span class="label">Look</span>
-    <div class="choice" id="lookStyle"><button data-v="combined">Combined</button><button data-v="flat">Flat card</button><button data-v="soft">Soft</button></div>
+    <div class="choice" id="lookStyle"><button data-v="combined">Combined</button><button data-v="nightfall">Nightfall</button><button data-v="flat">Flat card</button><button data-v="soft">Soft</button></div>
     <span class="label" style="margin-top:10px">Font</span><select id="lookFont"></select>
     <span class="label" style="margin-top:10px">Framed port background</span>
-    <div class="choice" id="lookBg"><button data-v="charcoal">Charcoal</button><button data-v="slate">Slate</button><button data-v="navy">Navy</button><button data-v="plum">Plum</button><button data-v="paper">Paper</button></div>
+    <div class="choice" id="lookBg"><button data-v="charcoal">Charcoal</button><button data-v="nightfall">Nightfall</button><button data-v="slate">Slate</button><button data-v="navy">Navy</button><button data-v="plum">Plum</button><button data-v="paper">Paper</button></div>
     <div class="row" style="margin-top:8px"><button class="small primary" id="lookSave">Use this look on stream</button></div>
     <p class="muted" id="lookMsg" style="font-size:13px"></p></div>
 
@@ -259,7 +259,7 @@ function showLook() {
     : "Only this preview shows the change.";
 }
 function setLook(key, value) {
-  if (key === "style" && value === "combined") Object.assign(look(), StreamLook.DEFAULT);
+  if (key === "style" && StreamLook.PRESETS[value]) Object.assign(look(), StreamLook.PRESETS[value]);
   else look()[key] = value;
   showLook(); refreshLive();
 }
