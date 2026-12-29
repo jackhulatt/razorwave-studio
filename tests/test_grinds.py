@@ -577,9 +577,28 @@ def rows(n):
     return {r["name"]: r for r in n.app.state()["grinds"]["rows"]}
 
 
+def cards(n):
+    return {t["kind"]: t for t in n.app.state()["corner"]["turns"]}
+
+
 def finish(n, name, at, tank, **mine):
     n.game.save(name, replay(at, tank, **mine))
     n.run(3)
+
+
+def test_the_battle_widget_gets_the_grind_of_the_tank_hes_in(grind_night):
+    n, now = grind_night, lambda: grind_night.app.state()["grinds"]["now"]
+    assert now() is None                                             # between battles
+    drive(n.app, "grind_set", {"tank_id": SKODA, "next_id": T17, "xp": 10000})
+    n.battle(tank=SKODA)
+    g = now()
+    assert (g["next"], g["xp"], g["known"], g["researched"]) == ("Škoda T 17", 10000, True, False)
+    assert g["need"] and set(g) == {"tank_id", "next", "need", "xp", "known", "ready", "researched"}
+    drive(n.app, "grind_hide", {"tank_id": SKODA})
+    assert now() is None                                             # he took it off the stream
+    n.leave()
+    n.battle(tank=PREMIUM)
+    assert not (now() or {}).get("next")                             # leads nowhere
 
 
 def test_overlapping_battles_each_move_their_own_target(grind_night):
@@ -591,14 +610,16 @@ def test_overlapping_battles_each_move_their_own_target(grind_night):
     assert rows(n)["Škoda T 25"]["in_battle"] and rows(n)["Konštrukta"]["in_battle"]
     finish(n, "a.wotreplay", a, SKODA, xp=2140)              # arrives during the second battle
     assert rows(n)["Škoda T 25"]["xp"] == 12140 and not rows(n)["Škoda T 25"]["in_battle"]
-    assert n.app.state()["grinds"]["last"] == []             # the corner is off screen: its turn comes after
+    assert "last" not in cards(n)                            # the corner is off screen: its turn comes after
     n.leave()
     finish(n, "b.wotreplay", b, KON, xp=300)
-    g = n.app.state()["grinds"]
-    assert [(x["ship"]["name"], x["xp_total"]) for x in g["last"]] == \
+    first = cards(n)["last"]                                 # each has its 20 seconds, oldest first
+    n.run(20)
+    second = cards(n)["last"]
+    assert [(x["ship"]["name"], x["xp_total"]) for x in (first, second)] == \
         [("Škoda T 25", 2140), ("Konštrukta", 300)]
-    assert g["last"][1]["at"] - g["last"][0]["at"] == g["seconds"]
-    assert g["last"][0]["grind"] == {"next": "Škoda T 17", "before": 10000, "after": 12140, "need": 50750}
+    assert second["at"] - first["at"] == 20
+    assert first["grind"] == {"next": "Škoda T 17", "before": 10000, "after": 12140, "need": 50750}
 
 
 def test_a_bonus_on_the_results_screen_goes_on_that_battle_once(grind_night):
@@ -614,10 +635,10 @@ def test_a_bonus_on_the_results_screen_goes_on_that_battle_once(grind_night):
              {"at": n.game.now, "xp": {PREMIUM: 99}, "unlocks": [], "bonus": True}]
     for _ in range(2):
         drive(n.app, "grinds_log", {"updates": bonus})
-    last = n.app.state()["grinds"]["last"]
-    assert [x["xp_total"] for x in last] == [13689 + 3525, 13689 + 2350]
-    assert last[0]["grind"]["after"] == 27214 == rows(n)["Škoda T 25"]["xp"]
-    assert last[1]["grind"] is None
+    first, last = (n.app._battle_card(b) for b in n.rows)
+    assert [first["xp_total"], last["xp_total"]] == [13689 + 3525, 13689 + 2350]
+    assert first["grind"]["after"] == 27214 == rows(n)["Škoda T 25"]["xp"]
+    assert last["grind"] is None and cards(n)["last"]["xp_total"] == last["xp_total"]
 
 
 def test_a_tank_without_a_target_still_gets_its_last_battle(grind_night):
@@ -625,7 +646,7 @@ def test_a_tank_without_a_target_still_gets_its_last_battle(grind_night):
     at = n.battle(tank=PREMIUM)
     n.leave()
     finish(n, "p.wotreplay", at, PREMIUM)
-    last = n.app.state()["grinds"]["last"][-1]
+    last = cards(n)["last"]
     assert last["grind"] is None and last["xp_total"] == 6232 and last["map"] == "Outpost"
     assert rows(n)["Škoda T 25"]["xp"] == 10000
 
@@ -637,7 +658,7 @@ def test_off_stream_battles_move_the_bar_but_are_not_the_last_battle(grind_night
         {"tank_id": SKODA, "at": at, "saved_at": at + 500, "xp": 6000},
         {"tank_id": T17, "at": at + 600, "saved_at": at + 900, "xp": 700}]})
     st = n.app.state()
-    assert st["battles"] == [] and st["grinds"]["last"] == []
+    assert st["battles"] == [] and "last" not in cards(n)
     assert list(rows(n)) == ["Škoda T 17"] and rows(n)["Škoda T 17"]["xp"] == 700
     drive(n.app, "grind_undo", {})
     assert rows(n)["Škoda T 25"]["xp"] == 16000
@@ -708,7 +729,7 @@ def test_a_broken_targets_file_is_moved_aside(grind_night, tmp_path):
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 def test_how_a_row_reads_on_stream():
     page = (Path(__file__).parents[1] / "live/web/elements.js").read_text(encoding="utf-8")
-    row = page[page.index("function grindRow"):page.index("function lastCard")]
+    row = page[page.index("function grindRow"):page.index("const MEDAL")]
     script = ("const esc = x => x, num = x => String(x), share = () => 50;" + row +
               "for (const r of [{researched: true, xp: 281, need: 900}, {ready: true, xp: 900, need: 900},"
               "{xp: 1, need: 900}, {xp: 70, need: 900, known: false}]) "

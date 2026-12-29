@@ -47,7 +47,7 @@ from chaos.keys import parse_hotkey
 from chaos.server import PUSHED_EVENTS as CHAOS_PUSHED
 from chaos.triggers import RandomTimer, Wheel
 
-from . import layout
+from . import corner, layout
 from .alerts import Alerts
 from .aloud import Words, spoken
 from .averages import Averages
@@ -78,7 +78,7 @@ from .tanks.grinds import Grinds, GrindThread
 from .tanks.pictures import Pictures
 from .tanks.replay import read_replay
 from .tanks.stats import TankStats
-from .tanks.vehicles import Vehicles
+from .tanks.vehicles import Vehicles, tag_name
 from .tanks.watcher import TanksThread, find_game
 from .titles import DEFAULT_TITLE, ROLES, SCENE_KEYS, TITLES, Title, game_title, scene_for, scene_roles
 from .voice import LIMIT, Voice
@@ -87,6 +87,7 @@ from .votes import Votes, asking, read_vote
 DATA_DIR = Path("data") / "live"
 PORT = 8765
 TICK_SECONDS = 0.05
+REEL_SECONDS = 5.0                   # chaos/web/overlay.html keeps the result up for 4.5, then slides it away
 REPLY_TIMEOUT = 3.0
 STAGE = (2560, 1440)                   # the overlay canvas (Jack streams at 1440p)
 
@@ -100,9 +101,8 @@ LIVE_HOTKEYS = {
     "alert_skip": "ctrl+alt+backspace",  # not a letter: letting go of one mid-turn would never reach the game
 }
 
-CARD_SECONDS = 20.0                                 # how long a new Tanks result has the corner to itself
+CARD_SECONDS = corner.QUEUE_S                       # how long a new result has before the next one's card
 CARD_HOURS = 12                                     # an older result isn't tonight's "last battle"
-CARDS_KEPT = 6
 CHAT_AWAKE = 1800.0                                 # a chat quiet for longer: nobody to announce to
 CHAOS_POSTS = ("CHAOS ROLL:", "CHAOS VOTE (")       # the bot's own posts: not someone chatting
 SHIP_KNOWN = 30.0                                   # the game says which vehicle it is by then
@@ -130,6 +130,8 @@ DEFAULT_SETTINGS = {
               "kofi": "ko-fi.com/razorwavetv"},
     "battle_widget": {"map": True, "type": True, "number": True, "tier": True, "class": True,
                       "nation": True, "footer": "auto", "text": ""},
+    # the cards that take turns in the top right corner between battles (live/corner.py)
+    "corner": dict.fromkeys(corner.KINDS, True),
     # OBS scene switching (Jack, 9 Dec: bigger facecam between battles). Off until Jack picks the scenes.
     # The password is OBS_WEBSOCKET_PASSWORD in .env, never here.
     # Each overlay element is its own OBS browser source (live/layout.py), placed in OBS by Jack.
@@ -145,7 +147,7 @@ DEFAULT_SETTINGS = {
 HUD_STYLES = ("synthwave", "flat")
 TOPIC_MODES = ("activity", "text")
 TOPIC_TEXT_MAX = 60
-WIDGET_FOOTERS = ("auto", "topic", "objective", "selection", "results", "custom", "hidden")
+WIDGET_FOOTERS = ("auto", "topic", "objective", "selection", "results", "grind", "custom", "hidden")
 HANDLE_KEYS = ("youtube", "twitch", "kofi")
 HANDLE_MAX = 30
 LOOK_CHOICES = {"style": ("combined", "nightfall", "soft", "flat"),
@@ -204,6 +206,11 @@ def clean_settings(raw: dict, base: dict) -> dict:
             raise ValueError(f"Invalid battle widget setting: {key}")
         widget[key] = value
     out["battle_widget"] = widget
+    saved, changes = base.get("corner"), raw.get("corner", {})
+    if not isinstance(changes, dict) or any(k not in corner.KINDS or not isinstance(v, bool)
+                                            for k, v in changes.items()):
+        raise ValueError("Invalid corner card setting")
+    out["corner"] = {**DEFAULT_SETTINGS["corner"], **(saved if isinstance(saved, dict) else {}), **changes}
     for gone in ("camera_source", "game_source"):
         out["obs"].pop(gone, None)
     if "hud" in raw:
@@ -517,6 +524,8 @@ class LiveApp:
         self.engine.add_listener(lambda e: self.log({"tool": "chaos", "mode": self.mode_id, **e}))
         self.engine.add_listener(lambda e: self.feed.publish("chaos", e))
         self.engine.add_listener(self._broadcast_effect)
+        self._reel_until = 0.0                    # the reel stays up for a moment once it has landed
+        self.engine.add_listener(self._reel_landed)
         self.hotkeys = live_hotkeys(profile)
         self.filt = InputFilter(self.hotkeys, self.on_hotkey)
         if regions is None:
@@ -630,6 +639,18 @@ class LiveApp:
         # facts across the whole replays folder for the side panel's cards; rescanned at most every
         # STATS_EVERY seconds (only new files are read)
         self.replay_stats_reader = ReplayStats()
+        # the corner's cards about this month (its thread is started by the Windows run function)
+        self.months: dict[str, list[dict]] = {t: [] for t in TITLES}
+        self.month_reader = corner.MonthReader(
+            data_dir / "ship-results.json", lambda: self.title_id, self._month_wanted,
+            lambda: any(s.phase == "battle" for s in self.sessions.values()),
+            lambda path: self.read_results(path, self.settings["replays"].get("defs", "")),
+            lambda title, battles: self.calls.put(("month", {"title": title, "battles": battles})))
+        self._month_cards: tuple = ()                # (what they were made from, the cards)
+        self._ship_cards: dict[int, dict] = {}
+        self._corner_kinds: tuple = ()               # the cards in this round, and when it began
+        self._corner_since = 0.0
+        self._spent: tuple | None = None             # the spin whose battle is over ("My pick" in Warships)
         self._replay_stats: dict | None = None
         self._replay_stats_at = float("-inf")
         self._stop = threading.Event()
@@ -737,6 +758,17 @@ class LiveApp:
     def _scenes_tell_titles(self) -> bool:
         return {title for title, _role in scene_roles(self.settings["obs"]).values() if title} == set(TITLES)
 
+    def _chaos_in_the_way(self) -> bool:
+        """A chaos vote or roll is on stream, where the alerts go. Pausing chaos freezes a vote, so a paused
+        one doesn't count: alerts would wait for as long as Jack's away."""
+        role = scene_roles(self.settings["obs"]).get(self.follower.scene, (None, "battle"))[1]
+        if role != "battle" or self.follower.scene in self._screen_scenes():
+            return False                             # viewers can't see it: chaos is only in the battle scene
+        ctrl = self.ctrl
+        if ctrl.run_state == "running" and (ctrl.vote or ctrl.wheel.pending):
+            return True
+        return ctrl.run_state in ("running", "paused") and self.engine.clock() < self._reel_until
+
     def _screen_scenes(self) -> set[str]:
         """The OBS scenes with only a full-screen page: Starting soon, Be right back, Stream ending."""
         cfg = self.settings["obs"]
@@ -760,6 +792,10 @@ class LiveApp:
             self._set_title(title, "obs")
 
     # -- events ----------------------------------------------------------------------------------
+    def _reel_landed(self, event: dict) -> None:
+        if event["type"] == "spin_result":
+            self._reel_until = self.engine.clock() + REEL_SECONDS
+
     def _broadcast_effect(self, event):
         if event["type"] in ("effect_start", "effect_end", "vote_start", "vote_end",
                              "vote_cast", "vote_cancelled"):
@@ -896,7 +932,9 @@ class LiveApp:
         self.alerts.away = "" if scene not in self._screen_scenes() else "end" if scene == ending else "wait"
         self.alerts.muted = not self.settings["sounds"]
         self.alerts.voice = self.voice and self.voice.ask
+        self.alerts.chaos = self._chaos_in_the_way()
         self.alerts.tick()
+        self.ctrl.timer_waits = self.alerts.current is not None
         if self.alerts.dirty:
             self.alerts.dirty = False
             try:
@@ -973,6 +1011,8 @@ class LiveApp:
             self.builds[DEFAULT_TITLE][p["ship_id"]] = p["build"]
         elif cmd == "ship_stats":                     # from Wargaming
             self._stats_in(p["ship_id"], p["now"])
+        elif cmd == "month":                          # from the month reader
+            self.months[p["title"]] = p["battles"]
         elif cmd.startswith("tank_"):                 # from the watcher
             self._tank_event(cmd.removeprefix("tank_"), p)
         elif cmd.startswith("grinds_"):               # from the grind thread
@@ -1295,7 +1335,15 @@ class LiveApp:
         # cards' corner until now: give it back
         if self._ship_rule() == "spin" or (self.title_id == "wot" and self._ship_rule() == "pick"):
             self._selector_quiet("clear")
+        self._spent = self._spin_up()
         self._obs_scene("between")
+
+    def _spin_up(self) -> tuple | None:
+        """Which spin's ship has the corner, if any."""
+        state = self.feed.state("selector")
+        ship = state.get("result")
+        spun = (state.get("history") or [{}])[-1]
+        return (ship.get("ship_id"), spun.get("at")) if isinstance(ship, dict) else None
 
     def _replay_event(self, kind: str, h: dict) -> None:
         """From the replays folder. Whichever comes first, hotkey or replay, starts or ends the battle;
@@ -1509,20 +1557,133 @@ class LiveApp:
         garage = {t.ship_id for t in app.ctl.owned} if app is not None else set()
         return self.grinds.tree(garage)
 
+    # -- the corner between battles (live/corner.py) --------------------------------------------------
     def _queue_cards(self) -> None:
-        """Give each new Tanks result its turn in the corner, oldest first. The corner is off screen
-        during a battle, so results that arrive then wait until it's over."""
-        s = self.sessions["wot"]
-        if self.title_id != "wot" or s.phase == "battle":
+        """Give each new result its turn in the corner, oldest first. The corner is off screen during a
+        battle, so results that arrive then wait until it's over."""
+        s = self.session
+        if s.phase == "battle":
             return
-        new = [b for b in s.battles if "arrived" in b and "card_at" not in b]
-        last = max((b["card_at"] for b in s.battles if "card_at" in b), default=float("-inf"))
+        battles = self._fought(s)
+        new = [b for b in battles if "arrived" in b and "card_at" not in b]
+        last = max((b["card_at"] for b in battles if "card_at" in b), default=float("-inf"))
         for b in sorted(new, key=lambda b: b["arrived"]):
             last = b["card_at"] = max(s.clock(), last + CARD_SECONDS)
             s.dirty = True
+        # with "My pick", the ship he spun for that battle had the corner until now
+        if (new and self.title_id == DEFAULT_TITLE and self._ship_rule() == "pick"
+                and self._spent and self._spent == self._spin_up()):
+            self._selector_quiet("clear")
+
+    def _fought(self, s: Session) -> list[dict]:
+        """Tonight's battles that are over, the one still waiting for its result included."""
+        current = s.game["current"] if s.phase == "result" else None
+        since = s.clock() - CARD_HOURS * 3600
+        return [b for b in [*s.battles, *([current] if current else [])]
+                if datetime.fromisoformat(b["started"]).timestamp() > since]
+
+    def _corner(self) -> dict:
+        """The cards that take turns, in order, and when the round began. A spin takes the corner from them
+        at once: the page sees to that."""
+        s, title, show = self.session, self.title_id, self.settings["corner"]
+        now, tonight = s.clock(), self._fought(s)
+        day = datetime.fromtimestamp(now)
+        last = max((b for b in tonight if b.get("card_at", float("inf")) <= now),
+                   key=lambda b: b["card_at"], default=None)
+        if last and title == DEFAULT_TITLE and any(b["n"] > last["n"] and not b.get("replay")
+                                                   for b in tonight):
+            last = None                      # a later battle's replay wasn't readable, or isn't in yet
+        if not show["last"]:
+            last = None
+        best = corner.best_tonight(tonight) if show["best"] else None
+        performer, top = self._month_facts(day)
+        performer, top = performer if show["performer"] else None, top if show["top"] else None
+        by_hand = self._ship_rule() == "pick"
+        turns = []
+        if last:
+            turns.append({"kind": "last", "seconds": corner.LAST_S, **self._battle_card(last),
+                          "good": corner.how_good(last, tonight, self.months[title], day)})
+        if title == "wot" and by_hand and self.vehicles.rows and self.grinds.rows():
+            turns.append({"kind": "grinds", "seconds": corner.GRINDS_S})
+        if best and best is not last:
+            turns.append({"kind": "best", "seconds": corner.BEST_S, **self._battle_card(best)})
+        if performer:
+            turns.append({"kind": "performer", "seconds": corner.MONTH_S, **self._month_card(performer)})
+        if top and (performer is None or top["vehicle"] != performer["vehicle"]):
+            turns.append({"kind": "top", "seconds": corner.MONTH_S, **self._month_card(top)})
+        # the month's cards are too short to go round by themselves
+        longer = sum(t["seconds"] > corner.MONTH_S for t in turns)
+        if not longer or longer < 2 and not (title == "wot" and by_hand):
+            turns.append({"kind": "pool", "seconds": corner.POOL_S})   # what the spin picks from, or the port
+        kinds = (title, *(t["kind"] for t in turns))
+        if kinds != self._corner_kinds:
+            self._corner_kinds, self._corner_since = kinds, now
+        since = max(self._corner_since, last["card_at"]) if last else self._corner_since
+        return {"since": since, "turns": turns}
+
+    def _month_facts(self, day: datetime) -> tuple[dict | None, dict | None]:
+        """Best performer and Top this month, worked out again only when something behind them has changed."""
+        battles, typical = self.months[self.title_id], self.averages.typical[self.title_id]
+        if not (self._month_cards and self._month_cards[0] is battles and self._month_cards[1] is typical
+                and self._month_cards[2] == day.date()):
+            self._month_cards = (battles, typical, day.date(), (
+                corner.month_performer(battles, typical, day), corner.month_top(battles, day)))
+        return self._month_cards[3]
+
+    def _battle_card(self, b: dict) -> dict:
+        r, ship = b.get("replay") or {}, b.get("ship") or {}
+        keys = ("damage", "kills", "assistance", "blocked", "spotted", "spotting", "potential", "mastery")
+        return {"at": b.get("card_at"), "ship": self._pictured(ship.get("ship_id"), ship),
+                "map": b.get("map"), "outcome": b["outcome"], "survived": b["survived"],
+                "grind": b.get("grind"),
+                **{k: r[k] for k in keys if r.get(k) is not None},
+                "xp_total": (r.get("xp_total") or 0) + b.get("bonus_xp", 0)}
+
+    def _month_card(self, facts: dict) -> dict:
+        return {**{k: v for k, v in facts.items() if k not in ("vehicle", "name")},
+                "ship": self._pictured(facts["vehicle"], {"name": facts["name"]})}
+
+    def _pictured(self, vehicle, known: dict) -> dict:
+        """A ship or tank with its name, tier, class, nation and picture, as far as the app knows them."""
+        if self.title_id == "wot":
+            card = self.vehicles.tanks.get(vehicle) or known
+            picture = f"/live/tank-picture/{vehicle}.png" if isinstance(vehicle, int) else None
+            return {**card, "image": picture}
+        if vehicle not in self._ship_cards:
+            app = self.selectors[DEFAULT_TITLE].app
+            if app is None or not app.lock.acquire(blocking=False):      # busy with Wargaming: next time
+                return {**known, "image": None}
+            try:
+                card = app.ctl.ships[vehicle].to_card()
+            except Exception:                        # a ship he no longer has, say: never stop the app for it
+                return {**known, "image": None}
+            finally:
+                app.lock.release()
+            self._ship_cards[vehicle] = {k: card.get(k) for k in ("ship_id", "name", "tier", "tier_roman",
+                                                                  "class_short", "nation_label", "image")}
+        return self._ship_cards[vehicle]
+
+    def _month_wanted(self) -> dict | None:
+        """For the month reader's thread: which battles, or None when the game's replays are off."""
+        if self.title_id == "wot":
+            root = self._tanks_folder()
+            if not self.settings["tanks"]["enabled"] or root is None or not self.vehicles.tags:
+                return None
+            tags = self.vehicles.tags
+
+            def vehicle(tag: str) -> tuple:
+                card = tags.get(tag)
+                return (card["ship_id"], card["name"]) if card else (tag, tag_name(tag))
+            return {"title": "wot", "root": root, "vehicle": vehicle}
+        cfg = self.settings["replays"]
+        folder = (cfg.get("folder") or "").strip()
+        root = Path(folder) if folder else find_replays_folder()
+        if not cfg.get("enabled") or root is None or not root.is_dir():
+            return None
+        return {"title": DEFAULT_TITLE, "root": root, "types": cfg.get("types") or []}
 
     def _grind_state(self) -> dict | None:
-        """Both cards and the dashboard's Grinds box."""
+        """Current grinds and the dashboard's Grinds box."""
         if self.title_id != "wot":
             return None
         s, now = self.sessions["wot"], self.sessions["wot"].clock()
@@ -1531,19 +1692,13 @@ class LiveApp:
                    if not b.get("replay") and b.get("outcome") is None
                    and (b is s.game["current"] and s.phase == "battle"
                         or now - (b.get("entered") or float("-inf")) < RESULT_DUE)}
-        shown = sorted((b for b in s.battles if now - b.get("card_at", float("-inf")) < CARD_HOURS * 3600),
-                       key=lambda b: b["card_at"])[-CARDS_KEPT:]
+        ship = (s.game["current"] or {}).get("ship") or {}
         return {"rows": self.grinds.rows(waiting) if self.vehicles.rows else [],
+                "now": self.grinds.now(ship.get("ship_id")) if self.vehicles.rows else None,
                 "others": self.grinds.others() if self.vehicles.rows else [],
                 "ready": bool(self.vehicles.rows), "undo": self.grinds.undo_text(),
                 "garage_at": self.grinds.garage_at or None,
-                "modules": self.grinds.modules, "seconds": CARD_SECONDS,
-                "last": [{"at": b["card_at"], "ship": b.get("ship") or {}, "map": b.get("map"),
-                          "outcome": b["outcome"], "grind": b.get("grind"),
-                          **{k: b["replay"].get(k) for k in ("damage", "kills", "assistance", "blocked",
-                                                             "spotted")},
-                          "xp_total": (b["replay"].get("xp_total") or 0) + b.get("bonus_xp", 0)}
-                         for b in shown]}
+                "modules": self.grinds.modules}
 
     def _tank_archived(self, h: dict) -> None:
         """A result for a battle of a game that has since been replaced: put it in History."""
@@ -1652,7 +1807,11 @@ class LiveApp:
             return
         session = self.sessions[DEFAULT_TITLE]        # only Warships replays are read so far
         if session.game is not None:
-            session.attach_results(payload["replay_file"], payload.get("results") or {})
+            b = session.attach_results(payload["replay_file"], payload.get("results") or {})
+            # its turn in the corner, once, unless he has already finished a newer battle
+            newer = b and any(x.get("replay") and x["n"] > b["n"] for x in session.battles)
+            if b and "arrived" not in b and not newer:
+                b["arrived"] = session.clock()
 
     def _ship_from_game(self, h: dict) -> dict:
         """The ship Jack is actually in. The selector's list gives the full card; the file's own name
@@ -1833,6 +1992,7 @@ class LiveApp:
                         "types": [{"value": k, "label": v} for k, v in BATTLE_TYPES.items()]},
             "tanks": {**self.tanks.status, "note": self.tank_note},
             "grinds": self._grind_state(),
+            "corner": self._corner(),
             "screens": self.screens.state(),
             "commands": self.commands.state(),
             "predictions": {**self.predictions.state(), "typing": self.commands.on},
@@ -2194,6 +2354,7 @@ class LiveApp:
         self.replays.stop()
         self.tanks.stop()
         self.grind_thread.stop()
+        self.month_reader.stop()
         for eid in list(self.engine.active):
             self.engine.end(eid, "shutdown")
         for title, session in self.sessions.items():
@@ -2395,6 +2556,7 @@ def _run_windows(profile: Profile, port: int, dry_run: bool, allow_non_admin: bo
     app.tanks.start()
     app.grind_thread.start()
     app.averages.start()
+    app.month_reader.start()
     app.engine.emit("session_start", profile=profile.name, dry_run=app.engine.dry_run, headless=False,
                     screen=list(screen), admin=win32.is_admin())
     _banner(app, port)

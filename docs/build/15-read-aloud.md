@@ -19,7 +19,7 @@ can't aim." The card stays up until the voice has finished. With no message, not
 | Follow, new sub, gift, raid, prediction | None | Nothing to read |
 
 Streamer.bot's docs list the message for resubs and bits (`text`) and for Super Chats and milestones (`message`). Its Ko-fi page
-has no field list, so that one needs a real test tip. Amounts of money are never shown or said.
+has no field list, so that one needs a real test tip. Amounts of money are never said. A Ko-fi tip's, Super Chat's or Super Sticker's is shown.
 
 ## Keeping it safe
 A voice is worse than a card: Jack can't unhear it, and it goes out while he's playing. A Twitch partner was

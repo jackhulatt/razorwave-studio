@@ -151,6 +151,7 @@ html.look-nightfall.look-combined .shipcard .stats div { border-color: var(--div
 .look-nightfall .shipcard.last .res { color: var(--win); font-size: calc(var(--u) * 24); font-weight: 600; }
 .look-nightfall .shipcard.last .res.loss { color: var(--loss); }
 .look-nightfall .shipcard.last .res.draw { color: var(--draw); }
+.look-nightfall .shipcard { --gold: var(--accent); }
 .look-nightfall .bar i, .look-nightfall .track i { background: var(--accent); }
 .look-nightfall .last .track i { background: var(--dim); }          /* the XP from before this battle */
 .look-nightfall .track { background: var(--divider); }
@@ -168,6 +169,33 @@ html.look-nightfall.look-combined .shipcard .stats div { border-color: var(--div
 .look-nightfall .predict .split i { background: var(--win); }
 .look-nightfall .widget.hud-flat { background: var(--over); border-radius: 0; border-left-color: transparent; }
 .look-nightfall .widget.hud-flat .w-kicker, .look-nightfall .widget.hud-flat .w-sub { color: var(--ink-soft); }
+.look-nightfall .widget.hud-flat.w-battle { padding: 0; border: 0; background: none; }
+.look-nightfall .widget.hud-flat .w-up { box-sizing: border-box; padding: 9px 17px 11px; background: var(--over); }
+.look-nightfall .widget.hud-flat .w-up:has(+ .w-slash) { padding-bottom: 17px;                 /* 113 px down on the left, 102 on the right */
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10.5px), 0 calc(100% + .5px)); }
+.look-nightfall .widget.hud-flat .w-slash { display: block; position: relative; height: 14px; margin-top: -11px; background: #a34789;
+  clip-path: polygon(0 11px, 100% 0, 100% 3px, 0 100%); }
+.look-nightfall .widget.hud-flat .w-down { box-sizing: border-box; height: 45px; margin-top: -11px; padding: 10px 17px 0;
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; background: rgba(36, 24, 88, .97); clip-path: polygon(0 10.5px, 100% -.5px, 100% 100%, 0 100%); }
+.look-nightfall .widget.hud-flat .w-top { display: flex; justify-content: space-between; gap: 12px;
+  font: 700 20px/22px var(--sans); letter-spacing: -.015em; color: var(--ink-soft); }
+.look-nightfall .widget.hud-flat .w-kicker { flex: 0 1 auto; min-width: 0; font: inherit; letter-spacing: inherit; }
+.look-nightfall .widget.hud-flat .w-no { flex: none; }
+.look-nightfall .widget.hud-flat .w-ship { font: 800 38px/41px var(--sans); letter-spacing: -.04em; padding-block: 4px; margin: -6px 0 0; }
+.look-nightfall .widget.hud-flat .w-ship:first-child { margin-top: -4px; }
+.look-nightfall .widget.hud-flat .w-ship:last-child { margin-bottom: -4px; }
+.look-nightfall .widget.hud-flat .w-sub { font: 600 20px/22px var(--sans); letter-spacing: -.02em; margin: 0; }
+.look-nightfall .widget.hud-flat .w-context { font: 680 24px/1.15 var(--sans); letter-spacing: -.025em; margin: 0; white-space: nowrap; }
+.look-nightfall .widget.hud-flat .w-grind { font-size: 19.5px; letter-spacing: -.02em; }
+.look-nightfall .widget.hud-flat .w-grind b { font-weight: 800; }
+.look-nightfall .widget.hud-flat .w-foot { margin: 0; }
+.look-nightfall .widget.hud-flat .w-foot .w-label { font: 700 18px/1 var(--sans); letter-spacing: -.015em; text-transform: none; }
+/* a topic too long for one line: everything above gives it room */
+.look-nightfall .widget.hud-flat.w-two .w-up { padding-top: 8px; }
+.look-nightfall .widget.hud-flat.w-two :is(.w-top, .w-sub) { font-size: 19px; line-height: 21px; }
+.look-nightfall .widget.hud-flat.w-two .w-ship { font-size: 33px; line-height: 36px; margin: -7px 0 -2px; }
+.look-nightfall .widget.hud-flat.w-two .w-down { height: 56px; padding-top: 12px; }
+.look-nightfall .widget.hud-flat.w-two .w-context { white-space: normal; }
 .look-nightfall .widget.hud-flat .w-box { border-radius: 0; background: #2a1f5c; }
 .look-nightfall .widget.hud-flat .w-box:is(.win, .loss, .draw, .now) { color: var(--on-colour); }
 .look-nightfall .widget.hud-flat .w-box.win { background: var(--win); }

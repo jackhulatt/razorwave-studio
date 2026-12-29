@@ -260,7 +260,7 @@ html.look-soft .frame { border: 0; border-radius: var(--radius); box-shadow: ins
 .battle-chat .twitch, .look-combined .chatbox .ln b.twitch { color: #c7a6ff; }
 .battle-chat .youtube, .look-combined .chatbox .ln b.youtube { color: #ff968c; }
 
-/* Tanks: Current grinds and Last battle, in the ship card's place (elements.js: grindCard) */
+/* the cards that take turns in the ship card's place between battles (elements.js: cornerCard) */
 .grinds .gs { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly;
   margin-top: calc(var(--u) * 4); }
 .g .l1, .g .l2, .prog .l2, .shipcard .sub.two { display: flex; justify-content: space-between; align-items: baseline;
@@ -285,6 +285,17 @@ html.look-soft .frame { border: 0; border-radius: var(--radius); box-shadow: ins
 .shipcard.last .res.loss { color: #b3261e; }
 .shipcard.last .res.draw { color: #7a5600; }
 .look-combined .shipcard.last .stats div { padding-block: calc(var(--u) * 13); }
+.shipcard .flat-kicker em { font-style: normal; color: var(--gold); }
+.shipcard .fate { flex: none; }
+/* a Tanks badge lies over the picture, which moves right to make room */
+.shipcard { --gold: #8a5a00; }
+.badge { height: 0; position: relative; z-index: 1; }
+.badge span { position: absolute; left: 0; top: calc(var(--u) * 10); display: flex; align-items: center; gap: calc(var(--u) * 8);
+  height: calc(var(--u) * 34); box-sizing: border-box; padding: 0 calc(var(--u) * 12) 0 calc(var(--u) * 9); color: var(--ink-soft);
+  border: calc(var(--u) * 2) solid; background: var(--white); font: 700 calc(var(--u) * 20)/1 var(--sans); white-space: nowrap; }
+.badge.top-grade span { color: var(--gold); }
+.badge svg { width: calc(var(--u) * 18); height: calc(var(--u) * 20); fill: currentColor; }
+.shipcard.graded .pic { justify-content: flex-end; }
 
 /* alerts (alertcard.js): drawn at 520 px wide and scaled to the source. --s is how long the card is up and
    --age how long it has been already. In: slide, cut, sun up. Then the sun sinks until just before the end. */

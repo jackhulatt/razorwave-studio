@@ -8,6 +8,7 @@ import pytest
 
 from chaos.chat import ALERT_EVENTS, StreamerBotClient
 from live.alerts import (
+    CHAOS_MOST,
     FOLLOWS,
     GAP,
     KINDS,
@@ -21,6 +22,7 @@ from live.alerts import (
     clean_message,
     read_alert,
 )
+from live.app import REEL_SECONDS
 from live.layout import SCENES, scene_sources
 from tests.test_live import make_app, profile  # noqa: F401 - fixtures
 from tests.test_supporters import kofi, twitch
@@ -61,12 +63,20 @@ def words(msg):
     (youtube("MemberMileStone", months=3), "Member | Bea | 3 months. Thank you."),
     (youtube("MembershipGift", count=5), "Gifted | Bea | 5 memberships. Thank you."),
     (youtube("MembershipGift", count=1), "Gifted | Bea | A membership. Thank you."),
-    (youtube("SuperChat", amount="£5.00", message="hello"), "Super Chat | Bea | Thank you very much."),
+    (youtube("SuperChat", amount="£5.00", decimalAmount=5.0, currencyCode="GBP", message="hello"),
+     "Super Chat | Bea | £5. Thank you very much."),
+    (youtube("SuperChat", amount="NT$75.00", decimalAmount=75, currencyCode="TWD"),
+     "Super Chat | Bea | NT$75. Thank you very much."),
+    (youtube("SuperChat", amount="€1.99", decimalAmount=1.99, currencyCode=None),
+     "Super Chat | Bea | €1.99. Thank you very much."),
+    (youtube("SuperChat", amount=None, decimalAmount=0), "Super Chat | Bea | Thank you very much."),
+    (youtube("SuperSticker", amount="$2.00", decimalAmount=2.0, currencyCode="USD"),
+     "Super Sticker | Bea | $2. Thank you very much."),
     (youtube("SuperSticker"), "Super Sticker | Bea | Thank you very much."),
-    (kofi(), "Ko-fi tip | Sam | Repair bill sorted. Thank you."),
-    (kofi(isPublic=False), "Ko-fi tip | Whoever you are | Repair bill sorted. Thank you."),
-    (kofi("Subscription"), "Ko-fi monthly | Sam | Every month. Thank you."),
-    (kofi("Resubscription"), "Ko-fi monthly | Sam | Another month. Thank you."),
+    (kofi(), "Ko-fi tip | Sam | £5. Repair bill sorted. Thanks."),
+    (kofi(isPublic=False), "Ko-fi tip | Whoever you are | £5. Repair bill sorted. Thanks."),
+    (kofi("Subscription"), "Ko-fi monthly | Sam | £5 every month. Thank you."),
+    (kofi("Resubscription"), "Ko-fi monthly | Sam | £5, another month. Thanks."),
     (kofi("ShopOrder"), "Ko-fi shop | Sam | Thank you for the order."),
     (kofi("Commission"), "Commission | Sam | Thank you very much."),
 ])
@@ -74,14 +84,26 @@ def test_the_wording(msg, said):
     assert words(msg) == said
 
 
+@pytest.mark.parametrize("amount, currency, shown", [
+    ("5.00", "GBP", "£5"), (4.5, "USD", "$4.50"), (10, "eur", "€10"), ("1,250.00", "GBP", "£1,250"),
+    ("20", "PLN", "20 PLN"), ("3.00", "AUD", "A$3"),
+    ("5,00", "EUR", None), ("0", "GBP", None), (None, "GBP", None), ("5.00", None, None), (True, "GBP", None),
+    ("-5", "GBP", None), ("lots", "GBP", None), (float("nan"), "GBP", None), ("5.00", "<b>", None),
+])
+def test_a_tips_amount(amount, currency, shown):
+    line = read_alert(kofi(amount=amount, currency=currency))["line"]
+    assert line == (f"{shown}. Repair bill sorted. Thanks." if shown else "Repair bill sorted. Thank you.")
+    assert "£" not in read_alert(kofi("ShopOrder"))["line"] + read_alert(kofi("Commission"))["line"]
+
+
 def test_which_messages_are_shown():
     assert read_alert(twitch("ReSub", cumulativeMonths=7, text="  still\n bad "))["message"] == "still bad"
     for other in (twitch("Cheer", bits=5), youtube("SuperChat", amount="£5.00"),
                   twitch("ReSub", text="see spam.com"), twitch("ReSub", text=None), twitch("ReSub")):
         card = read_alert(other)
-        assert card["message"] is None and "£" not in json.dumps(card)
+        assert card["message"] is None
     for tip in (kofi(), kofi("Subscription")):                  # a tip's message, when the payment is public
-        assert read_alert(tip)["message"] == "secret words" and "5.00" not in json.dumps(read_alert(tip))
+        assert read_alert(tip)["message"] == "secret words"
     for other in (kofi(isPublic=False), kofi(isPublic=None), kofi(message="see spam.com"), kofi(message=None),
                   kofi("Resubscription"), kofi("ShopOrder"), kofi("Commission")):
         assert read_alert(other)["message"] is None
@@ -469,3 +491,137 @@ def test_the_chat_client_passes_them_on():
         for kind in kinds:
             assert client._live_message({"event": {"source": source, "type": kind}, "data": {}})
     assert not client._live_message(youtube("Message")) and {k for k, _ in heard} == {"support"}
+
+
+# -- waiting for chaos -----------------------------------------------------------------------------
+def test_an_alert_waits_for_a_chaos_vote_or_roll(alerts):
+    alerts.arrives(follow("Up"))
+    alerts.tick()
+    alerts.chaos = True
+    alerts.arrives(follow())
+    alerts.tick()
+    assert alerts.current["name"] == "Up" and not alerts.state()["chaos"]    # one that's up is never cut off
+    alerts.now[0] += 5.5
+    alerts.tick()                                # and it still comes down on time
+    alerts.now[0] += GAP
+    alerts.tick()
+    assert alerts.current is None and alerts.state()["chaos"] and alerts.state()["waiting"] == 1
+    alerts.now[0] += 25
+    alerts.chaos = False
+    alerts.tick()
+    assert alerts.current["name"] == "Ann" and not alerts.state()["chaos"]
+
+
+def test_no_alert_waits_more_than_a_minute_for_chaos(alerts):
+    alerts.chaos = True
+    alerts.arrives(follow("Ann"))
+    alerts.tick()
+    alerts.now[0] += 40
+    alerts.arrives(follow("Bob"))
+    alerts.tick()
+    alerts.now[0] += CHAOS_MOST - 40 - 0.1
+    alerts.tick()
+    assert alerts.current is None
+    alerts.now[0] += 0.2
+    alerts.tick()
+    assert alerts.current["name"] == "Ann"
+    alerts.now[0] += 5.5
+    alerts.tick()
+    alerts.now[0] += GAP
+    alerts.tick()
+    assert alerts.current is None                                # Bob hasn't waited a minute yet
+    alerts.now[0] += 40
+    alerts.tick()
+    assert alerts.current["name"] == "Bob"
+
+
+def test_the_wait_starts_again_with_each_vote(alerts):
+    alerts.chaos = True
+    alerts.arrives(follow("Ann"))
+    alerts.arrives(follow("Bob"))
+    alerts.tick()
+    alerts.now[0] += 50
+    alerts.chaos = False
+    alerts.tick()
+    alerts.now[0] += 5.5
+    alerts.chaos = True
+    alerts.tick()
+    alerts.now[0] += 20
+    alerts.tick()
+    assert alerts.current is None                                # Bob: 20 seconds of this one, not 70
+    alerts.change("remove", alerts.queue[0]["id"])
+    assert not alerts.state()["chaos"]
+
+
+@pytest.fixture
+def chaos_app(make_app):  # noqa: F811
+    app, now = make_app(), [1000.0]
+    app.clock_ = now
+    app.engine.clock = app.alerts.clock = lambda: now[0]
+    app.ctrl.timer.schedule()
+    app.ctrl.command("start")
+    app.step()
+
+    def after(seconds):
+        now[0] += seconds
+        app.step()
+        return app.alerts.current and app.alerts.current["name"]
+    app.after = after
+    return app
+
+
+def test_alerts_wait_until_the_result_has_been_read(chaos_app):
+    app = chaos_app
+    app.ctrl.mode = "chat"
+    app.handle("alerts", {"ask": False})
+    assert app.ctrl.roll("timer") and app.ctrl.vote
+    app.handle("alert_test", {"kind": "follow"})
+    seconds = app.ctrl.chat_settings.vote_seconds
+    assert app.after(seconds - 1) is None and app.alerts.state()["chaos"]
+    assert app.after(1.1) is None and app.ctrl.wheel.pending     # the reel spins
+    assert app.after(app.ctrl.wheel.spin_seconds) is None and not app.ctrl.wheel.pending
+    assert app.after(REEL_SECONDS - 0.5) is None                 # the result is up
+    assert app.after(0.6) == "TestViewer"
+
+
+def test_a_paused_vote_and_a_cleared_one_dont_hold_alerts(chaos_app):
+    app = chaos_app
+    app.ctrl.mode = "chat"
+    app.ctrl.roll("timer")
+    app.handle("alert_test", {"kind": "follow"})
+    assert app.after(1) is None
+    app.ctrl.command("pause")
+    assert app.after(0.1) == "TestViewer"
+    app.alerts.clear()
+    app.ctrl.command("pause")
+    app.handle("alert_test", {"kind": "follow"})
+    assert app.after(1) is None and app.ctrl.vote
+    app.ctrl.command("kill")
+    assert app.after(0.1) == "TestViewer"
+
+
+def test_chaos_only_holds_alerts_where_viewers_can_see_it(chaos_app):
+    app = chaos_app
+    app.handle("settings", {"obs": {**app.settings["obs"], "battle_scene": "Game", "between_scene": "Port",
+                                    "break_scene": "BRB"}})
+    app.ctrl.mode = "chat"
+    app.ctrl.roll("timer")
+    for scene, held in (("Port", False), ("BRB", False), ("Game", True), ("Another", True), (None, True)):
+        app.follower.scene = scene
+        assert app._chaos_in_the_way() is held, scene
+
+
+def test_the_random_timer_waits_for_an_alert_but_jack_doesnt(chaos_app):
+    app = chaos_app
+    app.handle("alert_test", {"kind": "follow"})
+    assert app.after(0.1) == "TestViewer"
+    app.ctrl.timer.next_at = app.clock_[0]
+    assert app.after(3) == "TestViewer" and not app.ctrl.wheel.pending
+    app.after(3)                                                 # it's gone: the timer goes
+    app.after(0.05)
+    assert app.alerts.current is None and app.ctrl.wheel.pending
+    app.after(app.ctrl.wheel.spin_seconds)
+    app.handle("alert_test", {"kind": "follow"})
+    assert app.after(REEL_SECONDS + 0.1) == "TestViewer"
+    app.ctrl.command("spin")
+    assert app.after(0.05) == "TestViewer" and app.ctrl.wheel.pending

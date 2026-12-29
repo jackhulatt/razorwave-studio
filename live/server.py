@@ -67,19 +67,29 @@ POST_HEADERS = ("X-Live", "X-Chaos", "X-Selector")
 
 # Control pages shown inside the dashboard get its quiet look on top of their own (after their styles)
 QUIET = {"/chaos/control", "/selector/control"}
+# The chaos display gets the stream's look: fonts and colours before its own styles, Nightfall's after them
+LOOK_FIRST = """<link rel="stylesheet" href="/flat.css">
+<link rel="stylesheet" href="/live/web/look.css">
+<script src="/live/web/look.js"></script>"""
+LOOK_LAST = """<link rel="stylesheet" href="/live/web/chaos.css">
+<script src="/live/web/chaos.js"></script>"""
 
 
-def wrap_page(path: Path, module: str, quiet: bool = False) -> bytes:
-    """An existing page with the bus script added at the top of <head>, so it runs first, and for the
-    dashboard's control pages the quiet stylesheet at the end of <head>, so it wins."""
+def wrap_page(path: Path, module: str, quiet: bool = False, look: bool = False) -> bytes:
+    """An existing page with the bus script added at the top of <head>, so it runs first. At the end of
+    <head>, so it wins: the quiet stylesheet for the dashboard's control pages, or the stream's look."""
     text = path.read_text(encoding="utf-8")
     tag = f'<script src="/live/web/bus.js" data-feed="{module}"></script>'
+    if look:
+        tag += "\n" + LOOK_FIRST
     if "<head>" in text:
         text = text.replace("<head>", "<head>\n" + tag, 1)
     else:
         text = tag + text
     if quiet and "</head>" in text:
         text = text.replace("</head>", '<link rel="stylesheet" href="/live/web/embed.css">\n</head>', 1)
+    if look:
+        text = text.replace("</head>", f"{LOOK_LAST}\n</head>", 1)
     return text.encode("utf-8")
 
 
@@ -119,7 +129,8 @@ def make_handler(app, preview_dir: Path = PREVIEW_DIR):
                 self._send(200, (WEB_DIR / PAGES[path]).read_bytes(), "text/html; charset=utf-8")
             elif path in WRAPPED:
                 file, module = WRAPPED[path]
-                self._send(200, wrap_page(file, module, path in QUIET), "text/html; charset=utf-8")
+                page = wrap_page(file, module, path in QUIET, look=path == "/chaos/overlay")
+                self._send(200, page, "text/html; charset=utf-8")
             elif path.startswith("/el/"):
                 self._send(200, (WEB_DIR / "element.html").read_bytes(), "text/html; charset=utf-8")
             elif path.startswith("/screen/") and path.removeprefix("/screen/") in SCREENS:

@@ -339,8 +339,7 @@ const Elements = (() => {
     reel = requestAnimationFrame(step);
   }
 
-  // ---- Tanks without a spin: Current grinds and Last battle take turns (docs/build/14-world-of-tanks.md)
-  const GRINDS_S = 20, LAST_S = 10;                         // after a new result has had live.grinds.seconds
+  // ---- the corner between battles: cards that take turns until a spin (live/corner.py picks them)
   const share = (xp, need) => Math.min(100, Math.floor(100 * xp / need));
 
   function grindRow(r) {
@@ -355,57 +354,98 @@ const Elements = (() => {
       <div class="l2">${under}</div></div>`;
   }
 
-  function lastCard(b, live) {
-    const ship = b.ship || {}, g = b.grind, xp = `+${num(b.xp_total || 0)} XP`;
-    const cls = CLASS[ship.class_short] || "";
-    const sub = [ship.tier_roman ? `Tier ${ship.tier_roman}` : "", cls && (cls === "SPG" ? cls : cap(cls))].filter(Boolean).join(" · ");
-    const blocked = (b.blocked || 0) > (b.assistance || 0);
-    const stats = [["Damage", b.damage], [b.kills === 1 ? "Kill" : "Kills", b.kills],
-      blocked ? ["Blocked", b.blocked] : ["Assistance", b.assistance], ["Spotted", b.spotted]];
+  const MEDAL = '<svg viewBox="0 0 18 20" aria-hidden="true"><path d="M3 0h4l2 5 2-5h4l-3.4 8h-5.2z" opacity=".6"/><circle cx="9" cy="13" r="6.5"/></svg>';
+  const className = ship => {
+    const name = CLASS[ship.class_short] || "";
+    return name === "SPG" ? name : name === "carrier" ? "Aircraft carrier" : cap(name);
+  };
+  const dotted = (...parts) => parts.filter(Boolean).map(esc).join(" · ");
+  const tierText = ship => ship.tier_roman ? `Tier ${ship.tier_roman}` : "";
+  const picture = (live, src) => Scene.pic(live, src) ?? `<div class="pic">${src ? `<img src="${esc(src)}" alt="">` : ""}</div>`;
+  // a number that isn't known is left out, never shown as 0
+  function statRow(stats) {
+    const known = stats.filter(([, v]) => v != null);
+    return known.length ? `<div class="stats"${known.length === 4 ? "" : ` style="grid-template-columns:repeat(${known.length},1fr)"`}>${
+      known.map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join("")}</div>` : "";
+  }
+
+  // Last battle and Best battle tonight, in both games
+  function battleCard(t, live) {
+    const ship = t.ship || {}, tanks = live.title === "wot", last = t.kind === "last", g = last ? t.grind : null;
+    const show = v => v == null ? null : short(v), kills = [t.kills === 1 ? "Kill" : "Kills", t.kills == null ? null : num(t.kills)];
+    const blocked = (t.blocked || 0) > (t.assistance || 0);
+    const stats = !tanks ? [["Damage", show(t.damage)], kills, ["Spotting", show(t.spotting)], ["Potential", show(t.potential)]]
+      : [["Damage", num(t.damage)], [kills[0], num(t.kills)],
+        blocked ? ["Blocked", num(t.blocked)] : ["Assistance", num(t.assistance)], ["Spotted", num(t.spotted)]];
+    const xp = `+${num(t.xp_total)} XP`;
+    const fate = t.survived == null ? "" : t.survived ? "Survived" : cap(words(live).lost || "sunk");
+    const side = tanks && last ? (g ? "" : `<b>${xp}</b>`) : fate ? `<span class="fate">${esc(fate)}</span>` : "";
+    const head = !last ? "Best battle tonight"
+      : t.good ? `Last battle <em>(best ${t.good === "month" ? "this month" : "tonight"})</em>` : `Last battle${t.map ? ` · ${esc(t.map)}` : ""}`;
+    const under = !last || t.good ? dotted(tierText(ship), t.map) : dotted(tierText(ship), className(ship));
+    const grade = tanks ? MASTERY[t.mastery || 0] : "";
     let prog = "";
     if (g) {
       const from = Math.min(100, 100 * g.before / g.need), to = Math.min(100, 100 * g.after / g.need);
       prog = `<div class="prog"><div class="l2"><b>${xp}</b><span${g.after >= g.need ? ` data-short="Ready: ${esc(g.next)}">${esc(g.next)} ready to research` : `>to ${esc(g.next)} · ${share(g.after, g.need)}%`}</span></div>
         <div class="track"><i style="width:${from.toFixed(1)}%"></i><em style="width:${(to - from).toFixed(1)}%"></em></div></div>`;
     }
-    const src = ship.ship_id ? `/live/tank-picture/${Number(ship.ship_id)}.png` : "";
-    return `<div class="pnl shipcard last">${Scene.back(live, g ? "grind" : "card")}
-      <div class="top"><span class="flat-kicker">Last battle${b.map ? ` · ${esc(b.map)}` : ""}</span><span class="tier res ${esc(b.outcome)}">${WORD[b.outcome] || ""}</span></div>
+    return `<div class="pnl shipcard last${grade ? " graded" : ""}">${Scene.back(live, g ? "grind" : "card")}
+      <div class="top"><span class="flat-kicker">${head}</span><span class="tier res ${esc(t.outcome || "")}">${WORD[t.outcome] || ""}</span></div>
       <div class="nm">${esc(ship.name || "")}</div>
-      <div class="sub two"><span>${esc(sub)}</span>${g ? "" : `<b>${xp}</b>`}</div>
-      ${Scene.pic(live, src) ?? `<div class="pic">${src ? `<img src="${src}" alt="">` : ""}</div>`}${prog}
-      <div class="stats">${stats.map(([k, v]) => `<div><b>${num(v || 0)}</b><span>${k}</span></div>`).join("")}</div></div>`;
+      <div class="sub two"><span>${under}</span>${side}</div>
+      ${grade ? `<div class="badge${t.mastery === 4 ? " top-grade" : ""}"><span>${MEDAL}${esc(grade)}</span></div>` : ""}${picture(live, ship.image)}${prog}
+      ${statRow(stats)}</div>`;
   }
 
-  // which of the two is up now, or null when there's neither (then the garage card shows)
-  function grindTurn(g, now = Date.now() / 1000) {
-    const rows = g.rows || [], last = (g.last || []).filter(b => b.at <= now);
-    if (!last.length) return rows.length ? { kind: "grinds" } : null;
-    const b = last[last.length - 1], since = now - b.at - g.seconds;
-    const turn = since < 0 || !rows.length || since % (GRINDS_S + LAST_S) >= GRINDS_S;
-    return turn ? { kind: "last", battle: b } : { kind: "grinds" };
+  // Best performer this month and Top this month
+  function monthCard(t, live) {
+    const ship = t.ship || {}, show = v => v == null ? null : short(v);
+    const stats = t.kind === "performer"
+      ? [["vs typical", `+${num(t.versus)}%`], ["Battles", num(t.battles)], ["Avg dmg", show(t.average)], ["Best dmg", show(t.best)]]
+      : [[t.battles === 1 ? "Battle" : "Battles", num(t.battles)], ["Avg dmg", show(t.average)], ["Kills", t.kills == null ? null : num(t.kills)], ["Best dmg", show(t.best)]];
+    return `<div class="pnl shipcard month">${Scene.back(live, "card")}
+      <div class="top"><span class="flat-kicker">${esc(t.label)}</span><span class="tier">${esc(tierText(ship))}</span></div>
+      <div class="nm">${esc(ship.name || "")}</div>
+      <div class="sub">${dotted(className(ship), ship.nation_label)}</div>
+      ${picture(live, ship.image)}
+      ${statRow(stats)}</div>`;
   }
 
-  function grindCard(el, live) {
-    const g = live.grinds, turn = g && (live.ships || {}).rule === "pick" ? grindTurn(g) : null;
-    const key = turn && turn.kind + (turn.battle ? turn.battle.at : "");
-    const swapped = el._turn !== key;
-    el._turn = key;
-    if (!turn) return false;
-    const html = turn.kind === "last" ? lastCard(turn.battle, live) : `<div class="pnl shipcard pool grinds">${Scene.back(live, "strip")}
-      <div class="top"><span class="flat-kicker">Current grinds</span></div><div class="gs">${g.rows.map(grindRow).join("")}</div></div>`;
-    if (put(el, html)) {
-      Scene.place(el);
-      requestAnimationFrame(() => {
-        el.querySelectorAll(".nm, .g .l1 b").forEach(shrink);
-        Scene.ink(el);
-        el.querySelectorAll(".l2").forEach(fitLine);
-      });
+  const grindsCard = live => `<div class="pnl shipcard pool grinds">${Scene.back(live, "strip")}
+      <div class="top"><span class="flat-kicker">Current grinds</span></div><div class="gs">${live.grinds.rows.map(grindRow).join("")}</div></div>`;
+
+  // whose turn it is: every open page works it out from the same clock, so they agree
+  function cornerTurn(live, pool, now = Date.now() / 1000) {
+    const c = live.corner || {};
+    const turns = (c.turns || []).filter(t => t.kind === "pool" ? pool : t.kind !== "grinds" || ((live.grinds || {}).rows || []).length);
+    const round = turns.reduce((all, t) => all + t.seconds, 0);
+    let at = round ? Math.max(0, now - c.since) % round : 0;
+    return turns.find(t => (at -= t.seconds) < 0) || turns[0] || null;
+  }
+
+  // pictures for the cards still to come: a tank's first one takes a moment to get out of the game's files
+  const fetched = new Map();
+  function fetchAhead(live) {
+    for (const { ship } of (live.corner || {}).turns || []) {
+      if (!ship || !ship.image || fetched.has(ship.image)) continue;
+      const img = Scene.ready(live, ship.image) ? null : new Image();
+      if (img) img.src = ship.image;
+      fetched.set(ship.image, img);
+      if (fetched.size > 12) fetched.delete(fetched.keys().next().value);
     }
-    if (swapped) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: "ease-out" });
-    return true;
   }
-  function fitLine(line) {                                  // a long tank name: shorter wording first, then smaller text
+
+  function cornerCard(el, live, turn) {
+    if (!put(el, turn.kind === "grinds" ? grindsCard(live) : turn.kind === "last" || turn.kind === "best" ? battleCard(turn, live) : monthCard(turn, live))) return;
+    Scene.place(el);
+    requestAnimationFrame(() => {
+      el.querySelectorAll(".nm, .stats b, .g .l1 b").forEach(shrink);
+      Scene.ink(el);
+      el.querySelectorAll(".top, .sub.two, .l2").forEach(fitLine);
+    });
+  }
+  function fitLine(line) {                                  // too long: shorter wording first, then smaller text
     const text = document.createRange();
     const cut = s => { text.selectNodeContents(s); return text.getBoundingClientRect().width > s.getBoundingClientRect().width + .05; };
     const spans = [...line.querySelectorAll("span")];
@@ -763,11 +803,20 @@ const Elements = (() => {
         if (spinStale(spinNow)) spinNow = null;
         // any spin has the corner, also with "My pick", until its battle is over or it's cleared
         const spun = sel && (sel.state === "spinning" || spinNow || sel.result);
-        if (spun) el._turn = null;
-        if (live.grinds && !spun) {
+        const pick = (live.ships || {}).rule === "pick";
+        const counts = (sel && (pick ? sel.owned_classes : sel.pool_classes)) || {};
+        const n = sel && (pick ? (sel.owned || {}).count : sel.pool_size);
+        const pool = Boolean(n && Object.keys(counts).length);      // what the spin picks from (or the whole port)
+        const turn = spun ? null : cornerTurn(live, pool);
+        fetchAhead(live);
+        const key = turn && `${turn.kind} ${turn.at || ""}`, swapped = turn && el._turn !== key;
+        el._turn = key;
+        if (swapped) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: "ease-out" });
+        if (turn && turn.kind !== "pool") {
+          stopReel();
           el.className = "fill";
           el.style.setProperty("--u", `${Math.min(size.w / 568, size.h / 469)}px`);
-          if (grindCard(el, live)) return;
+          return cornerCard(el, live, turn);
         }
         if (!sel) return false;
         const c = sel.state !== "spinning" ? sel.result : null;
@@ -775,11 +824,8 @@ const Elements = (() => {
         el.style.setProperty("--u", `${Math.min(size.w / 568, size.h / 469)}px`);
         if (sel.state === "spinning" || spinNow) { spinCard(el, live, sel); return; }
         stopReel();
-        if (!c) {                    // nothing spun yet: what the spin picks from (or the whole port)
-          const pick = (live.ships || {}).rule === "pick";
-          const counts = pick ? sel.owned_classes : sel.pool_classes;
-          const n = pick ? (sel.owned || {}).count : sel.pool_size;
-          if (!n || !Object.keys(counts || {}).length) return false;
+        if (!c) {
+          if (!pool) return false;
           const night = Scene.on(live);          // the number goes beside the heading, above the horizon
           if (put(el, `<div class="pnl shipcard pool">${Scene.back(live, "strip")}
             <div class="top"><span class="flat-kicker">${pick ? `In ${esc(words(live).port || "port")}` : `${cap(words(live).vehicle)} pool${sel.preset && sel.preset.label ? ` · ${esc(sel.preset.label)}` : ""}`}</span>${night ? `<span class="tier">${count(n, live)}</span>` : ""}</div>

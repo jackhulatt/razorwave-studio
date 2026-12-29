@@ -301,7 +301,7 @@ def test_battle_widget_options_are_checked_and_saved(make_app):
     app = make_app()
     assert app.settings["battle_widget"]["footer"] == "auto"
     drive(app, "settings", {"battle_widget": {"type": False, "text": "  One\n more "}})
-    for footer in ("topic", "selection", "objective", "hidden", "results", "auto", "custom"):
+    for footer in ("topic", "selection", "objective", "hidden", "results", "grind", "auto", "custom"):
         drive(app, "settings", {"battle_widget": {"footer": footer}})
         assert app.state()["settings"]["battle_widget"]["footer"] == footer
     saved = make_app().settings["battle_widget"]
@@ -624,6 +624,7 @@ def test_pages_and_redirects(served):
         if path == "/chaos/overlay":
             # OBS can paint the source before the first feed message arrives.
             assert b'<div id="stage" hidden>' in body
+        assert (b"chaos.css" in body) is (path == "/chaos/overlay"), path
 
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *a, **kw):
@@ -811,6 +812,10 @@ def test_dashboard_control_pages_get_the_quiet_look():
     for page, module in ((CHAOS_WEB / "control.html", "chaos"), (SELECTOR_WEB / "control.html", "selector")):
         html = wrap_page(page, module, quiet=True).decode("utf-8")
         assert html.index("bus.js") < html.index("<style") < html.index("embed.css") < html.index("</head>")
+    # the chaos display gets the stream's look: Nightfall's styles win over its own
+    html = wrap_page(CHAOS_WEB / "overlay.html", "chaos", look=True).decode("utf-8")
+    assert html.index("bus.js") < html.index("look.js") < html.index("<style") < html.index("chaos.css") \
+        < html.index("chaos.js") < html.index("</head>")
     # stream pages keep their own look
     assert "embed.css" not in wrap_page(SELECTOR_WEB / "card.html", "selector").decode("utf-8")
 

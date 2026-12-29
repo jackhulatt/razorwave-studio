@@ -1,0 +1,55 @@
+/* The chaos display in Nightfall (docs/build/16-overlay-look.md, Chaos): the same places and sizes as
+   chaos/web/overlay.html gives it, on plain square panels. Colours are look.css's. Loaded after the page's own
+   styles by live/server.py, only for /chaos/overlay; every other look keeps the page as it was. */
+.look-waiting #stage { visibility: hidden; }                /* until the look is known: no flash of the wrong one */
+
+html.look-nightfall { --skew: 0deg; --outline: 0 0 transparent; --label: #241858; }
+.look-nightfall body { font-family: var(--sans); color: var(--ink); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.look-nightfall .grid, .look-nightfall .arrow, .look-nightfall .panel::before, .look-nightfall .panel::after { display: none; }
+.look-nightfall .panel { transform: none; border: 0; box-shadow: none; background: var(--over); }
+.look-nightfall .unskew { transform: none; }
+
+/* heading and active effects */
+.look-nightfall #cards { gap: 6px; }
+.look-nightfall #hud { gap: 6px; }
+.look-nightfall #status { transform: none; border: 0; box-shadow: none; background: var(--label); padding: 9px 16px; gap: .28em;
+  font: 700 26px/1.15 var(--sans); text-transform: lowercase; white-space: nowrap; }
+.look-nightfall #status .tag, .look-nightfall #status .info { background: none; padding: 0; gap: .28em; }
+.look-nightfall #status .tag span { color: var(--ink-soft); }
+.look-nightfall #status .tag span::first-letter { text-transform: uppercase; }
+.look-nightfall #status span, .look-nightfall #status .pill { font-size: 26px !important; letter-spacing: inherit; background: none;
+  color: inherit; border: 0; padding: 0; text-shadow: none; transform: none; }
+.look-nightfall #status .info > span::before { content: "· "; }
+.look-nightfall .rcard { position: relative; background: var(--over); width: 495px; height: 84px; }
+.look-nightfall .rcard .win { position: static; background: none; flex: 1; width: auto; height: auto; }
+.look-nightfall .rcard .name { position: static; height: 100%; justify-content: flex-start; padding-left: 20px;
+  font-weight: 760; letter-spacing: -.035em; text-shadow: none; }
+.look-nightfall .rcard .counter { transform: none; margin: 0; width: 118px; height: auto; border: 0; border-left: 1px solid var(--divider);
+  box-shadow: none; background: none; }
+.look-nightfall .rcard .time { font-size: 38px; font-weight: 760; color: var(--ink); text-shadow: none; animation: none; }
+.look-nightfall .rcard .bar { background: var(--ink-soft); box-shadow: none; }
+
+/* the vote and the roll */
+.look-nightfall #reelWrap { width: 706px; align-items: stretch; gap: 6px; }
+.look-nightfall .reelTag { background: var(--label); padding: 9px 20px; font: 700 28px/1.15 var(--sans); letter-spacing: -.02em; color: var(--ink-soft); }
+.look-nightfall #voteBox { gap: 6px; }
+.look-nightfall .vrow { position: relative; background: var(--over); height: 74px; align-items: center; }
+.look-nightfall .vrow .num { position: relative; width: auto; height: auto; margin: 0; padding: 0 22px; border: 0; box-shadow: none; background: none; transform: none; }
+.look-nightfall .vrow .num span { font-size: 40px; font-weight: 800; color: var(--accent); text-shadow: none; }
+.look-nightfall .vrow .opt { position: static; flex: 1; width: auto; height: auto; background: none; overflow: visible; }
+.look-nightfall .vrow .fill { top: 0; background: #4a3a94; }
+.look-nightfall .vrow .opt .unskew { position: relative; inset: auto; padding-right: 22px; }
+.look-nightfall .vrow .vname, .look-nightfall .vrow .pct { font-weight: 760; letter-spacing: -.035em; text-shadow: none; }
+.look-nightfall .vrow .pct { font-size: 38px; }
+.look-nightfall #voteHint { padding: 10px 22px; font: 650 28px/1.2 var(--sans); letter-spacing: -.02em; white-space: nowrap; }
+.look-nightfall #voteHint b { font-weight: 800; color: var(--accent); }
+.look-nightfall #reel { width: auto; height: 150px; }
+.look-nightfall #reel .window { inset: 3px 0 4px; }                 /* 143 px: one name on the reel */
+.look-nightfall #strip div { font-size: 74px; font-weight: 800; letter-spacing: -.04em; text-shadow: none; }
+.look-nightfall #reel.landed { animation: none; }
+.look-nightfall #reel.landed #strip div.hit { color: var(--accent); text-shadow: none; }
+.look-nightfall #reelDesc { padding: 10px 22px; font-size: 26px; font-weight: 650; line-height: 1.2; letter-spacing: -.02em; text-align: center; }
+.look-nightfall #reelDesc .unskew { display: inline-block; text-shadow: none; }
+.look-nightfall #toast { transform: translateX(-50%); padding: 12px 26px; border: 0; box-shadow: none; background: var(--label);
+  font: 700 36px/1.2 var(--sans); letter-spacing: -.03em; white-space: nowrap; }
+.look-nightfall #toast span { transform: none; text-shadow: none; }

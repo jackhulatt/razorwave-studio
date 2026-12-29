@@ -5,7 +5,8 @@
 // Scene.back(live, size)    the drawing behind a card. size: "card", "grind" (room for the XP bar), "strip" (no picture)
 // Scene.pic(live, src)      the ship's or tank's place on it, or null in the other looks
 // Scene.place(el)           stand the picture on it, as soon as the card is made: it may still be loading, or hidden in OBS
-// Scene.ink(el)             line up the text, once it fits
+// Scene.ready(live, src)    fetch a picture for a card that's still to come. False in the other looks
+// Scene.ink(el)             line up a card's text, once it fits. Scene.align(el, left, right) does it for any text
 const Scene = (() => {
   const W = 568;
   // horizon and where the sea or ground has faded into the panel, in the card's own pixels.
@@ -17,6 +18,7 @@ const Scene = (() => {
       ground: { w: 300, h: 150, base: 306, x: 402 } },
     strip: { horizon: 78, end: 108, hills: [300, .42, .085] },
   };
+  const BADGED = { w: 336, h: 190, base: 364, x: 368 };    // a tank with a badge at its left: the longest gun stays clear
   const WET = .15;                       // how much of a ship's height is under water, from its keel
   const HILLS = [
     "-192,640 -96,501.5 -26.7,394.4 46.1,525.1 135.5,406.4 251.7,532.9 329,475.1 410,566.5 479.6,572 604.3,640",
@@ -161,9 +163,10 @@ const Scene = (() => {
     const spot = el.querySelector(".pic[data-src]"), scene = el.querySelector(".scene");
     if (!spot || !scene || spot.firstChild) return;
     const { kind: under, size } = scene.dataset, { end } = SIZES[size], src = spot.dataset.src;
+    const room = size === "card" && spot.closest(".graded") ? BADGED : SIZES[size][under];
     const box = await measured(src, under);
     if (!box || !spot.isConnected || spot.firstChild) return;            // no picture: the empty scene still shows
-    spot.innerHTML = `<svg viewBox="0 0 ${W} ${end}" style="visibility:hidden" aria-hidden="true">${stand(box, under, SIZES[size][under], end)}</svg>`;
+    spot.innerHTML = `<svg viewBox="0 0 ${W} ${end}" style="visibility:hidden" aria-hidden="true">${stand(box, under, room, end)}</svg>`;
     // all at once: never a waterline waiting for its ship. (Not decode(): that waits while OBS has the scene hidden)
     await Promise.all([...spot.querySelectorAll("image")].map(i => new Promise(done => { i.onload = i.onerror = done; })));
     if (spot.firstChild) spot.firstChild.style.visibility = "";
@@ -173,8 +176,8 @@ const Scene = (() => {
   const LEFT = ".top > .flat-kicker, .nm, .sub:not(.two), .sub.two > :first-child, .prog .l2 > b, .g .l1 > b, .g .l2 > span:first-child";
   const RIGHT = ".top > .tier, .sub.two > :last-child:not(:first-child), .prog .l2 > span, .g .l1 > span, .g .l2 > span:last-child:not(:first-child)";
   let pen = null;
-  function ink(el) {
-    if (!el.querySelector(".scene")) return;
+  const ink = el => { if (el.querySelector(".scene")) align(el, LEFT, RIGHT); };
+  function align(el, left, right) {
     pen ||= document.createElement("canvas").getContext("2d");
     const each = (which, shift) => el.querySelectorAll(which).forEach(node => {
       const text = node.textContent.trim();
@@ -183,12 +186,14 @@ const Scene = (() => {
       pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
       shift(node, [...text], parseFloat(style.letterSpacing) || 0);
     });
-    each(LEFT, (node, letters) => { node.style.marginLeft = `${pen.measureText(letters[0]).actualBoundingBoxLeft.toFixed(2)}px`; });
-    each(RIGHT, (node, letters, spacing) => {
+    each(left, (node, letters) => { node.style.marginLeft = `${pen.measureText(letters[0]).actualBoundingBoxLeft.toFixed(2)}px`; });
+    each(right, (node, letters, spacing) => {
       const last = pen.measureText(letters[letters.length - 1]);
       node.style.marginRight = `${(last.actualBoundingBoxRight - last.width - spacing).toFixed(2)}px`;
     });
   }
 
-  return { on, back, pic, place, ink };
+  const ready = (live, src) => on(live) && Boolean(measured(src, kind(live)));
+
+  return { on, back, pic, place, ready, ink, align };
 })();

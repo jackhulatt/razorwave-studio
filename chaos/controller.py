@@ -50,6 +50,7 @@ class Controller:
         self.mode = self.chat_settings.mode
         self.vote: Vote | None = None
         self.chat_busy = False           # chat is answering a vote of the live app's: roll without asking it
+        self.timer_waits = False         # an alert of the live app's is up, where the reel goes
         self.chat_status = "off"
         self.commands: queue.SimpleQueue = queue.SimpleQueue()   # str commands, or ("settings", dict)
         self.chat_inbox: queue.SimpleQueue[ChatMessage] = queue.SimpleQueue()
@@ -287,7 +288,7 @@ class Controller:
                 self._close_vote()
             self.engine.tick()
             self.wheel.tick()
-            if self.run_state == "running":
+            if self.run_state == "running" and not self.timer_waits:
                 self.timer.tick()
         keys, mouse = self.engine.block_sets()
         enforce = self.engine.enforcing and self.run_state != "paused"

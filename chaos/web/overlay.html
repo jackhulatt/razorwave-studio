@@ -150,6 +150,17 @@ function fit(el, maxWidth, base, min = 22) {
 }
 let lastState = null, lastStateAt = 0;
 
+// Nightfall (live/web/chaos.css, only in the live app) is in plain words. The names are in capitals in the
+// profile, which chat's messages use too, so they're only changed here.
+const night = () => document.documentElement.classList.contains("look-nightfall");
+const say = text => night() && text === text.toUpperCase()
+  ? (text.charAt(0) + text.slice(1).toLowerCase()).replace(/\bhud\b/g, "HUD") : text;
+const NAME = { card: [300, 42], vote: [470, 38], reel: [560, 86, 40] };             // width, size, smallest
+const NIGHT_NAME = { card: [340, 36], vote: [490, 38], reel: [650, 74, 34] };
+const fitName = (el, where) => fit(el, ...(night() ? NIGHT_NAME : NAME)[where]);
+let wasNight = false;
+document.fonts.addEventListener("loadingdone", () => { wasNight = null; });       // names measured in the wrong font
+
 function newCard(a) {
   const el = document.createElement("div");
   el.id = "fx-" + a.id;
@@ -158,8 +169,8 @@ function newCard(a) {
     <span class="name unskew"></span><div class="bar"></div></div>
     <div class="counter"><span class="time unskew"></span></div>`;
   const name = el.querySelector(".name");
-  name.innerHTML = "<span></span>"; name.firstChild.textContent = a.name;
-  requestAnimationFrame(() => fit(name.firstChild, 300, 42));
+  name.innerHTML = "<span></span>"; name.firstChild.textContent = say(a.name);
+  requestAnimationFrame(() => fitName(name.firstChild, "card"));
   return el;
 }
 
@@ -169,6 +180,7 @@ function render() {
   // killed: chaos is off, so nothing of it shows on stream until Start
   $("stage").hidden = st.run_state === "killed";
   if (st.run_state === "killed") return;
+  if (night() !== wasNight) { wasNight = night(); cards.innerHTML = ""; voteKey = voteKey && ""; }   // drawn again below
   const elapsed = (performance.now() - lastStateAt) / 1000;
   const bits = [];
   if (st.dry_run) bits.push('<span class="pill dry">DRY RUN</span>');
@@ -214,18 +226,22 @@ function renderVote(v, elapsed) {
     voteKey = key;
     voteBox.innerHTML = v.options.map((o, i) => `<div class="vrow"><div class="num"><span class="unskew">${i + 1}</span></div>
       <div class="panel opt"><div class="fill"></div><div class="unskew"><span class="vname"></span><span class="pct"></span></div></div></div>`).join("");
-    [...voteBox.querySelectorAll(".vname")].forEach((el, i) => { el.textContent = v.options[i].name; fit(el, 470, 38); });
+    [...voteBox.querySelectorAll(".vname")].forEach((el, i) => { el.textContent = say(v.options[i].name); fitName(el, "vote"); });
   }
   const rows = voteBox.querySelectorAll(".vrow");
   v.odds.forEach((p, i) => {
     rows[i].querySelector(".pct").textContent = Math.round(p * 100) + "%";
     rows[i].querySelector(".fill").style.width = (p * 100) + "%";
   });
-  $("reelTag").textContent = `CHAT VOTE ${clock(v.remaining - elapsed)}`;
+  $("reelTag").textContent = `${say("CHAT VOTE")}${night() ? " ·" : ""} ${clock(v.remaining - elapsed)}`;
   const need = Math.max(0, v.min_voters - v.voters);
-  $("voteHintText").textContent = need
-    ? `TYPE 1, 2 OR 3 · ${need} MORE VOTER${need === 1 ? "" : "S"} AND CHAT DECIDES`
-    : `TYPE 1, 2 OR 3 · ${v.voters} VOTERS · CHAT IS STEERING`;
+  const type = v.options.length === 2 ? "TYPE 1 OR 2" : "TYPE 1, 2 OR 3";
+  const hint = say(need ? `${type} · ${need} MORE VOTER${need === 1 ? "" : "S"} AND CHAT DECIDES`
+    : `${type} · ${v.voters} VOTERS · CHAT IS STEERING`);
+  const text = $("voteHintText");
+  if (text.textContent === hint) return;
+  text.textContent = hint;
+  if (night()) text.innerHTML = hint.replace(/^[^·]+/, keys => keys.replace(/\d/g, "<b>$&</b>"));    // our own words
 }
 setInterval(render, 200);
 
@@ -242,16 +258,16 @@ function spin(ev) {
   for (let i = 0; i <= final + 1; i++) {
     const d = document.createElement("div");
     const label = document.createElement("span");
-    label.textContent = options[i % n].name;
+    label.textContent = say(options[i % n].name);
     d.appendChild(label);
     if (i === final) d.className = "hit";
     strip.appendChild(d);
   }
-  $("reelTag").textContent = "CHAOS ROLL";
+  $("reelTag").textContent = say("CHAOS ROLL");
   wrap.classList.remove("described");
   spinning = true;
   wrap.classList.remove("hide", "voting"); wrap.classList.add("show");
-  strip.querySelectorAll("span").forEach(el => fit(el, 560, 86, 40));
+  strip.querySelectorAll("span").forEach(el => fitName(el, "reel"));
   reel.classList.remove("landed");
   const t0 = performance.now(), dur = Math.max(.6, secs) * 1000, dist = final * ITEM;
   let prev = 0, lastItem = 0, lastTick = 0;
@@ -280,7 +296,7 @@ function hideReel(ms = 2500) {
 
 const toast = $("toast");
 function showToast(text, ms = 2000) {
-  toast.innerHTML = ""; toast.appendChild(Object.assign(document.createElement("span"), { textContent: text }));
+  toast.innerHTML = ""; toast.appendChild(Object.assign(document.createElement("span"), { textContent: say(text) }));
   toast.style.display = "block";
   clearTimeout(toast._t); toast._t = setTimeout(() => toast.style.display = "none", ms);
 }
@@ -307,9 +323,10 @@ es.addEventListener("chaos", e => {
   else if (ev.type === "spin_result") {
     if (ev.description) {
       const d = $("reelDescText");
-      d.textContent = `${ev.description} · ${ev.duration} sec`.toUpperCase();
+      const text = `${ev.description} · ${ev.duration} sec`;
+      d.textContent = night() ? text : text.toUpperCase();
       wrap.classList.add("described");
-      fit(d, 760, 26, 16);
+      fit(d, night() ? 660 : 760, 26, 16);
     }
     hideReel(4500);                       // a little longer, so the description can be read
   }

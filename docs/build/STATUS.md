@@ -2,19 +2,22 @@
 
 ## Live overlay handover · a new look to match the alerts · 29 December 2026 Taipei
 
-Planned with Jack from mock-ups. Plan: [Nightfall](16-overlay-look.md). **Steps 1 to 3 of 8 are built** on `codex/overlay-nightfall`: the choice in
-Preview → Look, the port and the garage. Combined is still the default. Nothing is on stream, and Jack hasn't tried it yet. The widget has its new colours but
-not its new layout, and chaos is still in the old style.
+Planned with Jack from mock-ups. Plan: [Nightfall](16-overlay-look.md). **Steps 1 to 6 of 8 are built** on `codex/overlay-nightfall`: the choice in
+Preview → Look, the port, the garage, the new cards (without the Warships badges), the battle widget, chat and predictions, and chaos. Combined is still the default. Jack has seen it running and likes it. Not known yet: how it looks on a stream.
 
 - **Look** · Dark indigo panels and square corners. On the port card, ships float on a dusk sea and tanks stand on dark ground.
   The sun, bright pink and big skies stay with the alerts.
 - **Battle widget** · Same size, bigger text, plus the battle number. A shallow slash divides the ship or tank from the topic.
-- **Chaos** · Restyled to match. Alerts will wait until a vote or roll is over, as they share the same spot.
+- **Chaos** · Restyled to match, in Nightfall only. **In every look**, alerts now wait until a vote or roll is over, as they share the same spot: 60 seconds at most, and only in the battle scene.
+  The random timer waits for an alert that's up. A roll Jack starts goes ahead. The Alerts tab says "Waiting for chaos".
 - **Switching** · A new choice in Preview → Look. Combined stays the default until Jack switches.
 - **Bars** · Amber, matching the spin result. Blue is kept for wins.
 - **Extras, built last** · Eight skies: 30 minutes for the first, then 15 each, and round again. A faint tint on the port's background to match. A short glide when a new ship or tank comes up.
-- **New cards** · Last battle for Warships, in the top right between a battle and the next spin. Tanks has one already.
-  Between battles it takes turns with Best battle tonight, Best performer this month and Top this month. "Last battle (best this month)" and badges mark a good one.
+- **New cards, in every look** · Last battle for Warships, in the top right between a battle and the next spin, like the one in Tanks.
+  In both games it takes turns with Best battle tonight, Best performer this month and Top this month. "Last battle (best this month)" and the Tanks badges mark a good one.
+  Seconds each, as Jack asked after seeing it: Last battle, Current grinds and the ship pool 30, Best battle tonight 15, the two monthly cards 5.
+  Each has a tick in the Dashboard, under On stream between battles. **They're on in Combined too, so the stream shows them as soon as this branch runs.**
+  New files: `live/corner.py`, `tests/test_corner.py`, and `data/live/ship-results.json` (not in git).
 - **Dropped** · A landscape along the bottom bar, a slash on the port card, and W/L on the widget.
 
 **Tests** · 861 Python tests, 10 page tests (`node --test tests/*.cjs`) and Ruff pass. The port and garage cards match the board, with 8 ships, 9 tanks, missing and
@@ -26,8 +29,27 @@ All 1,050 names in the game's list fit on Last battle and Current grinds.
 
 **Trap** · Once Nightfall is saved as the stream's look, an app started from a branch without it draws a mix that's closest to Flat. Pick Combined there.
 
-**Next** · Step 4, the new cards in every look: Last battle for Warships, Top this month, then the other two. Check first whether Friedrich Carl shows an Expert badge in game.
-Preview has no ship picture or Tanks scenes, so the sea is empty there.
+**Tests, step 4** · 883 Python tests, 10 page tests and Ruff pass. The cards match the board in Nightfall and were checked in Combined, Soft and Flat: win, loss, draw, left early,
+missing numbers, long names and maps, each kind of badge, long guns. In a throwaway app with his real replays (read only): December's figures in both games, pretend battles, the Dashboard's
+ticks, and a change of turn. Copies of his saved games load, with all 54 past battles. The older looks are otherwise the same, except that long headings in Soft and Flat now shrink to fit. Not tried in OBS or beside a real game.
+
+**Battle widget** · In Nightfall, a shallow slash splits the ship or tank from the topic, with the battle number at the top right.
+In every look, Dashboard → In-game widget → Bottom section has a new choice, **Tanks grind**: XP towards the next tank, or the topic when there's no grind to show. Off unless picked.
+
+**Tests, step 5** · 884 Python tests, 15 page tests and Ruff pass. 28 widget cases (longest names, maps and topics, ticks off, each kind of grind) fit with nothing cut off, in Nightfall, Combined, Soft, Flat
+and Synthwave. Those cases are pixel for pixel the same as before in the older looks, apart from the new choice. The Dashboard's example and saving were checked in a throwaway app. Not tried in OBS or beside a real game.
+
+**Tests, step 6** · 891 Python tests, 15 page tests and Ruff pass. The chaos display was checked in Nightfall in four fonts: votes with two and three choices, rolls, the longest names, three effects, paused, dry run and killed.
+In the older looks it's the same as before, apart from "1 or 2". In a throwaway app: a whole vote and roll with an alert waiting, which came up 5 seconds after the roll landed, and a change of look part way.
+Not tried in OBS or beside a real game.
+
+**Ready for step 7** · Jack's OBS (32.1.1, Chromium 127) supports all the CSS it uses. The widget, battle chat, prediction and chaos display stayed sharp in a stream-compression test at 6,000 and 3,500 kbps.
+
+**Amounts on alerts** · A Ko-fi tip or monthly payment now always shows how much ("£5. Repair bill sorted. Thanks."), in every look, also when the name is private. Super Chats and Super Stickers do too ("£5. Thank you very much."). Jack asked for both on 29 December.
+910 Python tests, 15 page tests and Ruff pass. Not tried with a real one of either. Streamer.bot's docs give YouTube's raw fields, but for Ko-fi only the names `amount` and `currency`: Ko-fi's own test tip would show it.
+
+**Next** · Step 7: Jack tries it in OBS, then on a stream (checklist in the plan, under Order). The Warships badges wait for Jack to check whether Friedrich Carl shows an Expert badge in game.
+Preview has no ship picture, Tanks scenes or new cards, so the sea is empty there.
 
 ## Live alerts handover · messages read out · 29 December 2026 Taipei
 

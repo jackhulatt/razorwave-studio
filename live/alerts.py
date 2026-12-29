@@ -3,7 +3,8 @@ and for whoever won the most points on a prediction. One at a time, each for a f
 
 Streamer.bot sends the events (chaos/chat.py subscribes) and /el/alerts draws ``current``
 (live/web/alertcard.js). Names and messages stay in memory: only the switches are saved, in
-``data/live/alerts.json``. Never an amount of money.
+``data/live/alerts.json``. The only money shown is a Ko-fi tip's, Super Chat's or Super Sticker's
+amount (Jack, 29 December 2026).
 
 What somebody wrote can be read out too (live/voice.py). It's made while the alert waits, so the card can stay
 up for as long as it takes to say. A message with a word from the list (live/aloud.py), or every message when
@@ -22,6 +23,8 @@ from .supporters import AGAIN, LINK, _count, _first, _person, read_event
 
 KINDS = {"follow": "Follows", "sub": "Subs and resubs", "gift": "Gift subs", "bits": "Bits", "raid": "Raids",
          "youtube": "YouTube members and Super Chats", "kofi": "Ko-fi tips", "win": "Prediction winners"}
+# anything else is written out: "20 PLN"
+CURRENCIES = {"GBP": "£", "USD": "$", "EUR": "€", "AUD": "A$", "CAD": "C$", "NZD": "NZ$", "TWD": "NT$"}
 # the sky on the card says what happened, whichever site it's from (alertcard.js draws them)
 SKY = {"follow": "dusk", "sub": "sunset", "gift": "golden", "bits": "moon", "raid": "blaze", "kofi": "aurora",
        "win": "daybreak"}
@@ -44,6 +47,7 @@ AHEAD = 3                        # how many of those waiting have their voice ma
 VOICE_WAIT = 15.0                # a card whose voice isn't ready by then goes without it
 VOICE_AT, VOICE_ALONE = 2.8, 1.2  # when it starts: after the alert's sound, or with that turned off
 VOICE_AFTER = 1.0                # the card stays this long once it's finished
+CHAOS_MOST = 60.0                # an alert waits this long at most for a chaos vote or roll to finish
 VOLUME_MOST = 150
 SHOWN = ("id", "kind", "platform", "label", "name", "line", "message", "sky")
 WIN_MOST = 1_000_000
@@ -99,6 +103,8 @@ def read_alert(msg: dict) -> dict | None:
                                else "A membership. Thank you.", "golden"),
             "SuperChat": ("Super Chat", "Thank you very much.", "moon"),
             "SuperSticker": ("Super Sticker", "Thank you very much.", "moon")}[kind]
+        if kind in ("SuperChat", "SuperSticker") and (amount := _super_money(data)):
+            line = f"{amount}. {line}"
         message = _written(data, "message") if kind in ("SuperChat", "MemberMileStone") else None
         return {**_card("youtube", source, label, name, line, message, sky),
                 "id": str(data.get("eventId") or ""), "uid": _user_id(data)}
@@ -136,9 +142,32 @@ def read_alert(msg: dict) -> dict | None:
     return {**card, "id": e["id"], "uid": _user_id(data)}
 
 
+def money(raw, currency) -> str | None:
+    """An amount as "£5" or "£4.50", or None when it isn't clear: better no amount than a wrong one.
+    Streamer.bot's docs call Ko-fi's a number, Ko-fi itself sends text."""
+    currency = str(currency or "").strip().upper()
+    text = str(raw).strip() if type(raw) in (int, float, str) else ""
+    if not (re.fullmatch(r"(\d{1,7}|\d{1,3}(,\d{3})+)(\.\d+)?", text, re.A)
+            and re.fullmatch("[A-Z]{3}", currency)):
+        return None
+    value = round(float(text.replace(",", "")), 2)
+    if value <= 0:
+        return None
+    shown = f"{value:,.0f}" if value == int(value) else f"{value:,.2f}"
+    return CURRENCIES[currency] + shown if currency in CURRENCIES else f"{shown} {currency}"
+
+
+def _super_money(data: dict) -> str | None:
+    """A Super Chat's or Sticker's amount. Without its currency, YouTube's own words for it ("£5.00")."""
+    text = data.get("amount")
+    text = " ".join(text.split()) if isinstance(text, str) else ""
+    return money(data.get("decimalAmount"), data.get("currencyCode")) \
+        or (text if len(text) <= 16 and re.search("[1-9]", text) else None)
+
+
 def _tip(msg: dict, data: dict) -> dict | None:
     """Support on Ko-fi. The message shows only when the payment is public, and never a shop order's or a
-    commission's: those can hold somebody's details."""
+    commission's: those can hold somebody's details. A tip's amount always shows, also without a name."""
     e = read_event(msg)
     if e is None:
         return None
@@ -147,6 +176,10 @@ def _tip(msg: dict, data: dict) -> dict | None:
                    "monthly_again": ("Ko-fi monthly", "Another month. Thank you."),
                    "shop": ("Ko-fi shop", "Thank you for the order."),
                    "commission": ("Commission", "Thank you very much.")}[e["kind"]]
+    if amount := money(data.get("amount"), data.get("currency")):
+        line = {"tip": f"{amount}. Repair bill sorted. Thanks.",
+                "monthly": f"{amount} every month. Thank you.",
+                "monthly_again": f"{amount}, another month. Thanks."}.get(e["kind"], line)
     public = _first(data, "isPublic", "is_public") is True
     message = clean_message(data.get("message")) if public and e["kind"] in ("tip", "monthly") else None
     return {**_card("kofi", "kofi", label, e["name"], line, message), "id": e["id"]}
@@ -191,7 +224,7 @@ SAMPLES = {
     "raid": _card("raid", "twitch", "Raid", "TestViewer", "42 people. Welcome in."),
     "youtube": _card("youtube", "youtube", "New member", "TestViewer", "Thank you for joining.",
                      sky="sunset"),
-    "kofi": _card("kofi", "kofi", "Ko-fi tip", "TestViewer", "Repair bill sorted. Thank you.",
+    "kofi": _card("kofi", "kofi", "Ko-fi tip", "TestViewer", "£5. Repair bill sorted. Thanks.",
                   "That last battle looked expensive. This should cover some of it."),
     "win": _card("win", "youtube", "Prediction", "TestViewer", "Called it. Won 750 points."),
 }
@@ -208,6 +241,8 @@ class Alerts:
         self.voice: Callable | None = None         # Voice.ask: text → Take. None: nothing's read out
         self.muted = False                         # every sound on the overlays is off
         self.away = ""                             # "wait": Starting soon and the break. "end": the ending
+        self.chaos = False                         # a vote or roll is up, in the same place as the card
+        self.held_up: dict[int, float] = {}        # those that would be showing but for that, and since when
         self.making = None                         # the voice being made now
         self.said: tuple[int, bytes] | None = None  # the sound for the card showing
         self.on = self.sound = self.messages = True
@@ -494,9 +529,17 @@ class Alerts:
         if self.current and now >= self.current["at"] + self.current["seconds"]:
             self._down("shown")
         self._make_voices()
+        if not self.chaos:
+            self.held_up = {}
         if self.current or now < self.next_at:
             return
-        card = next((c for c in self.queue if (c["let"] or not self.paused) and not self._waits(c)), None)
+        ready = [c for c in self.queue if (c["let"] or not self.paused) and not self._waits(c)]
+        if self.chaos and ready:
+            self.held_up = {c["id"]: self.held_up.get(c["id"], now) for c in ready}
+            ready = [c for c in ready if now - self.held_up[c["id"]] >= CHAOS_MOST]
+            if not ready:
+                return
+        card = next(iter(ready), None)
         if card is None:                           # nobody, or paused, or all waiting for Jack
             self.rush = self.rush and self.paused and bool(self.queue)
             return
@@ -527,5 +570,5 @@ class Alerts:
                 "queue": [row(c, waits=self._waits(c)) for c in self.queue[:LISTED]],
                 "takes": round(sum(self._seconds(c) + GAP for c in self.queue if not self._waits(c))),
                 "asking": sum(self._held(c) for c in self.queue), "words": len(self.words.words),
-                "away": self.away,
+                "away": self.away, "chaos": bool(self.held_up and self.queue and not self.current),
                 "past": [row(c, how=c["how"]) for c in reversed(self.past)]}

@@ -216,11 +216,12 @@ back, and it then stays put. Going back to a finished tank looks for what's left
   the name.
 
 **Timing**
-- A new result shows Last battle at once, for 20 seconds. Results close together queue, oldest first. Results that
+- A new result shows Last battle at once, for 30 seconds. Results close together queue, oldest first, 20 seconds apart. Results that
   arrive during a battle wait until it's over, because the corner is off screen.
-- Then 20 seconds of Current grinds and 10 seconds of Last battle, in turn.
-- No result yet tonight: only grinds. No grinds: only Last battle. Neither: the garage card, as before.
-- A spin rule ("Spin every battle", "Spin once") replaces both. With "My pick", so does any spin, until its battle is over.
+- Then it takes turns with Current grinds (30 seconds), Best battle tonight (15), Best performer this month and Top this month (5 each):
+  [the rules](16-overlay-look.md#what-the-corner-shows-between-battles), from 29 December. Before that, only grinds and Last battle.
+- No cards at all: the garage card, as before.
+- A spin takes the corner until its battle is over. Current grinds only shows with "My pick".
 - The Tonight panel doesn't change.
 
 **Dashboard** - a Grinds box: what's on stream, each with where its XP comes from (the game's own figure and when, or how

@@ -196,6 +196,13 @@
       <div class="panel stack">
         <h2>On stream between battles</h2>
         <div><label for="between">Show</label><br><select id="between" style="width:100%"></select></div>
+        <div id="cornerCards" role="group" aria-labelledby="cornerLabel"><span class="muted" id="cornerLabel">Cards in the top right, until a spin</span>
+          <div class="row">
+            <label><input type="checkbox" data-card="last"> Last battle</label>
+            <label><input type="checkbox" data-card="best"> Best battle tonight</label>
+            <label><input type="checkbox" data-card="performer"> Best performer this month</label>
+            <label><input type="checkbox" data-card="top"> Top this month</label>
+          </div></div>
         <div><label for="topicMode">Bottom bar</label>
           <div class="row"><select id="topicMode"><option value="activity">What I'm playing</option><option value="text">My own text</option></select>
             <input id="topicText" maxlength="60" placeholder="e.g. Ranked grind" class="grow">
@@ -229,6 +236,7 @@
             <option value="objective">Current objective</option>
             <option value="selection">How it was picked (spin or my pick)</option>
             <option value="results">Session results</option>
+            <option value="grind">Tanks grind</option>
             <option value="custom">Custom text</option>
             <option value="hidden">Hidden</option>
           </select>
@@ -240,7 +248,7 @@
             srcdoc='<link rel="stylesheet" href="/flat.css"><link rel="stylesheet" href="/theme.css">
             <link rel="stylesheet" href="/live/web/look.css"><link rel="stylesheet" href="/live/web/widget.css">
             <link rel="stylesheet" href="/live/web/elements.css"><script src="/live/web/look.js"></script>
-            <script src="/live/web/widget.js"></script><div id="el"></div>
+            <script src="/live/web/scene.js"></script><script src="/live/web/widget.js"></script><div id="el"></div>
             <script>window.drawWidget = state => { const el = document.getElementById("el");
               StreamLook.apply(state); Widget.render(el, state, state.settings.hud);
               el.style.transform = "scale(" + Math.min(1, innerWidth / 430) + ")"; };</script>'></iframe>
@@ -415,7 +423,7 @@
         <div><label><input type="checkbox" id="alSound"> Play a sound</label></div>
         <div><label><input type="checkbox" id="alHere"> Play it on this page, so I hear it too</label></div>
         <p id="alHearing" class="muted" role="status"></p>
-        <p class="muted">Messages with links are never shown, and nor are amounts. Turn off Ko-fi's own alert in OBS, or viewers see each tip twice.</p>
+        <p class="muted">Ko-fi tips, Super Chats and Super Stickers show the amount. A Ko-fi one shows it even when the name is private. Messages with links are never shown. Turn off Ko-fi's own alert in OBS, or viewers see each tip twice.</p>
       </div>
       <div class="panel stack">
         <h2>Messages</h2>
@@ -1009,6 +1017,7 @@ function drawTonight() {
 
 // ---- live: on stream ------------------------------------------------------------------------------
 $("between").onchange = () => liveCmd("between", { value: $("between").value }, "Saved");
+$("cornerCards").onchange = ev => liveCmd("settings", { corner: { [ev.target.dataset.card]: ev.target.checked } }, "Cards updated");
 const saveTopic = () => liveCmd("settings", { topic: { mode: $("topicMode").value, text: $("topicText").value } }, "Bottom bar updated");
 $("topicMode").onchange = saveTopic;
 $("topicSave").onclick = saveTopic;
@@ -1019,7 +1028,8 @@ $("chatClear").onclick = () => liveCmd("chat_clear", {}, "Chat cleared from the 
 for (const id of ["handleYt", "handleTw", "handleKo"]) $(id).onkeydown = ev => { if (ev.key === "Enter") saveHandles(); };
 function drawOnStream() {
   syncWidget();
-  const t = (live.settings || {}).topic || {};
+  const t = (live.settings || {}).topic || {}, cards = (live.settings || {}).corner || {};
+  for (const box of $("cornerCards").querySelectorAll("input")) box.checked = cards[box.dataset.card] !== false;
   if (document.activeElement !== $("topicMode")) $("topicMode").value = t.mode || "activity";
   if (document.activeElement !== $("topicText")) $("topicText").value = t.text || "";
   if (document.activeElement !== $("handleYt")) $("handleYt").value = t.youtube || "";
@@ -1171,6 +1181,7 @@ function syncWidget(force = false) {
     objective: "Shows the current challenge when a locked ship has one.",
     selection: "Shows My pick or the spin when that is known.",
     results: "Shows tonight’s results and score.",
+    grind: "Shows the XP towards the next tank. Uses the stream topic when there’s no grind, or its XP isn’t known yet.",
     custom: "This line is independent of the port topic.",
     hidden: "Leaves the bottom section out.",
   };
@@ -1183,9 +1194,14 @@ function syncWidget(force = false) {
     ship: { name: "Belfast", tier_roman: "VII", class_short: "CL", nation_label: "UK",
       selection: `${cap(word("vehicle"))} spin`, objective: "Survive the battle" } });
   const state = { ...live, phase: "battle", current, settings: { ...live.settings, battle_widget: options } };
+  if (!inMatch && live.title === "wot" && options.footer === "grind") {
+    current.ship = { name: "Emil I", tier_roman: "VIII", class_short: "HT", nation_label: "Sweden" };
+    state.grinds = { now: { next: "Emil II", xp: 81000, need: 184000, known: true } };
+  }
   if (!inMatch) Object.assign(state, { battle_limit: 0, battles: [{n:1, outcome:"win"}, {n:2, outcome:"loss"}],
     summary: { battles: 2, wins: 1, losses: 1 } });
-  const key = JSON.stringify([state.current, state.summary, state.settings, state.ships, state.mode_state, state.mode, state.battle_limit]);
+  const key = JSON.stringify([state.current, state.summary, state.settings, state.ships, state.mode_state, state.mode, state.battle_limit,
+    state.title, state.grinds?.now]);
   if (sample.contentWindow.drawWidget && (force || key !== sampleKey)) {
     sample.contentWindow.drawWidget(state);
     sampleKey = key;
@@ -1517,7 +1533,8 @@ function drawAlertQueue(a) {
   const c = a.current, more = a.waiting - a.queue.length;
   const long = a.takes < 55 ? `${Math.max(5, Math.round(a.takes / 5) * 5)} seconds` : plural(Math.max(1, Math.round(a.takes / 60)), "minute");
   alDraw("alNow", !a.on ? "Alerts are off." : c ? alWho(c)
-    : a.paused ? "Paused. Nothing shows until you carry on." : "Nothing showing.");
+    : a.paused ? "Paused. Nothing shows until you carry on."
+    : a.chaos ? "Waiting for chaos. The next one shows once the vote or roll is over." : "Nothing showing.");
   $("alWaits").textContent = (!a.waiting ? "Nobody waiting." : `${a.waiting} waiting${a.takes ? `, about ${long}${a.paused ? " once you carry on" : ""}` : ""}.`)
     + (a.asking ? ` ${plural(a.asking, "message")} to check.` : "")
     + (c && a.paused ? " Paused after this one." : "") + (a.rush ? " Follows are paused until it's quiet." : "");

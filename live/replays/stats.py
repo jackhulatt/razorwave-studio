@@ -62,7 +62,7 @@ class ReplayStats:
             if k not in self._seen:
                 try:
                     h = read_replay_header(f)
-                    h["when"] = datetime.strptime(h["started"], DATE_FORMAT)
+                    h.update(when=datetime.strptime(h["started"], DATE_FORMAT), path=f, size=k[1])
                     self._seen[k] = h
                 except (HeaderError, ValueError, KeyError):
                     self._seen[k] = None       # broken or half-written: skipped until its size changes

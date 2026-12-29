@@ -527,21 +527,29 @@ class Grinds:
 
     def rows(self, waiting: set[int] = frozenset()) -> list[dict]:
         """`waiting`: tanks in a battle, or whose result hasn't come yet."""
-        out = []
-        for t in self.shown():
-            total, need, done, n = self.total(t), self.need(t), self.researched(t), self.next_of(t)
-            path = self._path(t) or {}
-            leads = self.next_tanks(t["tank_id"])
-            out.append({"tank_id": t["tank_id"], "name": self._name(t["tank_id"]), "next_id": n,
-                        "next": self._name(n) if n else None, "need": need, "xp": total, "known": t["known"],
-                        "ready": t["known"] and need is not None and total >= need and not done,
-                        "researched": done, "in_battle": t["tank_id"] in waiting, "pinned": bool(t["pinned"]),
-                        "auto": t["need"] is None, "missing": t["missing"] if t["known"] else 0,
-                        "modules": sum(x for i, x in path.items() if not self._has(i))
-                        if t["need"] is None else 0,
-                        "price": leads.get(n), **self._source(t),
-                        "choices": self._choices(t)})
-        return out
+        return [self._row(t, waiting) for t in self.shown()]
+
+    def now(self, tank_id) -> dict | None:
+        """The tank he's in, for the battle widget: it needn't be one of the four on stream."""
+        t = self.tanks.get(tank_id)
+        if t is None or t["hidden"]:
+            return None
+        r = self._row(t)
+        return {k: r[k] for k in ("tank_id", "next", "need", "xp", "known", "ready", "researched")}
+
+    def _row(self, t: dict, waiting: set[int] = frozenset()) -> dict:
+        total, need, done, n = self.total(t), self.need(t), self.researched(t), self.next_of(t)
+        path = self._path(t) or {}
+        leads = self.next_tanks(t["tank_id"])
+        return {"tank_id": t["tank_id"], "name": self._name(t["tank_id"]), "next_id": n,
+                "next": self._name(n) if n else None, "need": need, "xp": total, "known": t["known"],
+                "ready": t["known"] and need is not None and total >= need and not done,
+                "researched": done, "in_battle": t["tank_id"] in waiting, "pinned": bool(t["pinned"]),
+                "auto": t["need"] is None, "missing": t["missing"] if t["known"] else 0,
+                "modules": sum(x for i, x in path.items() if not self._has(i))
+                if t["need"] is None else 0,
+                "price": leads.get(n), **self._source(t),
+                "choices": self._choices(t)}
 
     @staticmethod
     def _source(t: dict) -> dict:

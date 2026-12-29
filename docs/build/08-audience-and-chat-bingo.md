@@ -76,7 +76,8 @@
   payment's, up to 160 characters, never with a link. They can be [read out](15-read-aloud.md) (29 December). A
   shop order's or a commission's never shows, as it can hold somebody's details. Jack's word list holds a message
   until he allows it, and hides names and side-panel chat with a listed word. Ask me first holds every message, and is off.
-- **Never shown:** amounts of money. Names and messages are never saved by the alerts.
+- **Amounts:** a Ko-fi tip or monthly payment always shows how much, also when the name is private, and so do Super Chats and Super Stickers
+  (Jack, 29 December). An amount that can't be read is left out. Shop orders and commissions don't show one, and none is read out or saved. Names and messages are never saved by the alerts.
 - **Sound (28 December):** an open dashboard asks for it (`alert_take`) and plays it, so Jack hears it and viewers get it through
   Desktop Audio. One page gets it, within 0.5 s; if none asks, `/el/alerts` plays it after 0.75 s, for viewers only. So a
   closed, sleeping or never-clicked dashboard (browsers block sound until a click) costs viewers nothing. "Play it on this

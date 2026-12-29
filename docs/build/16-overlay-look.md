@@ -1,6 +1,6 @@
 # The overlay's new look: Nightfall
 
-**Status (29 December 2026): steps 1 to 3 of 8 built on `codex/overlay-nightfall`, not yet tried by Jack.** Jack picked the direction and has been through three rounds of notes. The
+**Status (29 December 2026): steps 1 to 6 of 8 built on `codex/overlay-nightfall`, except the Warships badges. Not yet tried by Jack.** Jack picked the direction and has been through three rounds of notes. The
 drawings are on a private board that only Jack can open: [Razorwave overlay concepts](https://claude.ai/artifact/EWpksdkowxZ8cUEMSCLszg#page-pick), page "The design".
 "Nightfall" is a working name.
 
@@ -53,8 +53,8 @@ Sizes are pixels in the ship card's 568×469 source. Text sizes stay as they are
   the letter spacing. In the page, canvas `measureText` gives both (`actualBoundingBoxLeft` and `actualBoundingBoxRight`), once the font has loaded. Give the XP a line height of 0, or it pushes its line down 1 px.
 - **Last battle (Tanks), with a grind.** The same sky over dark ground: horizon at 252 px, faded out by 322. The tank is up to 300×150 on the right,
   tracks at 306 px, with a soft shadow. Then "+2,140 XP", "to Emil I · 44%" and the bar, then the stats.
-- **Last battle, no grind.** Laid out like the ship card: horizon at 300 px, faded out by 384. The tank is up to 380×190, centred at 326 px so its gun
-  stays clear of the badge, tracks at 364 px. "+980 XP" goes at the right of the second line, in line with the class.
+- **Last battle, no grind.** Laid out like the ship card: horizon at 300 px, faded out by 384. The tank is up to 380×190, centred at 326 px,
+  tracks at 364 px. With a badge it's up to 336×190, centred at 368 px, so the longest guns (Manticore, Maus) stay clear. "+980 XP" goes at the right of the second line, in line with the class.
   The garage's own tank card uses the same scene.
 - **Last battle (Warships).** New: see [below](#last-battle-for-warships).
 - **Current grinds, the ship pool and the spin.** These have no picture, so a short strip of the same sky sits behind the heading, with its horizon at
@@ -81,7 +81,7 @@ The sea is drawn twice, behind the ship and in front of its hull, from the same 
 ## In battle
 
 ### Battle widget
-Jack, 29 December: the first version was "both compressed and empty", with the slash too close to the name. He then dropped the W/L count and
+**Built 29 December** in `live/web/widget.js` (`night`, `fitNight`). Jack, 29 December: the first version was "both compressed and empty", with the slash too close to the name. He then dropped the W/L count and
 asked for a shallower slash that cleanly divides the ship or tank from the topic. It stays 430×150:
 
 | Line | Left | Right | Size |
@@ -98,52 +98,61 @@ asked for a shallower slash that cleanly divides the ship or tank from the topic
 - **Topic too long for one line:** it goes on two at 17.5 px. To make room the slash rises to 101 px on the left (90 on the right), the name drops to
   33 px and lines 1 and 3 to 19. Tried with 61 letters (the limit is 60) and the longest ship name: it fits.
 - **Grind (Tanks):** "to Emil I", a bar and "44%". A new choice under Bottom section, off unless Jack picks it. Falls back to the topic
-  when the tank has no grind or its XP isn't known.
+  when the tank has no grind, its XP isn't known or Jack has hidden it. It works in every look, and says "Emil II ready to research" when the XP is there.
+  The tank needn't be one of the four in Current grinds: the app sends it as `live.grinds.now`.
+- With a line unticked, or no bottom section, the panel gets shorter. The older Synthwave battle style keeps its own layout.
+- The text lines up by its letters here too (`Scene.align`).
 - The Dashboard's tick boxes keep working. With the bottom section hidden, the slash goes too.
 
 ### Battle chat and predictions
+**Built 29 December.**
 - Square bubbles in the over-game panel colour. YouTube and Twitch name colours stay.
 - Prediction: `win` and `loss` in amber, the split bar in the win and loss colours.
 
 ### Chaos
+**Built 29 December** in `live/web/chaos.css` and `chaos.js`. `live/server.py` adds them to the page, only in the live app.
 - The reel, vote, effect cards and status labels keep their places and sizes. The neon, slanted boxes and capitals go; plain square
   panels with a `#241858` label strip ("Chaos roll", "Chat vote · 0:14").
 - Vote numbers amber, vote bars `#4a3a94`, timer bars lilac. The result turns amber when it lands. No slash.
 - The covers over the game (`masks.html`) don't change.
-- Effect names are written in capitals in `chaos/profiles/wows.toml`. Put them in sentence case in the page only: the file also feeds chat messages.
+- Effect names are written in capitals in `chaos/profiles/wows.toml`. The page puts them in sentence case, in this look only: the file also feeds chat messages.
+- The timer no longer blinks in its last 5 seconds, and the reel doesn't flash when it lands.
+- In every look, a vote with two choices now says "1 or 2", not "1, 2 or 3".
 
 ### Alerts wait for chaos
 The reel and the alerts share the top centre of the screen. Agreed with Jack: **an alert waits until the vote or roll is over.**
+**Built 29 December**, in every look.
 
 - `live/app.py` tells the queue before `self.alerts.tick()`, as it does with `alerts.away`: hold while `ctrl.vote` or `ctrl.wheel.pending`
   is set, and for 5 seconds after a roll lands (the reel stays up for 4.5).
 - `Alerts.tick()` still takes down a finished card and makes voices while held. It only skips picking the next card.
 - Usual wait: about 30 seconds (20 to vote, 4 to spin, 5 to read). **Pausing chaos freezes a vote**, so a paused vote must not hold alerts, and no
-  alert is held for more than 60 seconds.
+  alert is held for more than 60 seconds. The minute is each alert's own and starts again with the next vote, so a vote set longer than about 50 seconds can still have an alert come up over it.
+- Only the battle scene has chaos on it, so alerts don't wait in port or on the full-screen scenes. If the app doesn't know the scene, they wait.
 - An alert already up is never cut off. The random timer waits for it to finish. If Jack starts a roll by hand, it goes ahead.
 - Tanks has no chaos, so nothing waits there. The Alerts tab says "Waiting for chaos".
 
 ## Last battle for Warships
-Only Tanks has this card today. Jack asked on 29 December for the same in Warships: back in port, the top right shows the last battle until the next
+**Built 29 December.** Before that only Tanks had this card. Jack asked on 29 December for the same in Warships: back in port, the top right shows the last battle until the next
 spin. `13-overlay-panels.md` had the idea on 11 December, but it was never built.
 
 - **Layout.** The ship card's own scene and sizes. "Last battle · Islands of Ice" and Win, Loss or Draw; the name; "Tier X · Destroyer" with
   "Survived" or "Sunk" at the right; the ship on the sea; then damage, kills, spotting and potential, shortened as in Tonight ("84k", "1.4m").
 - **Where it comes from.** `battle["replay"]`, which already has all of these, and the ship's own picture. No new reading of the game. Never XP or
   credits (`11-replays.md`), and nothing about other players.
-- **When.** The app already clears the spun ship as a battle ends (`_end_battle` in `live/app.py`). The card takes that gap: 20 seconds alone, then
+- **When.** The app already clears the spun ship as a battle ends (`_end_battle` in `live/app.py`). The card takes that gap: 30 seconds, then
   [turns with the other cards](#what-the-corner-shows-between-battles). A spin takes the corner at once.
-- **"My pick" too.** There it takes turns with the "In port" card. A ship from a spin isn't cleared after a battle in that case today, so clear it
-  once there's a last battle to show.
+- **"My pick" too.** There it takes turns with the other cards. A ship from a spin keeps the corner until its battle's numbers are in, then it's
+  cleared, unless he has spun again by then.
 - **Left early.** The numbers show straight away without Win or Loss. The word fills in when Wargaming's stats have it.
 - **No replay, or it can't be read** (replays off, or a patch before the definitions are extracted again): no card, and
   [Top this month](#top-this-month) stands in. A single missing number is left out, never shown as 0.
 - Like Tanks: tonight's battles only (`CARD_HOURS`), and results that arrive during a battle wait until it's over.
-- `_queue_cards` and `_grind_state` only run for Tanks, and `lastCard` in `elements.js` has Tanks' numbers and picture address. Share them rather than
-  copying. It's a new card, not only a new look, so it works in Combined too.
+- An older battle never shows as "Last battle" when a later one's replay couldn't be read, or isn't in yet.
+- Both games share `_queue_cards` and `_battle_card` in `live/app.py` and `battleCard` in `elements.js`. It works in every look.
 
 ## Top this month
-Jack's idea, 29 December: at the start of a stream there's no spin and no last battle, so the top right shows the ship or tank he has played most this month.
+**Built 29 December.** Jack's idea, 29 December: at the start of a stream there's no spin and no last battle, so the top right shows the ship or tank he has played most this month.
 
 - **Layout.** The ship card's scene and sizes, with "Top this month" as the heading. Then battles, average damage, kills and best damage, all for this month.
 - **When.** From the start of a stream, in both games, then as one of [the cards that take turns](#what-the-corner-shows-between-battles). A spin takes the corner at once.
@@ -160,23 +169,29 @@ Jack's idea, 29 December: at the start of a stream there's no spin and no last b
 - Works in Combined too.
 
 ## What the corner shows between battles
+**Built 29 December**, except the Warships badges. `live/corner.py` picks the cards and reads the month, the app sends them as `live.corner`, and every
+page works out whose turn it is from the clock (`cornerTurn` in `elements.js`).
+
 Jack asked on 29 December for the corner to go round a few cards. He left out "Gathering dust" and "One to beat": he has too many vehicles for them to be useful.
 
 | Turn | Card | Shows when | Seconds |
 |---|---|---|---|
-| 1 | Last battle | There is one tonight | 20 |
+| 1 | Last battle | There is one tonight | 30 |
 | 2 | Best battle tonight, by damage | 2 battles or more, and it wasn't the last one | 15 |
-| 3 | Best performer this month | A ship or tank has 5 battles this month and a typical figure | 15 |
-| 4 | Top this month | It isn't the same vehicle as the best performer | 15 |
+| 3 | Best performer this month | A ship or tank has 5 battles this month and a typical figure | 5 |
+| 4 | Top this month | It isn't the same vehicle as the best performer | 5 |
 
 - A soft fade between them. A new result starts the round again. A spin takes the corner at once.
-- **Tanks:** Current grinds keeps its place, for 20 seconds after Last battle. **Warships:** the ship pool or "In port" shows only when there are fewer than two
-  cards. Each card has its own tick in the Dashboard.
+- Jack saw it running on 29 December and asked for the two monthly cards to be short, with more time for the rest. They were 15 seconds each, and Last battle and Current grinds 20.
+- When two results come close together, the second still waits 20 seconds.
+- **Tanks:** Current grinds keeps its place, for 30 seconds after Last battle. **Warships:** the ship pool or "In port", for 30 seconds, shows unless there are two cards
+  or more besides the monthly ones. So those two never just swap with each other. Each card has its own tick in the Dashboard, under On stream between battles (`settings.corner`).
+- Only for a vehicle he's **above** the typical figure in: with none, Best performer sits out. "Best this month" waits until 95% of the month's replays are read.
 - **Best performer** compares his average damage this month with what's typical in that ship or tank, "+50% vs typical", from `damage.json`, which predictions
   already use. Plain damage would nearly always pick a big battleship. In December that gives Sejong (+50%, 8 battles) and KV-1 (+70%, 8 battles).
   Some tanks have no typical figure (HWK 40, Victorious and three others he has played 5 times), so they can't win.
-- **Warships needs every replay this month**, not only the top ship's. All 121 took 6.7 seconds, four at once. Do it in the background, one at a time, never
-  during a battle, and keep the results as for Top this month.
+- **Warships needs every replay this month**, not only the top ship's. `MonthReader` reads them in the background, one at a time, never
+  during a battle: about 30 seconds for 121 the first time. The numbers are kept in `data/live/ship-results.json`. Tanks took 1.6 seconds and needs no copy.
 
 ### When the last battle was the best
 "Last battle (best this month)" or "(best tonight)", with the words in brackets in amber. The map moves to the second line in place of the class.
@@ -280,7 +295,8 @@ class and adds `look-nightfall` on top, and `look.js` gets one helper for the ch
 | `live/web/widget.js`, `widget.css` | The four-line layout, for this look only. The other looks draw what they draw now |
 | `live/web/preview.html` | A Nightfall button that also sets its font and backdrop, as Combined's does |
 | `live/web/dashboard.html` | The grind choice, "Waiting for chaos" |
-| `chaos/web/overlay.html` | Styles under `.look-nightfall`. It reads the look from `LiveBus` when that exists, and keeps the old style when chaos runs by itself |
+| `chaos/web/overlay.html` | The wording for this look. It keeps the old style when chaos runs by itself |
+| `live/web/chaos.css`, `chaos.js` (new), `live/server.py` | Nightfall's styles for that page, and the look read from the feed |
 | `chaos/controller.py`, `live/alerts.py` | The random timer waits for an alert, and alerts wait for chaos |
 
 `look.css` also loads on the full-screen scenes (Starting soon, Be right back, Stream ending) and the Dashboard's widget sample. The scenes keep Jack's
@@ -294,10 +310,16 @@ Each step can be tried in Preview or a throwaway app, and stream is untouched un
 2. **Port. Built 29 December.** Ship card with its sea, bottom bar, Tonight, chat panel, the spin and ship pool.
 3. **Garage. Built 29 December.** Current grinds and both kinds of Last battle.
    Preview's made-up ship has no picture and it has no Tanks scenes, so it shows an empty sea and no garage.
-4. **The new cards**, in every look: Last battle for Warships, Top this month, then the other two, the turns, the "best" wording and the badges.
-5. **Battle.** Widget with the grind choice, battle chat, predictions.
-6. **Chaos.** The restyle, then alerts waiting. The waiting works in every look, so test it by itself.
+4. **The new cards**, in every look. **Built 29 December, except the Warships badges**, which wait for Jack to check Friedrich Carl in the game.
+   Preview's scenes don't have these cards. The real pages show Best performer and Top this month as soon as the app has read the month.
+5. **Battle. Built 29 December.** Widget with the grind choice, battle chat, predictions.
+6. **Chaos. Built 29 December.** The restyle, then alerts waiting, which works in every look.
 7. **Jack tries it in OBS**, then on a stream. If he keeps it, make it the default in a separate change.
+   **Ready for him, 29 December, not tried yet.** His OBS (32.1.1, Chromium 127) supports all the CSS it uses. Offline, with the app run from this branch:
+   - Port and garage: a real ship and tank on the card, a spin, the cards taking turns, a test alert beside the card.
+   - Both battle scenes: the widget on a real map, chat, a prediction, the Tanks grind choice.
+   - Warships battle scene: a chaos roll with a test alert straight after it. The alert should wait.
+   - Then a stream: is the small text readable on a phone, and does the game still catch the eye first?
 8. **Extras:** the eight skies, then the faint tint, then the glide.
 
 ## Tests
@@ -337,7 +359,7 @@ Preview's scenes are Warships only and have no alerts, so check Tanks and alerts
 - **A 22 px topic on two lines, without the "Tier X destroyer" line.** Bigger text, but it left the widget half empty.
 
 The sky, sea and ground held up in the same compression test at 6,000 and 3,500 kbps, ripples included. It used recorded footage on this PC, not a
-real broadcast. The new widget layout hasn't been through it.
+real broadcast. The built widget, battle chat, prediction and chaos display also stayed sharp at both, in a 5-second Tanks clip.
 
 ## Still to decide
 - The name. "Nightfall" unless Jack has a better one.
