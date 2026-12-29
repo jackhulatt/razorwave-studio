@@ -1,6 +1,6 @@
 # The overlay's new look: Nightfall
 
-**Status (29 December 2026): all 8 steps built on `codex/overlay-nightfall`, except the Warships badges. It's the default look. Jack has streamed with steps 1 to 6 and loves it; the skies, tint and glide are new since then.** Jack picked the direction and has been through three rounds of notes. The
+**Status (29 December 2026): all 8 steps built on `codex/overlay-nightfall`, Warships badges included. It's the default look. Jack has streamed with steps 1 to 6 and loves it; the skies, tint and glide are new since then.** Jack picked the direction and has been through three rounds of notes. The
 drawings are on a private board that only Jack can open: [Razorwave overlay concepts](https://claude.ai/artifact/EWpksdkowxZ8cUEMSCLszg#page-pick), page "The design".
 "Nightfall" is a working name.
 
@@ -169,7 +169,7 @@ spin. `13-overlay-panels.md` had the idea on 11 December, but it was never built
 - Works in Combined too.
 
 ## What the corner shows between battles
-**Built 29 December**, except the Warships badges. `live/corner.py` picks the cards and reads the month, the app sends them as `live.corner`, and every
+**Built 29 December.** `live/corner.py` picks the cards and reads the month, the app sends them as `live.corner`, and every
 page works out whose turn it is from the clock (`cornerTurn` in `elements.js`).
 
 Jack asked on 29 December for the corner to go round a few cards. He left out "Gathering dust" and "One to beat": he has too many vehicles for them to be useful.
@@ -205,12 +205,16 @@ A small tag in the sky under the second line, on Last battle and Best battle ton
 It sits at 26 px from the left and 162 px down, 34 px high.
 
 - **Tanks:** `mastery` in the replay: 3rd, 2nd, 1st Class, Ace Tanker. 56 of 145 battles in December had one, 1 of them an Ace.
-- **Warships:** the replay has no badge. I compared every number in 118 finished December battles with Wargaming's list and none matched.
+- **Warships** (`live/replays/badges.py`): Expert, then Grade I to Grade III, only in random battles at Tier V and up. The replay has no badge. I compared every number in 118 finished December battles with Wargaming's list and none matched.
   Wargaming's `ships/badges` gives only the best badge on each ship (`top_grade_class`, 1 to 4). So read it after a battle and show the badge when it's **better than before**.
   Earning the same one again can't be seen.
   - Only when he has played that ship once since the last reading. The first reading ever shows nothing.
   - It arrives with Wargaming's stats, so it may fill in late. How late isn't known yet.
-  - 1 looks like Expert: only 6 of his 81 ships have it, including Friedrich Carl, which had his 3 biggest battles in December. **Check one in the game before building.**
+  - 1 is Expert: Jack checked Friedrich Carl in the game on 29 December. 6 of his 81 ships have it. In those, a badge never shows.
+  - The app reads it as the battle starts, then every 30 seconds once it's over, until a better one comes or 30 minutes after the battle began.
+    If the next battle in the same ship is under way by then, a new badge still goes to the one before.
+  - Never while there's doubt: two battles in the ship since the last reading, a first reading that came too late, or no answer. If the badges can't be read, results still come.
+  - In the other looks a wide ship is drawn a little smaller beside a badge, so its mast stays clear.
 
 ## Extras, once the look works in OBS
 Jack said yes to all three on 29 December. They're step 8 below, so they don't hold up the look.
@@ -310,7 +314,7 @@ Each step can be tried in Preview or a throwaway app, and stream is untouched un
 2. **Port. Built 29 December.** Ship card with its sea, bottom bar, Tonight, chat panel, the spin and ship pool.
 3. **Garage. Built 29 December.** Current grinds and both kinds of Last battle.
    Preview's made-up ship has no picture and it has no Tanks scenes, so it shows an empty sea and no garage.
-4. **The new cards**, in every look. **Built 29 December, except the Warships badges**, which wait for Jack to check Friedrich Carl in the game.
+4. **The new cards**, in every look. **Built 29 December**, the Warships badges last, once Jack had checked Friedrich Carl in the game.
    Preview's scenes don't have these cards. The real pages show Best performer and Top this month as soon as the app has read the month.
 5. **Battle. Built 29 December.** Widget with the grind choice, battle chat, predictions.
 6. **Chaos. Built 29 December.** The restyle, then alerts waiting, which works in every look.

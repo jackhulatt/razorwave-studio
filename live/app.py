@@ -62,7 +62,7 @@ from .monitor import Monitor
 from .obs import ObsSwitcher
 from .predictions import ACTIONS, LONGEST, QUESTIONS, TWITCH_TRIES, Predictions
 from .predictions import COMMANDS as POINT_COMMANDS
-from .replays import late
+from .replays import badges, late
 from .replays.build import fetch_names, named, wait_for_build
 from .replays.header import BATTLE_TYPES, DEFAULT_TYPES
 from .replays.reader import ReadError, read_results, scripts_dir
@@ -1276,14 +1276,18 @@ class LiveApp:
             self._save_result(s, {})
         now = s.clock()
         for b in [*([s.game["current"]] if s.game["current"] else []), *s.battles]:
-            if "waits" not in b:
+            waits, badge = b.get("waits"), b.get("badge_waits")
+            if not waits and not badge:
                 continue
             age = now - datetime.fromisoformat(b["started"]).timestamp()
             if age > RESULT_DUE:                      # never counted: Jack can still fill it in
-                del b["waits"]
+                b.pop("waits", None)
+                b.pop("badge_waits", None)            # no better badge than before
                 s.dirty = True
-            elif b["waits"]["before"] is None or b["ended"] and b["outcome"] is None:
-                self._ask_stats(b["waits"]["ship"], now)
+            elif waits and (waits["before"] is None or b["ended"] and b["outcome"] is None):
+                self._ask_stats(waits["ship"], now)
+            elif badge and (badge["before"] is None or b["ended"]):
+                self._ask_stats(badge["ship"], now)
 
     def _ask_stats(self, ship_id: int, now: float) -> None:
         if self.ship_stats is None or now - self._stats_asked.get(ship_id, 0) < STATS_AGAIN:
@@ -1303,11 +1307,18 @@ class LiveApp:
         current = s.game["current"]
         waiting = [b for b in [*s.battles, *([current] if current else [])]
                    if (b.get("waits") or {}).get("ship") == ship_id]
-        for b, result in late.settle(waiting, now):
+        found = late.settle(waiting, now)
+        for b, result in found:
             s.fill(b, result)
-            if s.phase == "finished":
-                self._archive(s.record())             # the game was over: update its History entry
-        if waiting:
+        hoping = [b for b in [*s.battles, *([current] if current else [])]
+                  if (b.get("badge_waits") or {}).get("ship") == ship_id]
+        earned = badges.settle(hoping, now)
+        for b, badge in earned:
+            b["badge"] = badge
+            self.log({"tool": "live", "type": "ship_badge", "n": b["n"], "ship_id": ship_id, "badge": badge})
+        if (found or earned) and s.phase == "finished":
+            self._archive(s.record())                 # the game was over: update its History entry
+        if waiting or hoping:
             s.dirty = True
 
     def _ship_stats(self, ship_id: int) -> dict:
@@ -1315,7 +1326,13 @@ class LiveApp:
         app = self.selectors[DEFAULT_TITLE].app
         if app is None or app.client is None:
             raise LookupError("the ship selector isn't ready")
-        return late.fetch(app.client, app.account_id, ship_id)
+        try:                                          # before the counts, so a new badge has its battle there
+            badge = badges.fetch(app.client, app.account_id, ship_id)
+        except Exception as exc:                      # the result matters more
+            badge = None
+            self.log({"tool": "live", "type": "ship_badge_failed", "ship_id": ship_id,
+                      "error": f"{type(exc).__name__}: {exc}"[:200]})
+        return {**late.fetch(app.client, app.account_id, ship_id), "badge": badge}
 
     def _find_build(self, ship_id: int | None, kind: str | None) -> None:
         """What's on Jack's ship, for !build (live/replays/build.py). Off the main loop: the game writes it
@@ -1399,6 +1416,7 @@ class LiveApp:
                                        **battle_info(battle))
                 if self.ship_stats is not None and h["match_group"] == late.GROUP and h.get("ship_id"):
                     battle.setdefault("waits", {"ship": h["ship_id"], "before": None})
+                    battle.setdefault("badge_waits", {"ship": h["ship_id"], "before": None})
                     self._stats_asked.pop(h["ship_id"], None)          # now, before it can be over
         elif kind == "end":
             if s.phase == "battle":
@@ -1655,7 +1673,7 @@ class LiveApp:
         keys = ("damage", "kills", "assistance", "blocked", "spotted", "spotting", "potential", "mastery")
         return {"at": b.get("card_at"), "ship": self._pictured(ship.get("ship_id"), ship),
                 "map": b.get("map"), "outcome": b["outcome"], "survived": b["survived"],
-                "grind": b.get("grind"),
+                "grind": b.get("grind"), "badge": b.get("badge"),
                 **{k: r[k] for k in keys if r.get(k) is not None},
                 "xp_total": (r.get("xp_total") or 0) + b.get("bonus_xp", 0)}
 

@@ -2,8 +2,8 @@
 
 ## Live overlay handover · a new look to match the alerts · 29 December 2026 Taipei
 
-Planned with Jack from mock-ups. Plan: [Nightfall](16-overlay-look.md). **All 8 steps are built** on `codex/overlay-nightfall`, apart from the
-Warships badges. Jack has streamed with steps 1 to 6 and loves it, so Nightfall is now the default look. The skies, tint and glide came after that stream: he hasn't seen them running yet.
+Planned with Jack from mock-ups. Plan: [Nightfall](16-overlay-look.md). **All 8 steps are built** on `codex/overlay-nightfall`, Warships badges
+included. Jack has streamed with steps 1 to 6 and loves it, so Nightfall is now the default look. The skies, tint and glide came after that stream: he hasn't seen them running yet.
 
 - **Look** · Dark indigo panels and square corners. On the port card, ships float on a dusk sea and tanks stand on dark ground.
   The sun, bright pink and big skies stay with the alerts.
@@ -16,7 +16,8 @@ Warships badges. Jack has streamed with steps 1 to 6 and loves it, so Nightfall 
   It only changes while the port is off screen. Dusk when OBS isn't streaming. Preview → Look → Sky shows each one. New files: `live/sky.py`, `tests/test_sky.py`.
 - **Glide** · A new ship or tank slides in once and stops. Not for the same one again, nor when the cards take turns.
 - **New cards, in every look** · Last battle for Warships, in the top right between a battle and the next spin, like the one in Tanks.
-  In both games it takes turns with Best battle tonight, Best performer this month and Top this month. "Last battle (best this month)" and the Tanks badges mark a good one.
+  In both games it takes turns with Best battle tonight, Best performer this month and Top this month. "Last battle (best this month)" and a badge mark a good one.
+  The Warships badge comes from Wargaming, so it fills in after the battle, and only when it's better than the one he had in that ship. New files: `live/replays/badges.py`, `tests/test_badges.py`.
   Seconds each, as Jack asked after seeing it: Last battle, Current grinds and the ship pool 30, Best battle tonight 15, the two monthly cards 5.
   Each has a tick in the Dashboard, under On stream between battles. **They're on in Combined too, so the stream shows them as soon as this branch runs.**
   New files: `live/corner.py`, `tests/test_corner.py`, and `data/live/ship-results.json` (not in git).
@@ -54,7 +55,10 @@ Not tried in OBS or beside a real game.
 no difference. The glide was filmed for a new ship, a new tank, a spin, the same ship again, cards taking turns, after a battle, a hidden scene and reduced motion. The drawings passed the stream-compression test earlier; the built pages
 haven't been through it. Not tried in OBS or on a stream.
 
-**Next** · Jack restarts the Live app and streams with the skies, tint and glide. Then the branch can be merged with the alerts it's built on. The Warships badges wait for Jack to check whether Friedrich Carl shows an Expert badge in game.
+**Tests, Warships badges** · 946 Python tests, 17 page tests and Ruff pass. All four grades were drawn on the cards, in all four looks between them, with a wide ship and a carrier; 12 cards without a Warships badge are the same as before.
+Wargaming's real list gives Friedrich Carl the top grade, which Jack says is Expert in the game. **Not seen yet: a badge arriving after a real battle**, so how long Wargaming takes isn't known.
+
+**Next** · Jack restarts the Live app and streams with the skies, tint, glide and badges. Then the branch can be merged with the alerts it's built on.
 Preview has no ship picture, Tanks scenes or new cards, so the sea is empty there.
 
 ## Live alerts handover · messages read out · 29 December 2026 Taipei

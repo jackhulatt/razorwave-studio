@@ -19,7 +19,8 @@ const Scene = (() => {
       ground: { w: 300, h: 150, base: 306, x: 402 } },
     strip: { horizon: 78, end: 108, hills: [300, .42, .085] },
   };
-  const BADGED = { w: 336, h: 190, base: 364, x: 368 };    // a tank with a badge at its left: the longest gun stays clear
+  // with a badge at its left: the longest gun and the tallest mast stay clear
+  const BADGED = { sea: { w: 336, h: 190, base: 370, x: 368 }, ground: { w: 336, h: 190, base: 364, x: 368 } };
   const WET = .15;                       // how much of a ship's height is under water, from its keel
   const HILLS = [
     "-192,640 -96,501.5 -26.7,394.4 46.1,525.1 135.5,406.4 251.7,532.9 329,475.1 410,566.5 479.6,572 604.3,640",
@@ -169,7 +170,7 @@ const Scene = (() => {
     const spot = el.querySelector(".pic[data-src]"), scene = el.querySelector(".scene");
     if (!spot || !scene || spot.firstChild) return;
     const { kind: under, size } = scene.dataset, { end } = SIZES[size], src = spot.dataset.src;
-    const room = size === "card" && spot.closest(".graded") ? BADGED : SIZES[size][under];
+    const room = size === "card" && spot.closest(".graded") ? BADGED[under] : SIZES[size][under];
     const box = await measured(src, under);
     if (!box || !spot.isConnected || spot.firstChild) return;            // no picture: the empty scene still shows
     spot.innerHTML = `<svg viewBox="0 0 ${W} ${end}" style="visibility:hidden" aria-hidden="true">${stand(box, under, room, end)}</svg>`;

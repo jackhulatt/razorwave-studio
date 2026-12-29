@@ -999,7 +999,7 @@ function replayCell(b) {
   const differs = (r.outcome != null && b.outcome && r.outcome !== b.outcome)
     || (r.survived != null && b.survived != null && r.survived !== b.survived);
   const said = [r.outcome ? label[r.outcome] : "", r.survived == null ? "" : r.survived ? "survived" : word("lost")].filter(Boolean).join(", ");
-  let stats = esc(replayStats(r));
+  let stats = esc([replayStats(r), ["", "Expert", "Grade I", "Grade II", "Grade III"][b.badge || 0]].filter(Boolean).join(" · "));
   if (r.blocked != null) stats = stats.replace(/^(.*?·.*?) · /, "$1<br>");       // Tanks: two lines, like the overlay
   return `${stats}${said ? `<br><small${differs ? ' class="warn" title="Differs from the saved result"' : ""}>${esc(said)}</small>` : ""}${late}`;
 }

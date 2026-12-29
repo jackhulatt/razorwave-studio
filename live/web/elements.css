@@ -287,7 +287,7 @@ html.look-soft .frame { border: 0; border-radius: var(--radius); box-shadow: ins
 .look-combined .shipcard.last .stats div { padding-block: calc(var(--u) * 13); }
 .shipcard .flat-kicker em { font-style: normal; color: var(--gold); }
 .shipcard .fate { flex: none; }
-/* a Tanks badge lies over the picture, which moves right to make room */
+/* a badge lies over the picture, which moves right to make room */
 .shipcard { --gold: #8a5a00; }
 .badge { height: 0; position: relative; z-index: 1; }
 .badge span { position: absolute; left: 0; top: calc(var(--u) * 10); display: flex; align-items: center; gap: calc(var(--u) * 8);
@@ -296,6 +296,7 @@ html.look-soft .frame { border: 0; border-radius: var(--radius); box-shadow: ins
 .badge.top-grade span { color: var(--gold); }
 .badge svg { width: calc(var(--u) * 18); height: calc(var(--u) * 20); fill: currentColor; }
 .shipcard.graded .pic { justify-content: flex-end; }
+.shipcard.graded .pic img { max-width: 76%; }
 
 /* alerts (alertcard.js): drawn at 520 px wide and scaled to the source. --s is how long the card is up and
    --age how long it has been already. In: slide, cut, sun up. Then the sun sinks until just before the end. */

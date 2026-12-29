@@ -10,6 +10,7 @@ const Elements = (() => {
   const CLASS = { DD: "destroyer", CA: "cruiser", CL: "cruiser", BB: "battleship", CV: "carrier", SS: "submarine",
     LT: "light tank", MT: "medium tank", HT: "heavy tank", TD: "tank destroyer", SPG: "SPG" };
   const MASTERY = ["", "3rd Class", "2nd Class", "1st Class", "Ace Tanker"];
+  const BADGES = ["", "Expert", "Grade I", "Grade II", "Grade III"];           // Warships: 1 is the best
   const TONIGHT_HOURS = 12;            // "tonight": this game's battles within 12 hours of its latest one
 
   // what "Between battles" on the dashboard leaves on: panels (everything), selector (ships only), nothing
@@ -269,11 +270,12 @@ const Elements = (() => {
     const sub = [bits, sh.nation_label && esc(sh.nation_label)].filter(Boolean).join(" · ");
     return sub ? `<small>${sub}</small>` : "";
   }
+  const gradeOf = (replay, badge) => MASTERY[(replay || {}).mastery || 0] || BADGES[badge || 0] || "";
   function rowsHtml(live, rows, page = 0) {
     return rows.map(({ b, now }) => b
       ? `<div class="row ${b.outcome || ""}"><div class="n">${b.no || b.n}</div><div class="res">${WORD[b.outcome] || "—"}</div>
           ${page && battleStats(b).length ? statsCell(battleStats(b))
-            : `<div class="sh"><div class="l1">${b.ship ? esc(b.ship.name) : ""}${b.survived === true ? '<span class="flat-tag tag">Survived</span>' : ""}${MASTERY[(b.replay || {}).mastery || 0] ? `<span class="flat-tag tag">${MASTERY[b.replay.mastery]}</span>` : ""}</div>${shipSub(b.ship)}</div>`}</div>`
+            : `<div class="sh"><div class="l1">${b.ship ? esc(b.ship.name) : ""}${b.survived === true ? '<span class="flat-tag tag">Survived</span>' : ""}${gradeOf(b.replay, b.badge) ? `<span class="flat-tag tag">${gradeOf(b.replay, b.badge)}</span>` : ""}</div>${shipSub(b.ship)}</div>`}</div>`
       : `<div class="row now"><div class="n">${now.no || now.n}</div><div class="res">${live.phase === "result" ? "Ended" : "In battle"}</div>
           <div class="sh">${now.ship ? esc(now.ship.name) : ""}</div></div>`).join("");
   }
@@ -383,7 +385,7 @@ const Elements = (() => {
     const head = !last ? "Best battle tonight"
       : t.good ? `Last battle <em>(best ${t.good === "month" ? "this month" : "tonight"})</em>` : `Last battle${t.map ? ` · ${esc(t.map)}` : ""}`;
     const under = !last || t.good ? dotted(tierText(ship), t.map) : dotted(tierText(ship), className(ship));
-    const grade = tanks ? MASTERY[t.mastery || 0] : "";
+    const grade = gradeOf(t, t.badge), top = tanks ? t.mastery === 4 : t.badge === 1;
     let prog = "";
     if (g) {
       const from = Math.min(100, 100 * g.before / g.need), to = Math.min(100, 100 * g.after / g.need);
@@ -394,7 +396,7 @@ const Elements = (() => {
       <div class="top"><span class="flat-kicker">${head}</span><span class="tier res ${esc(t.outcome || "")}">${WORD[t.outcome] || ""}</span></div>
       <div class="nm">${esc(ship.name || "")}</div>
       <div class="sub two"><span>${under}</span>${side}</div>
-      ${grade ? `<div class="badge${t.mastery === 4 ? " top-grade" : ""}"><span>${MEDAL}${esc(grade)}</span></div>` : ""}${picture(live, ship.image)}${prog}
+      ${grade ? `<div class="badge${top ? " top-grade" : ""}"><span>${MEDAL}${esc(grade)}</span></div>` : ""}${picture(live, ship.image)}${prog}
       ${statRow(stats)}</div>`;
   }
 
