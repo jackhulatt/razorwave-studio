@@ -1,5 +1,14 @@
 # Status
 
+## Everything up to Nightfall is on `main` · 29 December 2026 Taipei
+
+Jack asked for `codex/overlay-nightfall` to be merged into `main`, all of it: the Live app's work since T1 (Tanks, grinds, chat commands, predictions, supporters, votes, alerts,
+read-aloud, Nightfall) and Studio M1 to M5. Where an entry below says "not merged", it was true when it was written.
+
+- **Studio's Windows checks for M1 to M5 are still open.** Jack chose to merge with them left to do. They're the unticked boxes in the [roadmap](../STUDIO-ROADMAP.md).
+- **Nothing was deployed.** The server is updated by hand and stays on the revisions given below.
+- **Next** · Start new work from `main`. On the next stream: the skies, the glide, a Warships badge, a Ko-fi test tip. Then the Studio checks.
+
 ## Live overlay handover · a new look to match the alerts · 29 December 2026 Taipei
 
 Planned with Jack from mock-ups. Plan: [Nightfall](16-overlay-look.md). **All 8 steps are built** on `codex/overlay-nightfall`, Warships badges
@@ -58,7 +67,7 @@ haven't been through it. Not tried in OBS or on a stream.
 **Tests, Warships badges** · 946 Python tests, 17 page tests and Ruff pass. All four grades were drawn on the cards, in all four looks between them, with a wide ship and a carrier; 12 cards without a Warships badge are the same as before.
 Wargaming's real list gives Friedrich Carl the top grade, which Jack says is Expert in the game. **Not seen yet: a badge arriving after a real battle**, so how long Wargaming takes isn't known.
 
-**Next** · Jack restarts the Live app and streams with the skies, tint, glide and badges. Then the branch can be merged with the alerts it's built on.
+**Next** · Jack restarts the Live app and streams with the skies, tint, glide and badges. Merged into `main` on 29 December.
 Preview has no ship picture, Tanks scenes or new cards, so the sea is empty there.
 
 ## Live alerts handover · messages read out · 29 December 2026 Taipei
